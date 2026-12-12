@@ -55,7 +55,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PTH", "D
 ignore = ["PLR0913"]  # many args is normal for trading functions
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR2004"]  # magic numbers fine in tests
+"tests/**" = ["PLR2004", "N817"]  # magic numbers and `Decimal as D` fine in tests
 
 # ---------- Mypy ----------
 [tool.mypy]

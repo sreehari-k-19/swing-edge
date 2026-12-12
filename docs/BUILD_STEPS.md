@@ -122,7 +122,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 **Step 2.6 — Gate 5: Score 0–100**
 - Technical 45%, relative strength 20%, fundamentals 20%, smart money 15%. Top 3–5 pass on.
 
-**Step 2.7 — Risk engine (unit-test heavy)**
+- [x] **Step 2.7 — Risk engine (unit-test heavy)**
 - Stop: tighter of swing low or entry − 1.5×ATR, max 8%.
 - Target: 2R. Time stop: 7 days.
 - Qty = risk / (entry − stop), floor, cap 20% capital.
@@ -130,6 +130,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Portfolio caps: 5% open risk, 5 positions, 2 per sector, weekly 3% loss stop, drawdown brake.
 - Output: `TradeCard`.
 - Done when: 100% test coverage on `risk/`, including edge cases (tiny capital, zero qty, gap past stop).
+  - Note: done 2026-12-12 (`domain/risk/`: settings, costs, sizing, portfolio, exits, engine; 100% coverage, hypothesis invariants). Four ASSUMPTIONS in `RiskSettings`, **confirmed by the user 2026-12-12**: (1) "below swing low" = one tick below; (2) 8% max stop clamps rather than rejects; (3) entry zone = close → close + 0.25 ATR, skip above close + 0.5 ATR; (4) cost filter counts charges only: with slippage included, every trade fails the 0.3% rule (STT + slippage ≈ 0.44% of value).
 
 ---
 

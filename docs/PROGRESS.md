@@ -7,7 +7,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ## Current state (updated 2026-12-12)
 
-**Where we are:** Roadmap Phase 1, build Phase 1 (data layer). Steps 1.1–1.6 are **coded and tested** but **not ticked**: their "Done when" checks need the real data runs below.
+**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **Step 2.7 risk engine done**.
 
 **Running / pending data work**
 1. A background job (started 2026-12-12 ~11:00 IST) runs, in order: `data load --start 2015-01-01` (prices resume from 2020-07-13, then indices, then delivery) → `data adjust` → `data universe --start 2015-01-01`. Log: `data/pipeline.log` (lines with `exit=` show each command's result).
@@ -20,7 +20,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
    - The user reviews `data/review/corp_action_suspects.csv`
 3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
 
-**Next step to build:** none in Phase 1. After Gate A: build Phase 2, Step 2.1 (indicators).
+**Next step to build:** Step 2.1 indicators, then 2.2 regime (needs the FII/DII answer), 2.3–2.6. Gate A still has to pass before any backtest result is trusted.
 
 **Waiting on the user**
 - OK on the FII/DII proposal: use FII/DII only as an extra regime-gate input, not in the stock score (ADR 0003). Needed before build Phase 2.
@@ -28,7 +28,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
 - Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
 
-**Health:** `make check` green, 236 tests, coverage 99.8%.
+**Health:** `make check` green, 283 tests, coverage 99.8%; `domain/risk/` 100%.
 
 ---
 
@@ -56,6 +56,12 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Step 2.7 risk engine (done)
+- Gate rule relaxed (CLAUDE.md): code may be written before a gate passes; results may not be relied on.
+- `domain/risk/`: `RiskSettings` (spec values + 4 marked assumptions), `CostModel`/`round_trip_costs` (charges vs slippage), stop/target/entry zone/size with tick rounding, portfolio caps and risk budget (regime, drawdown brake, weekly limit, open-risk cap), gap-aware `exit_fill`, `plan_trade` → `TradeCard` or reject reasons.
+- User confirmed all four risk ASSUMPTIONS (swing-low tick buffer, 8% clamp, entry zone, cost filter on charges only).
+- Found a spec contradiction: STT + 0.1% slippage each side ≈ 0.44% of value, so a 0.3% cost filter including slippage rejects every trade. Filter now uses charges only (assumption 4).
 
 ### 2026-12-12 — Pre-commit fix
 - The pre-commit hook pinned ruff v0.6.9; it did not know rule PLC0415, so it deleted valid `noqa` comments on every commit and the committed code failed `make check`. The hook now runs the project's own ruff from inside `backend/` (same version and config as `make check`). Restored the three `noqa` lines.

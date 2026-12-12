@@ -15,7 +15,7 @@ Read first, in this order:
 - Work on **one step at a time**, in order. Find the first unchecked step in `docs/BUILD_STEPS.md`.
 - At the start of a step, say which step it is and its "Done when" check.
 - A step is done only when its "Done when" check passes **and** `make check` is green. Then tick its box in `docs/BUILD_STEPS.md`.
-- **Gates (A, B, C, D) are hard stops.** Do not start the next phase until the gate passes. Show the gate numbers to the user and wait for them to approve.
+- **Gates (A, B, C, D) guard trust in results, not coding.** Code for the next phase may be written and unit-tested before a gate passes (user decision, 2026-12-12), but nothing may *rely on* unpassed results: no backtest conclusions before Gate A, no live suggestions before Gate B, no real money before Gate C. Show gate numbers to the user and wait for their approval to pass a gate.
 - If a gate fails, report the numbers plainly and propose fixes. Never tweak parameters just to pass a gate. A change counts only if it holds in walk-forward out-of-sample tests and in the ±20% stability test.
 - Do not build ahead (no UI before Gate B, no ML ranker before paper trading passes) unless the user asks.
 - If the spec is unclear or two documents disagree, ask. Do not guess trading rules. The spec is the source of truth for numbers; BUILD_STEPS is the source of truth for order.
