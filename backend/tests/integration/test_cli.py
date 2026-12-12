@@ -210,13 +210,14 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert result.exit_code == 1  # no price data: validate blocks
     assert "BLOCKED  validate" in result.output
     assert "SKIPPED  flows" in result.output
+    assert "SKIPPED  paper_fill" in result.output
     assert "SKIPPED  fundamentals" in result.output
     assert "Telegram not configured" in result.output
     assert "Backup: swing_edge_" in result.output
     one = runner.invoke(app, ["backup"])
     assert one.exit_code == 0 and "Backup written" in one.output
     assert "OK       load" in result.output
-    log = runner.invoke(app, ["jobs", "--limit", "3"])
+    log = runner.invoke(app, ["jobs", "--limit", "20"])
     assert "daily:validate" in log.output
 
 
@@ -243,3 +244,15 @@ def test_notify_paths(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFix
     monkeypatch.setattr(cli_main, "TelegramNotifier", Bad)
     cli_main._notify(settings, "hello")
     assert "Telegram alert failed" in capsys.readouterr().err
+
+
+def test_paper_commands(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    assert runner.invoke(app, ["paper", "status"]).exit_code == 1
+    assert "No card yet" in runner.invoke(app, ["paper", "card"]).output
+    assert runner.invoke(app, ["paper", "card", "--make"]).exit_code == 1
+    opened = runner.invoke(app, ["paper", "init", "--capital", "500000"])
+    assert "Rs 500,000" in opened.output

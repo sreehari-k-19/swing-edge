@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
+from decimal import Decimal
 from itertools import batched
 from typing import Any
 
@@ -12,11 +13,13 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import StepRecord
+from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     Base,
@@ -29,7 +32,10 @@ from swing_edge.infrastructure.persistence.orm import (
     FundamentalsRow,
     IndexDailyRow,
     JobRunRow,
+    PaperAccountRow,
+    PaperPositionRow,
     PriceDailyRow,
+    RebalanceCardRow,
     SurveillanceRow,
     SurveillanceSnapshotRow,
     SymbolRow,
@@ -619,3 +625,104 @@ class SqlFlowRepository:
                 ("trade_date", "symbol", "kind", "client", "side"),
                 ("quantity", "price"),
             )
+
+
+def _card_payload(card: RebalanceCard) -> dict[str, Any]:
+    def lines(cs: tuple[CardLine, ...]) -> list[list[Any]]:
+        return [[c.symbol, c.quantity, str(c.ref_price)] for c in cs]
+
+    return {
+        "regime": card.regime,
+        "sells": lines(card.sells),
+        "buys": lines(card.buys),
+        "keeps": list(card.keeps),
+        "notes": list(card.notes),
+    }
+
+
+def _card_from(as_of: date, payload: dict[str, Any]) -> RebalanceCard:
+    def lines(rows: list[list[Any]]) -> tuple[CardLine, ...]:
+        return tuple(CardLine(str(s), int(q), Decimal(str(p))) for s, q, p in rows)
+
+    return RebalanceCard(
+        as_of,
+        payload.get("regime"),
+        lines(payload.get("sells", [])),
+        lines(payload.get("buys", [])),
+        tuple(payload.get("keeps", [])),
+        tuple(payload.get("notes", [])),
+    )
+
+
+class SqlPaperRepository:
+    """`PaperRepository` on SQL."""
+
+    ACCOUNT_ID = 1
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def account(self) -> PaperAccount | None:
+        with self._sessions() as session:
+            row = session.get(PaperAccountRow, self.ACCOUNT_ID)
+            return None if row is None else PaperAccount(row.started_on, row.capital, row.cash)
+
+    def open_account(self, started_on: date, capital: Decimal) -> None:
+        with self._sessions.begin() as session:
+            session.merge(
+                PaperAccountRow(
+                    id=self.ACCOUNT_ID, started_on=started_on, capital=capital, cash=capital
+                )
+            )
+            session.execute(delete(PaperPositionRow))
+
+    def positions(self) -> dict[str, PaperPosition]:
+        with self._sessions() as session:
+            return {
+                r.symbol: PaperPosition(r.symbol, r.quantity, r.entry_date, r.entry_price)
+                for r in session.scalars(select(PaperPositionRow))
+            }
+
+    def save_state(self, cash: Decimal, positions: Sequence[PaperPosition]) -> None:
+        with self._sessions.begin() as session:
+            account = session.get(PaperAccountRow, self.ACCOUNT_ID)
+            if account is None:
+                raise ValueError("paper account not opened")
+            account.cash = cash
+            session.execute(delete(PaperPositionRow))
+            session.add_all(
+                PaperPositionRow(
+                    symbol=p.symbol,
+                    quantity=p.quantity,
+                    entry_date=p.entry_date,
+                    entry_price=p.entry_price,
+                )
+                for p in positions
+            )
+
+    def save_card(self, card: RebalanceCard) -> None:
+        with self._sessions.begin() as session:
+            session.merge(
+                RebalanceCardRow(
+                    as_of=card.as_of, status="pending", filled_on=None, card=_card_payload(card)
+                )
+            )
+
+    def pending_card(self) -> RebalanceCard | None:
+        t = RebalanceCardRow
+        query = select(t).where(t.status == "pending").order_by(t.as_of.desc()).limit(1)
+        with self._sessions() as session:
+            row = session.scalar(query)
+            return None if row is None else _card_from(row.as_of, row.card)
+
+    def latest_card(self) -> tuple[RebalanceCard, str] | None:
+        query = select(RebalanceCardRow).order_by(RebalanceCardRow.as_of.desc()).limit(1)
+        with self._sessions() as session:
+            row = session.scalar(query)
+            return None if row is None else (_card_from(row.as_of, row.card), row.status)
+
+    def mark_filled(self, as_of: date, filled_on: date) -> None:
+        with self._sessions.begin() as session:
+            row = session.get(RebalanceCardRow, as_of)
+            if row is not None:
+                row.status, row.filled_on = "filled", filled_on

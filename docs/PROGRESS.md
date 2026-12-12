@@ -20,15 +20,15 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Momentum v2: all 4 Gate B checks pass out-of-sample** (CAGR 16.5% vs 12.6%, Sharpe 0.89 vs 0.79, MC DD 33.4% vs 40.1%, 7/8 years). **Waiting for the user to approve Gate B.** Then: rebalance cards + journal → paper trading (Gate C).
-2. **Phase 4:** done: data chain, flows, weekly fundamentals, Telegram summary, backup, schedule template. Next: **v2 monthly rebalance cards** in the chain + journal (4.3), then FastAPI (4.4). User may run `make schedule-install` and set the Telegram keys.
-3. Pending: `db upgrade` for the `deals` table once the background F&O ban download finishes.
+1. **Paper trading ready (Gate C):** `swing-edge paper init --capital N` opens the paper account; `daily` makes the rebalance card on a month-end close (Telegram), fills it at the next open, `paper status` / `paper card`. Gate C = 2–3 months, then compare paper with the backtest.
+2. Phase 4 remaining: journal report for Gate C (paper vs backtest), FastAPI (4.4); then Phase 5 dashboard.
+3. Pending: after the background F&O ban download finishes: `db upgrade` (deals + paper tables), finish delivery, then `make schedule-install` (user).
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 439 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 449 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -62,6 +62,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Gate B v2 approved; rebalance cards + paper trading
+- User approved Gate B v2. Rebalance card domain (shared sizing with the backtest), paper account/positions/cards tables, `make_card` / `fill_card` / `paper_status`, daily steps `paper_fill` + `rebalance`, CLI `paper init|status|card`.
 
 ### 2026-12-12 — Drawdown study, relative gate, Telegram, backup
 - Brake rejected (CAGR 22% → 6.8%); Nifty itself scores ~40% on the MC drawdown test → user made the check relative (`1a55819`).

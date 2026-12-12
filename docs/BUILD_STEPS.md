@@ -168,7 +168,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 >
 > **GATE B v2, monthly momentum (ADR 0005), 2026-12-12: 3 of 4 checks pass, drawdown fails.** In-sample 2016 → 2026-11: CAGR 22.0% vs Nifty 200 12.2%, Sharpe 1.03 vs 0.80, max DD 44.1%, MC 95% DD 38.5%, turnover 7.4×/yr. **Walk-forward OOS 2019–2026: CAGR 16.6% vs 12.6%, Sharpe 0.89 vs 0.79, max DD 29.5% vs 38.2%, profitable 7/8 years; MC 95% DD 33.9% (needs < 30%) → FAIL.** Stability ±20%: all variants CAGR 16–22%, Sharpe 0.81–1.03 (no cliff); lookback +20% has the lowest DD (30.5%). Variants logged: 7. Next: a drawdown-control variant (user decision).
 >
-> **GATE B v2 (relative drawdown, ADR 0005 amendment): ALL 4 CHECKS PASS out-of-sample (2026-12-12), awaiting user approval.** Walk-forward 2019–2026: CAGR 16.5% vs Nifty 200 12.6% (+3.8%), Sharpe 0.89 vs 0.79, MC 95% DD 33.4% vs benchmark 40.1%, profitable 7/8 years, max DD 29.5% vs 38.2%.
+> **GATE B v2 PASSED (relative drawdown, ADR 0005 amendment), **APPROVED by the user 2026-12-12.** Walk-forward 2019–2026: CAGR 16.5% vs Nifty 200 12.6% (+3.8%), Sharpe 0.89 vs 0.79, MC 95% DD 33.4% vs benchmark 40.1%, profitable 7/8 years, max DD 29.5% vs 38.2%.
 >
 > **GATE B — Backtest pass:** OOS expectancy > +0.3R, PF > 1.4, > 200 trades, MC 95% DD < 20%, profitable in 2 of 3 regimes.
 > Fail → revise setup and retest. Do not build UI or AI on a setup with no edge.
@@ -183,7 +183,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Daily collectors for FII/DII (`api/fiidiiTradeReact`) and bulk/block deals (`bulk.csv`, `block.csv`): latest day only, so start them early.
 - Weekly fundamentals snapshot job (point-in-time history of our own, ADR 0003).
 - APScheduler (or cron). Every run logged in `job_runs`.
-  - Note: data part done 2026-12-12: `swing-edge daily` runs load → symbols → adjust → universe → events → surveillance → validate, stops at the first failure or blocking check, logs every step (`swing-edge jobs`). Done since: FII/DII + bulk/block collectors (`flows` step), weekly fundamentals step, launchd schedule template (`make schedule-install`, weekdays 18:30, not installed by Claude). Still to do: v2 monthly rebalance cards in the chain.
+  - Note: data part done 2026-12-12: `swing-edge daily` runs load → symbols → adjust → universe → events → surveillance → validate, stops at the first failure or blocking check, logs every step (`swing-edge jobs`). Done since: FII/DII + bulk/block collectors (`flows` step), weekly fundamentals step, launchd schedule template (`make schedule-install`, weekdays 18:30, not installed by Claude). v2 monthly rebalance cards and paper fills are in the chain (`paper_fill`, `rebalance` steps).
 
 - [x] **Step 4.2 — Telegram bot**
 - Send trade cards, open-trade updates, failure alerts.

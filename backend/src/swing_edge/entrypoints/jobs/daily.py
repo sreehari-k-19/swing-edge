@@ -1,8 +1,8 @@
 """Evening data job (spec: daily workflow, 4:30-5:30 PM): wires real sources into use cases.
 
 Order: load recent NSE files -> symbols -> adjust -> universe -> events -> surveillance ->
-validate -> flows (FII/DII, bulk/block deals) -> weekly fundamentals. The chain stops at
-the first failure or blocking check; every step is recorded in the job log.
+validate -> paper fill -> month-end rebalance card -> flows -> weekly fundamentals.
+The chain stops at the first failure or blocking check; every step is recorded in the job log.
 """
 
 from datetime import date, timedelta
@@ -18,11 +18,15 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.paper import fill_card, make_card
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day
 from swing_edge.core.clock import Clock, market_date
 from swing_edge.core.config import Settings
+from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
+from swing_edge.domain.portfolio.rebalance import is_month_end
+from swing_edge.domain.risk.costs import CostModel
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -54,6 +58,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
+    SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -66,7 +71,9 @@ ACTIONS_FROM = date(2015, 1, 1)
 FUNDAMENTALS_EVERY = timedelta(days=7)  # weekly snapshot (ADR 0003)
 
 
-def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list[Step]:
+def daily_chain(
+    settings: Settings, clock: Clock, client: ArchiveClient, messages: list[str] | None = None
+) -> list[Step]:
     """The evening steps, wired to real sources and the database."""
     sessions = make_session_factory(make_engine(settings.database_url))
     cache = RawCache(settings.data_dir / "raw")
@@ -158,6 +165,10 @@ def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list
         report = snapshot_fundamentals(source, repo, symbols, today)
         return StepOutcome(f"{report.saved} saved, {len(report.failed)} failed")
 
+    paper_fill, rebalance = paper_steps(
+        prices, universe, indices, SqlPaperRepository(sessions), messages
+    )
+
     return [
         Step("load", load),
         Step("symbols", symbols),
@@ -166,12 +177,62 @@ def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list
         Step("events", events),
         Step("surveillance", surveillance),
         Step("validate", validate),
+        paper_fill,
+        rebalance,
         Step("flows", flows),  # optional collectors last: a failure skips no data step
         Step("fundamentals", fundamentals),
     ]
 
 
-def run_daily(settings: Settings, clock: Clock) -> ChainResult:
+def paper_steps(
+    prices: SqlPriceRepository,
+    universe: SqlUniverseRepository,
+    indices: SqlIndexRepository,
+    paper: SqlPaperRepository,
+    messages: list[str] | None,
+) -> tuple[Step, Step]:
+    """Paper fill (next day) and month-end rebalance card (v2 momentum, Gate C)."""
+    outbox = messages if messages is not None else []
+
+    def paper_fill() -> StepOutcome:
+        day = prices.latest_trade_date()
+        if paper.account() is None or day is None:
+            return StepOutcome("paper account not set up (swing-edge paper init)")
+        report = fill_card(day, prices=prices, paper=paper, costs=CostModel())
+        if report is None:
+            return StepOutcome("no pending card")
+        text = (
+            f"Paper fill {report.filled_on} (card {report.card_date}): "
+            f"{report.sold} sold, {report.bought} bought, skipped {list(report.skipped)}"
+        )
+        outbox.append(text)
+        return StepOutcome(text)
+
+    def rebalance() -> StepOutcome:
+        day = prices.latest_trade_date()
+        if paper.account() is None or day is None:
+            return StepOutcome("paper account not set up (swing-edge paper init)")
+        if not is_month_end(day):
+            return StepOutcome(f"{day} is not a month-end")
+        card = make_card(
+            day,
+            prices=prices,
+            universe=universe,
+            indices=indices,
+            paper=paper,
+            params=DEFAULT_MOMENTUM,
+            costs=CostModel(),
+        )
+        outbox.append(card.text())
+        return StepOutcome(f"card {day}: {len(card.sells)} sells, {len(card.buys)} buys")
+
+    return Step("paper_fill", paper_fill), Step("rebalance", rebalance)
+
+
+def run_daily(settings: Settings, clock: Clock) -> tuple[ChainResult, list[str]]:
+    """Run the chain; also return extra messages (paper fills, rebalance cards) to send."""
     sessions = make_session_factory(make_engine(settings.database_url))
+    messages: list[str] = []
     with ArchiveClient() as client:
-        return run_chain(daily_chain(settings, clock, client), SqlJobLog(sessions, "daily"), clock)
+        steps = daily_chain(settings, clock, client, messages)
+        return run_chain(steps, SqlJobLog(sessions, "daily"), clock), messages

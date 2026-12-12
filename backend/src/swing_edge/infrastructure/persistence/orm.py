@@ -94,6 +94,37 @@ class DealRow(Base):
     price: Mapped[float] = mapped_column(Float)
 
 
+class PaperAccountRow(Base):
+    """The paper-trading account (one row)."""
+
+    __tablename__ = "paper_account"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_on: Mapped[date] = mapped_column(Date)
+    capital: Mapped[Decimal] = mapped_column(Money)
+    cash: Mapped[Decimal] = mapped_column(Money)
+
+
+class PaperPositionRow(Base):
+    __tablename__ = "paper_positions"
+
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    entry_date: Mapped[date] = mapped_column(Date)
+    entry_price: Mapped[Decimal] = mapped_column(Money)
+
+
+class RebalanceCardRow(Base):
+    """Monthly cards: pending until filled at the next open."""
+
+    __tablename__ = "rebalance_cards"
+
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))  # pending | filled
+    filled_on: Mapped[date | None] = mapped_column(Date)
+    card: Mapped[dict[str, Any]]
+
+
 class FnoBanRow(Base):
     """Stocks in the F&O ban period per trade date."""
 

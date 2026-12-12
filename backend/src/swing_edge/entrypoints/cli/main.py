@@ -38,6 +38,7 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.paper import make_card, paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
@@ -49,6 +50,7 @@ from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
+from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.stats import (
     PortfolioStats,
     gate_b_v2,
@@ -57,6 +59,7 @@ from swing_edge.domain.portfolio.stats import (
     portfolio_stats,
     yearly_returns,
 )
+from swing_edge.domain.risk.costs import CostModel
 from swing_edge.domain.signals.breakout import DEFAULT_BREAKOUT
 from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
@@ -98,6 +101,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
+    SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -114,6 +118,8 @@ app.add_typer(data_app, name="data")
 app.add_typer(signals_app, name="signals")
 backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
 app.add_typer(backtest_app, name="backtest")
+paper_app = typer.Typer(help="v2 momentum paper trading (no real orders).", no_args_is_help=True)
+app.add_typer(paper_app, name="paper")
 
 DATE_FMT = "%Y-%m-%d"
 
@@ -559,7 +565,7 @@ def backtest_study(
 def daily() -> None:
     """Evening data job: load, adjust, universe, events, surveillance, validate. Exit 1 on stop."""
     settings, clock = get_settings(), SystemClock()
-    result = run_daily(settings, clock)
+    result, messages = run_daily(settings, clock)
     for step in result.steps:
         typer.echo(f"{step.status.upper():8s} {step.name:13s} {step.summary}")
     text = summary_text(result, market_date(clock.now()))
@@ -572,6 +578,9 @@ def daily() -> None:
         text += f"\nBackup FAILED: {exc}"
     typer.echo(text.splitlines()[-1])
     _notify(settings, text)
+    for message in messages:  # paper fills and rebalance cards, one message each
+        typer.echo(message)
+        _notify(settings, message)
     if not result.ok:
         raise typer.Exit(code=1)
 
@@ -712,3 +721,60 @@ def backup() -> None:
         settings.database_url, settings.data_dir / "backups", market_date(SystemClock().now())
     )
     typer.echo(f"Backup written: {saved}")
+
+
+@paper_app.command("init")
+def paper_init(
+    capital: Annotated[int, typer.Option(min=10_000, help="Paper capital in rupees.")] = 1_000_000,
+) -> None:
+    """Open (or reset) the paper account. Positions are cleared."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    SqlPaperRepository(sessions).open_account(market_date(SystemClock().now()), Decimal(capital))
+    typer.echo(f"Paper account opened with Rs {capital:,}. First card at the next month-end.")
+
+
+@paper_app.command("status")
+def paper_status_cmd() -> None:
+    """Paper holdings, cash and equity at the latest close."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    status = paper_status(SqlPaperRepository(sessions), SqlPriceRepository(sessions))
+    if status is None:
+        typer.echo("No paper account or no price data. Run `swing-edge paper init`.")
+        raise typer.Exit(code=1)
+    typer.echo(
+        f"{status.as_of}: equity Rs {status.equity:,.0f} ({status.return_pct:+.1%}), "
+        f"cash Rs {status.cash:,.0f}, {len(status.positions)} positions"
+    )
+    for symbol, qty, last in status.positions:
+        typer.echo(f"  {symbol:12s} x{qty:<6d} last {last}")
+
+
+@paper_app.command("card")
+def paper_card(
+    make: Annotated[bool, typer.Option(help="Make a card now from the latest close.")] = False,
+) -> None:
+    """Show the latest rebalance card (or make one now with --make)."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    paper, prices = SqlPaperRepository(sessions), SqlPriceRepository(sessions)
+    if make:
+        day = prices.latest_trade_date()
+        if day is None or paper.account() is None:
+            typer.echo("Need price data and a paper account (swing-edge paper init).", err=True)
+            raise typer.Exit(code=1)
+        card = make_card(
+            day,
+            prices=prices,
+            universe=SqlUniverseRepository(sessions),
+            indices=SqlIndexRepository(sessions),
+            paper=paper,
+            params=DEFAULT_MOMENTUM,
+            costs=CostModel(),
+        )
+        typer.echo(card.text())
+        return
+    latest = paper.latest_card()
+    if latest is None:
+        typer.echo("No card yet.")
+        return
+    card, status = latest
+    typer.echo(f"[{status}]\n{card.text()}")

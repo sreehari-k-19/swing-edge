@@ -1,0 +1,162 @@
+"""Use cases: v2 momentum paper trading (Gate C). Same selection and sizing as the backtest.
+
+Month-end close: `make_card` plans sells/buys. Next trading day: `fill_card` fills the
+pending card at that day's real open with full costs. No real orders, ever.
+"""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+
+import pandas as pd
+
+from swing_edge.application.ports.repositories import (
+    IndexRepository,
+    PaperPosition,
+    PaperRepository,
+    PriceRepository,
+    UniverseRepository,
+)
+from swing_edge.application.use_cases.regime_history import regime_history
+from swing_edge.core.log import get_logger
+from swing_edge.domain.portfolio.momentum import MomentumParams, momentum_scores
+from swing_edge.domain.portfolio.rebalance import RebalanceCard, buy_quantity, plan_rebalance
+from swing_edge.domain.risk.costs import CostModel, side_costs
+from swing_edge.domain.risk.money import to_decimal
+
+HISTORY = timedelta(days=400)  # calendar days of closes for a 6-month score
+
+log = get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class FillReport:
+    card_date: date
+    filled_on: date
+    sold: int
+    bought: int
+    skipped: tuple[str, ...]
+    cash: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class PaperStatus:
+    as_of: date
+    capital: Decimal
+    cash: Decimal
+    equity: Decimal
+    positions: tuple[tuple[str, int, Decimal], ...]  # symbol, quantity, last close
+
+    @property
+    def return_pct(self) -> float:
+        return float(self.equity / self.capital - 1) if self.capital else 0.0
+
+
+def make_card(
+    day: date,
+    *,
+    prices: PriceRepository,
+    universe: UniverseRepository,
+    indices: IndexRepository,
+    paper: PaperRepository,
+    params: MomentumParams,
+    costs: CostModel,
+) -> RebalanceCard:
+    account = paper.account()
+    if account is None:
+        raise ValueError("paper account not opened: run `swing-edge paper init`")
+    held = paper.positions()
+    members = set(universe.members_on(day))
+    closes = _adjusted_closes(prices, members | set(held), day)
+    scores = momentum_scores(closes, params)
+    row = (
+        scores.iloc[-1] if not scores.empty and scores.index[-1] == day else pd.Series(dtype=float)
+    )
+    regime = regime_history(indices, day, day).by_day.get(day)
+    last_row = closes.ffill().iloc[-1] if not closes.empty else pd.Series(dtype=float)
+    last = {str(s): to_decimal(float(v)) for s, v in last_row.items() if pd.notna(v)}
+    card = plan_rebalance(
+        day,
+        row,
+        universe=members,
+        holdings={s: p.quantity for s, p in held.items()},
+        closes=last,
+        cash=account.cash,
+        params=params,
+        costs=costs,
+        regime=regime.value if regime else None,
+    )
+    paper.save_card(card)
+    log.info("rebalance_card", day=str(day), sells=len(card.sells), buys=len(card.buys))
+    return card
+
+
+def fill_card(
+    day: date, *, prices: PriceRepository, paper: PaperRepository, costs: CostModel
+) -> FillReport | None:
+    """Fill the pending card (made before `day`) at `day`'s open. None if nothing to do."""
+    card, account = paper.pending_card(), paper.account()
+    if card is None or account is None or card.as_of >= day:
+        return None
+    held, cash = dict(paper.positions()), account.cash
+    skipped: list[str] = []
+    sold = bought = 0
+    for line in card.sells:
+        price, pos = _open(prices, line.symbol, day), held.get(line.symbol)
+        if price is None or pos is None:
+            skipped.append(f"sell {line.symbol}")
+            continue
+        qty = min(line.quantity, pos.quantity)
+        cash += price * qty - side_costs(price, qty, costs, buy=False)
+        left = pos.quantity - qty
+        if left:
+            held[line.symbol] = PaperPosition(pos.symbol, left, pos.entry_date, pos.entry_price)
+        else:
+            del held[line.symbol]
+        sold += 1
+    for line in card.buys:
+        price = _open(prices, line.symbol, day)
+        qty = (
+            0
+            if price is None
+            else min(line.quantity, buy_quantity(price * line.quantity * 2, cash, price, costs))
+        )
+        if price is None or qty < 1:
+            skipped.append(f"buy {line.symbol}")
+            continue
+        cash -= price * qty + side_costs(price, qty, costs, buy=True)
+        held[line.symbol] = PaperPosition(line.symbol, qty, day, price)
+        bought += 1
+    paper.save_state(cash, list(held.values()))
+    paper.mark_filled(card.as_of, day)
+    log.info("rebalance_filled", card=str(card.as_of), day=str(day), sold=sold, bought=bought)
+    return FillReport(card.as_of, day, sold, bought, tuple(skipped), cash)
+
+
+def paper_status(paper: PaperRepository, prices: PriceRepository) -> PaperStatus | None:
+    account = paper.account()
+    day = prices.latest_trade_date()
+    if account is None or day is None:
+        return None
+    closes = prices.closes_on(day)
+    rows = []
+    equity = account.cash
+    for s, p in sorted(paper.positions().items()):
+        last = to_decimal(closes[s]) if s in closes else p.entry_price
+        equity += last * p.quantity
+        rows.append((s, p.quantity, last))
+    return PaperStatus(day, account.capital, account.cash, equity, tuple(rows))
+
+
+def _open(prices: PriceRepository, symbol: str, day: date) -> Decimal | None:
+    candles = prices.get_candles(symbol, day, day)
+    return to_decimal(candles[0].open) if candles else None
+
+
+def _adjusted_closes(prices: PriceRepository, symbols: set[str], day: date) -> pd.DataFrame:
+    series = {}
+    for s in sorted(symbols):
+        candles = prices.get_candles(s, day - HISTORY, day, adjusted=True)
+        if candles:
+            series[s] = pd.Series({c.trade_date: c.close for c in candles}, dtype=float)
+    return pd.DataFrame(series).sort_index()

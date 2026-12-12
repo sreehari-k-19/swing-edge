@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -6,12 +7,13 @@ import pytest
 from sqlalchemy import inspect
 
 from swing_edge.application.jobs import StepRecord
-from swing_edge.application.ports.repositories import PriceRepository
+from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
 from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, DealKind, DealSide, FiiDiiFlow, FlowCategory
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
@@ -23,6 +25,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
+    SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -50,6 +53,9 @@ EXPECTED_TABLES = {
     "fno_ban",
     "surveillance",
     "deals",
+    "paper_account",
+    "paper_positions",
+    "rebalance_cards",
 }
 
 
@@ -288,3 +294,21 @@ def test_flow_repository(db_url: str) -> None:
     assert repo.upsert_fii_dii([FiiDiiFlow(D0, FlowCategory.FII, 110.0, 150.0, -40.0)]) == 1
     deal = Deal(D0, "ABC", DealKind.BULK, "SOME FUND", DealSide.BUY, 1000, 50.0)
     assert repo.upsert_deals([deal, deal]) == 2  # same key twice -> one row, updated
+
+
+def test_paper_repository(db_url: str) -> None:
+    repo = SqlPaperRepository(make_session_factory(make_engine(db_url)))
+    assert repo.account() is None and repo.latest_card() is None
+    repo.open_account(D0, Decimal(100_000))
+    repo.save_state(Decimal(50_000), [PaperPosition("ABC", 10, D0, Decimal("100.50"))])
+    assert repo.account().cash == Decimal("50000.00")  # type: ignore[union-attr]
+    assert repo.positions()["ABC"].quantity == 10
+    card = RebalanceCard(
+        D0, "bullish", (CardLine("XYZ", 5, Decimal("10.5")),), (), ("ABC",), ("note",)
+    )
+    repo.save_card(card)
+    assert repo.pending_card() == card
+    repo.mark_filled(D0, D0 + timedelta(1))
+    assert repo.pending_card() is None and repo.latest_card() == (card, "filled")
+    repo.open_account(D0, Decimal(1))  # reset clears positions
+    assert repo.positions() == {}

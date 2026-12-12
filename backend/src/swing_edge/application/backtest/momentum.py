@@ -24,8 +24,9 @@ from swing_edge.domain.portfolio.momentum import (
     month_ends,
     select_portfolio,
 )
+from swing_edge.domain.portfolio.rebalance import buy_quantity
 from swing_edge.domain.risk.costs import CostModel, side_costs
-from swing_edge.domain.risk.money import floor_quantity, to_decimal
+from swing_edge.domain.risk.money import to_decimal
 
 BRAKE_LEVEL = 0.15  # proposal: cash at 15% portfolio drawdown (recorded, not enforced in v1)
 
@@ -203,16 +204,9 @@ class _MomentumSim:
         slot = self._value() * Decimal(str(self.exposure)) / self.config.params.top_n
         for symbol in [s for s in targets if s not in self.held]:
             price = self.opens.get(symbol, {}).get(day)
-            budget = min(slot, self.cash)
-            if price is None or price <= 0 or budget <= 0:
+            if price is None:
                 continue
-            qty = floor_quantity(budget / (price * (1 + _buy_cost_rate(self.config.costs))))
-            # Never spend more than the cash on hand, costs included.
-            while (
-                qty > 0
-                and price * qty + side_costs(price, qty, self.config.costs, buy=True) > self.cash
-            ):
-                qty -= 1
+            qty = buy_quantity(slot, self.cash, price, self.config.costs)
             if qty < 1:
                 continue
             fee = side_costs(price, qty, self.config.costs, buy=True)
@@ -221,16 +215,6 @@ class _MomentumSim:
             self.traded += price * qty
             self.held[symbol] = Holding(symbol, qty, day, price)
             self.last_close[symbol] = price
-
-
-def _buy_cost_rate(m: CostModel) -> Decimal:
-    """Variable buy-side cost as a share of value (fixed fees are checked separately)."""
-    return (
-        m.stt_rate
-        + m.stamp_duty_rate
-        + m.slippage_rate
-        + (m.exchange_rate + m.sebi_rate) * (1 + m.gst_rate)
-    )
 
 
 def _price_map(bars: Mapping[str, pd.DataFrame], column: str) -> dict[str, dict[date, Decimal]]:
