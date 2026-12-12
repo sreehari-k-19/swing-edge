@@ -29,8 +29,8 @@ from swing_edge.domain.signals.quality import quality_reasons
 from swing_edge.domain.signals.scoring import ScoreInputs, ScoreSettings, rank_signals, score_signal
 from swing_edge.domain.signals.trend_pullback import HOLD_DAYS, features_at
 
-# ASSUMPTION: without the trailing exit (later variant), close any trade still open after
-# 15 trading days at that day's close.
+# ASSUMPTION (confirmed by the user 2026-12-12): without the trailing exit (later variant),
+# close any trade still open after 15 trading days at that day's close.
 MAX_HOLD_DAYS = 15
 
 

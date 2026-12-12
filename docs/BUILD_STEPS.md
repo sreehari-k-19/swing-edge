@@ -94,7 +94,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Done when: `has_event(symbol, start, end)` and `fundamentals_asof(symbol, date)` work.
   - Note: code done and tested (as `blocking_events` and `latest_known`). Real 2024 board-meeting file checked: ~10,000 events, results announced a median 8 days ahead. Two new migrations (events, fundamentals) to apply after the data job; then run `data events` and `data fundamentals`.
 
-> **GATE A results (2026-12-12, awaiting user approval):** 2016-01-01 → 2026-12-11, 2,712 trading days, missing universe candles **0.036%** (351 / 972,232), **0 blocking days**, 154 big-move warnings. Splits smooth (RELIANCE 2017/2024, HDFCBANK 2019, INFY 2018: raw 0.50× → adjusted 0.99×). Adjust: 1,543 actions (655 auto from split-like gaps), 1,695 crash-like gaps kept, 653 unclear (68 in universe stocks). Universe without ETFs: median 284/day. Open: delivery download (stopped at 2017; Step 1.3 not ticked), F&O ban download.
+> **GATE A PASSED (approved by the user 2026-12-12):** 2016-01-01 → 2026-12-11, 2,712 trading days, missing universe candles **0.036%** (351 / 972,232), **0 blocking days**, 154 big-move warnings. Splits smooth (RELIANCE 2017/2024, HDFCBANK 2019, INFY 2018: raw 0.50× → adjusted 0.99×). Adjust: 1,543 actions (655 auto from split-like gaps), 1,695 crash-like gaps kept, 653 unclear (68 in universe stocks). Universe without ETFs: median 284/day. Open: delivery download (stopped at 2017; Step 1.3 not ticked), F&O ban download.
 >
 > **GATE A — Data check:** 5+ years clean, adjusted data for full universe, < 1% missing days.
 > Fail → fix data. Nothing else matters until this passes.
