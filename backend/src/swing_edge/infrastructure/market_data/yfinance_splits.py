@@ -18,7 +18,7 @@ type SplitFetcher = Callable[[str], dict[date, float]]
 
 def fetch_yfinance_splits(symbol: str) -> dict[date, float]:
     """Raw split ratios by ex-date from Yahoo. Empty for unknown or delisted symbols."""
-    import yfinance as yf
+    import yfinance as yf  # noqa: PLC0415 - heavy import, only needed when fetching
 
     try:
         series = yf.Ticker(f"{symbol}.NS").splits
