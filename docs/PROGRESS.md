@@ -22,14 +22,15 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
    - The user reviews `data/review/corp_action_suspects.csv`
 3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
 
-**Next step to build:** build Phase 3, Step 3.1 (fast research backtest). Its results are not trusted until Gate A passes. Gate A still has to pass before any backtest result is trusted.
+**Next step to build:** Step 3.1+3.2 (merged, ADR 0004): data loader from the DB and a `backtest run` command. Engine core is done. Results are not trusted until Gate A passes. Gate A still has to pass before any backtest result is trusted.
 
 **Waiting on the user**
+- Confirm backtest ASSUMPTION: safety exit after 15 trading days (no trailing exit in v1).
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
 - Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
 
-**Health:** `make check` green, 358 tests, coverage 99.8%; `domain/risk/` 100%.
+**Health:** `make check` green, 369 tests, coverage 99.8%; `domain/risk/` 100%.
 
 ---
 
@@ -63,6 +64,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Backtest engine core
+- ADR 0004: one event-driven backtester reusing domain rules, no vectorbt. Engine (`_Simulation`), `r_stats`/`max_drawdown`. Tests cover target, stop, gap through stop, same-day stop, time stop, max hold, entry skips and every signal filter.
+- Step 2.6 committed and pushed as `3c900c5`; score scales confirmed.
 
 ### 2026-12-12 — Step 2.6 score (done); build Phase 2 complete
 - User confirmed the score scales.

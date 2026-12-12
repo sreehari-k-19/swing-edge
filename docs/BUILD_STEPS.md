@@ -142,13 +142,10 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 3 — Backtest and validation (Weeks 5–7)
 
-**Step 3.1 — Fast research backtest (vectorbt)**
-- 2015 → today, all costs, next-day-open fills, gaps past stop filled at open.
-- Done when: trade list + expectancy, profit factor, max DD report.
-
-**Step 3.2 — Event-driven backtester**
-- Day-by-day loop using the *same* signal + risk code as live. Models portfolio caps exactly.
-- Done when: results close to vectorbt (explain any gap).
+- [ ] **Step 3.1 + 3.2 — Event-driven backtester** (merged; no vectorbt, ADR 0004)
+- Day-by-day loop that calls the same domain rules as live: gates 1–5, risk engine, gap-aware exits, time stop, costs. Signal on T, fill at T+1 open (skip above `skip_above` or at/below stop).
+- Done when: trade list + expectancy, profit factor, max DD report on real data.
+  - Note: engine core done and tested (`application/backtest/engine.py`, `domain/journal/stats.py`). v1 exits fully at 2R (trailing = later variant); ASSUMPTION to confirm: safety exit after 15 trading days. Next: data loader from the DB + `backtest run` command; real run needs adjusted prices + universe from the data job.
 
 **Step 3.3 — Validation suite**
 - Walk-forward (tune 3y, test 1y, roll).
