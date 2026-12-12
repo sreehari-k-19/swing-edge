@@ -120,8 +120,9 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Output: list of `Signal` objects.
   - Note: done 2026-12-12 (`domain/signals/trend_pullback.py`, vectorised, no look-ahead, feature snapshot per signal). ASSUMPTIONS confirmed by the user 2026-12-12: pullback = within the 5 bars before T; "to the 20 DMA" = low within 1% above it (or below); RSI 40–50 = lowest RSI during that window; one signal per pullback (no repeat within 5 bars). Real-data count (raw prices, no splits): MARUTI / HINDUNILVR / ASIANPAINT ≈ 5 signals per stock per year.
 
-**Step 2.5 — Gate 4: Event filter**
+- [x] **Step 2.5 — Gate 4: Event filter**
 - Drop if results / board meeting / ex-date in hold window. (News part comes in Phase 6.)
+  - Note: done 2026-12-12 (`domain/signals/event_filter.py`). Window = signal day T to the 10th weekday after T + 1 weekday holiday slack; only events announced by T count. News flag and 5-day sentiment are optional inputs, skipped when unknown (threshold −0.5 is a placeholder for the AI phase). ASSUMPTION confirmed by the user 2026-12-12: one weekday of holiday slack. Real-data check after `data events` runs.
 
 **Step 2.6 — Gate 5: Score 0–100**
 - Technical 45%, relative strength 20%, fundamentals 20%, smart money 15%. Top 3–5 pass on.
