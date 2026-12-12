@@ -9,6 +9,7 @@ Read first, in this order:
 3. `AI Swing Trading Helper Professional Build Plan.md`: the full spec (rules, numbers, thresholds).
 4. `docs/phase-1-5-basic-alerts.md`: basic live alerts (after the core system).
 5. `docs/phase-2-ai-decision-engine.md`: the AI decision engine plan (after Phase 1.5).
+6. `docs/strategy-proposal-v2.md` + ADR 0005: **the live strategy is now monthly momentum (v2)**; the swing setups are research only.
 
 ## 1. Working the build steps
 

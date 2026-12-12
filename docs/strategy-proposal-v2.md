@@ -1,6 +1,6 @@
 # Strategy proposal v2: monthly momentum ranking
 
-Status: **proposal, waiting for a decision**. No code until it is agreed. 2026-12-12.
+Status: **accepted by the user 2026-12-12** (ADR 0005): direction, portfolio settings and v2 Gate B as below; swing setups kept for research only.
 
 ## Why change
 

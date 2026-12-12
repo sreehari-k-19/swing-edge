@@ -20,7 +20,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Strategy track:** user reviews `docs/strategy-proposal-v2.md` (monthly momentum ranking, v2 Gate B) and answers its 3 decisions. No v2 code until then.
+1. **Strategy track:** v2 monthly momentum **accepted** (ADR 0005). Build the portfolio backtester, portfolio stats and v2 Gate B; then walk-forward and stability.
 2. **Infrastructure track (build Phase 4):** Step 4.1 data chain done (`swing-edge daily`, `swing-edge jobs`). Next: FII/DII + bulk/block collectors, weekly fundamentals in the chain, scheduling, then 4.2 Telegram, 4.3 journal, 4.4 FastAPI, 4.5 backup.
 3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery. Do not run `daily` until it finishes (single writer).
 
