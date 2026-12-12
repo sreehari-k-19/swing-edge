@@ -124,8 +124,9 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Drop if results / board meeting / ex-date in hold window. (News part comes in Phase 6.)
   - Note: done 2026-12-12 (`domain/signals/event_filter.py`). Window = signal day T to the 10th weekday after T + 1 weekday holiday slack; only events announced by T count. News flag and 5-day sentiment are optional inputs, skipped when unknown (threshold −0.5 is a placeholder for the AI phase). ASSUMPTION confirmed by the user 2026-12-12: one weekday of holiday slack. Real-data check after `data events` runs.
 
-**Step 2.6 — Gate 5: Score 0–100**
+- [x] **Step 2.6 — Gate 5: Score 0–100**
 - Technical 45%, relative strength 20%, fundamentals 20%, smart money 15%. Top 3–5 pass on.
+  - Note: done 2026-12-12 (`domain/signals/scoring.py`). Missing parts drop out and the rest rescale (backtest: no fundamentals). Sub-scores are straight lines between two points in `ScoreSettings` (ASSUMPTIONS confirmed by the user 2026-12-12): technical = mean of trend (0–20% above 200 DMA), entry (0–5% above 20 DMA, nearer is better), volume (0.8–2.0× average), ATR % (5% → 1.5%, calmer is better); relative strength = 3-month return minus Nifty's (−10% → +20%); fundamentals = mean of ROE (12 → 30%), sales and profit growth (0 → 30%), D/E (1 → 0); smart money = delivery % vs 20-day average (0.8 → 1.5×). Top 5.
 
 - [x] **Step 2.7 — Risk engine (unit-test heavy)**
 - Stop: tighter of swing low or entry − 1.5×ATR, max 8%.
