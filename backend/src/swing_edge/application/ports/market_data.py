@@ -110,3 +110,9 @@ class FlowSource(Protocol):
     def deals(self) -> list[Deal]:
         """Today's bulk and block deals."""
         ...
+
+
+class Notifier(Protocol):
+    def send(self, text: str) -> None:
+        """Deliver a short plain-text message. Raises `DataSourceError` on failure."""
+        ...

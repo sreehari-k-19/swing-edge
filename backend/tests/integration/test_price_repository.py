@@ -229,6 +229,7 @@ def test_fundamentals_repository(db_url: str) -> None:
     assert repo.latest_known("ABC", date(2026, 1, 11)) == a
     assert repo.latest_known("ABC", date(2026, 2, 1)).roe_pct == 12.0  # type: ignore[union-attr]
     assert repo.latest_known("ABC", date(2026, 1, 1)) is None
+    assert repo.latest_as_of() == date(2026, 1, 12)
 
 
 def test_ban_and_surveillance_repositories(db_url: str) -> None:

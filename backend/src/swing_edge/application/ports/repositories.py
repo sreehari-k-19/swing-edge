@@ -139,6 +139,10 @@ class FundamentalsRepository(Protocol):
         """Newest snapshot taken on or before `day`."""
         ...
 
+    def latest_as_of(self) -> date | None:
+        """Date of the most recent snapshot of any symbol."""
+        ...
+
 
 class BanRepository(Protocol):
     def upsert_bans(self, entries: Sequence[BanEntry]) -> int: ...

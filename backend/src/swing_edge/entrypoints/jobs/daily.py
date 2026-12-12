@@ -1,8 +1,8 @@
 """Evening data job (spec: daily workflow, 4:30-5:30 PM): wires real sources into use cases.
 
 Order: load recent NSE files -> symbols -> adjust -> universe -> events -> surveillance ->
-validate -> flows (FII/DII, bulk/block deals). The chain stops at the first failure or
-blocking check, and every step is recorded in the job log. Signals and alerts come later.
+validate -> flows (FII/DII, bulk/block deals) -> weekly fundamentals. The chain stops at
+the first failure or blocking check; every step is recorded in the job log.
 """
 
 from datetime import date, timedelta
@@ -18,11 +18,12 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day
 from swing_edge.core.clock import Clock, market_date
 from swing_edge.core.config import Settings
-from swing_edge.infrastructure.market_data import yfinance_splits
+from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
     read_manual_actions,
@@ -50,6 +51,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlDeliveryRepository,
     SqlEventRepository,
     SqlFlowRepository,
+    SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
     SqlPriceRepository,
@@ -61,6 +63,7 @@ from swing_edge.infrastructure.persistence.repositories import (
 LOOKBACK = timedelta(days=10)  # re-check recent days (late files, holidays)
 UNIVERSE_LOOKBACK = timedelta(days=60)
 ACTIONS_FROM = date(2015, 1, 1)
+FUNDAMENTALS_EVERY = timedelta(days=7)  # weekly snapshot (ADR 0003)
 
 
 def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list[Step]:
@@ -142,6 +145,19 @@ def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list
         report = collect_flows(NseFlowSource(client), SqlFlowRepository(sessions))
         return StepOutcome(f"{report.fii_dii} FII/DII rows, {report.deals} deals")
 
+    def fundamentals() -> StepOutcome:
+        repo = SqlFundamentalsRepository(sessions)
+        last = repo.latest_as_of()
+        if last is not None and today - last < FUNDAMENTALS_EVERY:
+            return StepOutcome(f"skipped: last snapshot {last}")
+        day = prices.latest_trade_date()
+        symbols = universe.members_on(day) if day else []
+        source = yfinance_fundamentals.YFinanceFundamentalsSource(
+            yfinance_fundamentals.fetch_yfinance_info
+        )
+        report = snapshot_fundamentals(source, repo, symbols, today)
+        return StepOutcome(f"{report.saved} saved, {len(report.failed)} failed")
+
     return [
         Step("load", load),
         Step("symbols", symbols),
@@ -150,7 +166,8 @@ def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list
         Step("events", events),
         Step("surveillance", surveillance),
         Step("validate", validate),
-        Step("flows", flows),  # last: a failure here must not skip the data steps
+        Step("flows", flows),  # optional collectors last: a failure skips no data step
+        Step("fundamentals", fundamentals),
     ]
 
 

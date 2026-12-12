@@ -447,6 +447,10 @@ class SqlFundamentalsRepository:
                 session, FundamentalsRow, rows, ("symbol", "as_of", "source"), _SNAPSHOT_FIELDS
             )
 
+    def latest_as_of(self) -> date | None:
+        with self._sessions() as session:
+            return session.scalar(select(func.max(FundamentalsRow.as_of)))
+
     def latest_known(self, symbol: str, day: date) -> FundamentalsSnapshot | None:
         t = FundamentalsRow
         query = (

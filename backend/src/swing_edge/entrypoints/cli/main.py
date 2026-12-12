@@ -28,6 +28,7 @@ from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
+from swing_edge.application.use_cases.daily_summary import summary_text
 from swing_edge.application.use_cases.ingest_prices import (
     IngestReport,
     ingest_bans,
@@ -41,7 +42,8 @@ from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fund
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
 from swing_edge.core.clock import SystemClock, market_date
-from swing_edge.core.config import get_settings
+from swing_edge.core.config import Settings, get_settings
+from swing_edge.core.errors import DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
@@ -82,6 +84,7 @@ from swing_edge.infrastructure.market_data.nse_surveillance import (
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
 from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseSource
 from swing_edge.infrastructure.market_data.yfinance_indices import YFinanceIndexSource
+from swing_edge.infrastructure.notifications.telegram import TelegramNotifier
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
@@ -553,11 +556,25 @@ def backtest_study(
 @app.command("daily")
 def daily() -> None:
     """Evening data job: load, adjust, universe, events, surveillance, validate. Exit 1 on stop."""
-    result = run_daily(get_settings(), SystemClock())
+    settings, clock = get_settings(), SystemClock()
+    result = run_daily(settings, clock)
     for step in result.steps:
         typer.echo(f"{step.status.upper():8s} {step.name:13s} {step.summary}")
+    _notify(settings, summary_text(result, market_date(clock.now())))
     if not result.ok:
         raise typer.Exit(code=1)
+
+
+def _notify(settings: Settings, text: str) -> None:
+    """Send to Telegram if configured; a failed alert is reported, never fatal."""
+    token, chat = settings.telegram_bot_token, settings.telegram_chat_id
+    if token is None or not chat or chat == "changeme" or token.get_secret_value() == "changeme":
+        typer.echo("Telegram not configured (SWING_TELEGRAM_BOT_TOKEN / _CHAT_ID): alert skipped.")
+        return
+    try:
+        TelegramNotifier(token.get_secret_value(), chat).send(text)
+    except DataSourceError as exc:
+        typer.echo(f"Telegram alert failed: {exc}", err=True)
 
 
 @app.command("jobs")

@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import inspect
 from typer.testing import CliRunner
 
@@ -209,6 +210,33 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert result.exit_code == 1  # no price data: validate blocks
     assert "BLOCKED  validate" in result.output
     assert "SKIPPED  flows" in result.output
+    assert "SKIPPED  fundamentals" in result.output
+    assert "Telegram not configured" in result.output
     assert "OK       load" in result.output
     log = runner.invoke(app, ["jobs", "--limit", "3"])
     assert "daily:validate" in log.output
+
+
+def test_notify_paths(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    sent: list[str] = []
+
+    class Good:
+        def __init__(self, token: str, chat: str) -> None:
+            pass
+
+        def send(self, text: str) -> None:
+            sent.append(text)
+
+    class Bad(Good):
+        def send(self, text: str) -> None:
+            raise DataSourceError("telegram returned HTTP 401")
+
+    settings = get_settings().model_copy(
+        update={"telegram_bot_token": SecretStr("t"), "telegram_chat_id": "1"}
+    )
+    monkeypatch.setattr(cli_main, "TelegramNotifier", Good)
+    cli_main._notify(settings, "hello")
+    assert sent == ["hello"]
+    monkeypatch.setattr(cli_main, "TelegramNotifier", Bad)
+    cli_main._notify(settings, "hello")
+    assert "Telegram alert failed" in capsys.readouterr().err
