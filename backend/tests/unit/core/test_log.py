@@ -13,7 +13,7 @@ def test_json_log_line_has_context(capsys: pytest.CaptureFixture[str]) -> None:
     assert record["symbol"] == "ABC"
     assert record["rows"] == 10
     assert record["level"] == "info"
-    assert record["logger"] == "test"
+    assert record["module"] == "test"
     assert "timestamp" in record
 
 

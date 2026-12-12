@@ -32,26 +32,32 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
   - Ports in `application/ports/` (`PriceRepository` …) plus SQLite repositories.
   - Done when: `swing-edge db upgrade` creates the DB, and integration tests write and read a candle.
 
-  - Note: Phase 0 done 2026-12-12. 88 tests, 100% coverage. Next: Step 1.1 (add `jugaad-data`, `yfinance`; the download runs for hours, so start it early).
+  - Note: Phase 0 done 2026-12-12. 88 tests, 100% coverage. Phase 1 in progress (see notes per step).
 
 ---
 
 ## Phase 1 — Data layer (Weeks 1–3)
 
-**Step 1.1 — Bhavcopy downloader**
-- Use `jugaad-data` to pull NSE bhavcopy per day, 2015 → today.
-- Store raw files in `data/raw/`, parsed rows in `prices_daily` (keeps delisted stocks = no survivorship bias).
-- Make it resumable (skip days already loaded).
+- [ ] **Step 1.1 — Bhavcopy downloader**
+- Own `httpx` archive client (ADR 0002), both bhavcopy formats, EQ series, raw cache in `data/raw/`, resumable.
+- Command: `uv run swing-edge data load --start 2015-01-01` (`--what prices|indices|delivery|all`)
 - Done when: 10 years of daily rows in DB.
+  - Note: code done and tested; real 2-week run OK (about 1,910 stocks a day). Full 2015 → today download still to run (about 75 min at 1 request/s).
 
-**Step 1.2 — Corporate actions + adjustment**
-- Load NSE corp actions (splits, bonus, dividends); yfinance as backup.
-- Build adjusted OHLC columns by effective date.
+- [ ] **Step 1.2 — Corporate actions + adjustment** (ADR 0003)
+- NSE corporate actions (primary) > yfinance (only for unexplained gaps) + gap check + `data/manual/corp_actions.csv`. Future ex-dates are ignored until they take effect.
+- Factors stored per row (`adj_factor`); `get_candles(..., adjusted=True)`. Unexplained gaps → `data/review/corp_action_suspects.csv`.
+- Command: `uv run swing-edge data adjust`
 - Done when: test on 3 known split stocks shows smooth adjusted chart.
+  - Note: code done and tested. NSE parser checked on the real 2015, 2023 and 2024 files: every equity split and bonus parsed, no false matches. Real run waits for the full price download. Then review the suspects CSV.
+  - Note: the NSE board-meetings endpoint may also work without a session. If so, revisit ADR 0003 at Step 1.6: the event filter could then be backtested.
 
-**Step 1.3 — Index, VIX, FII/DII, delivery data**
-- Nifty 50, sector indices, India VIX, FII/DII flows, delivery %, bulk/block deals.
+- [ ] **Step 1.3 — Index, VIX, delivery data**
+- `ind_close_all` (all indices + India VIX, old "CNX" names mapped to canonical) and MTO delivery files, 2015 → today.
+- FII/DII and bulk/block deals deferred (no archive source, ADR 0003).
+- Command: `uv run swing-edge data load --what indices --start 2015-01-01` (and `--what delivery`)
 - Done when: each table has history and a daily update function.
+  - Note: code done and tested. Real download after prices finish (shares the 1 request/s limit).
 
 **Step 1.4 — Universe builder**
 - Point-in-time universe: Nifty 200 + turnover > ₹20 cr, price > ₹50, per date.
@@ -224,4 +230,4 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - [x] Step 0.1 tools + repo (install uv)
 - [x] Step 0.2 core kernel
 - [x] Step 0.3 domain models + Step 0.4 persistence
-- [ ] Step 1.1 start bhavcopy download (runs long — start early)
+- [ ] Step 1.1 full download (running) → 1.2 adjust → 1.3 indices + delivery download

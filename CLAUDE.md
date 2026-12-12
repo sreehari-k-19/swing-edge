@@ -82,6 +82,8 @@ make test      # pytest only
 make fmt       # auto-format
 make arch      # import-linter layer check
 make db-upgrade  # apply DB migrations
+cd backend && uv run swing-edge data load --start 2015-01-01  # NSE daily files (resumable)
+cd backend && uv run swing-edge data adjust  # splits/bonus factors
 cd backend && uv run alembic revision --autogenerate -m "msg"  # new migration after ORM change
 ```
 

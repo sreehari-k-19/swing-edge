@@ -1,0 +1,8 @@
+Security Wise Delivery Position - Compulsory Rolling Settlement
+10,MTO,02012015,325859130,0001536
+Trade Date <02-JAN-2015>,Settlement Type <N>,Settlement No <2015002>,Settlement Date <06-JAN-2015>
+Record Type,Sr No,Name of Security,Quantity Traded,Deliverable Quantity(gross across client level),% of Deliverable Quantity to Traded Quantity
+20,1,20MICRONS,EQ,76443,50983,66.69
+20,1120,RELIANCE,EQ,1675827,1048543,62.57
+20,9999,BADCO,EQ,100,200,200.00
+20,5,SOMEBE,BE,10,10,100.00

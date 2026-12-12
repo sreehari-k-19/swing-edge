@@ -59,3 +59,50 @@ def validate_ticker(ticker: str) -> None:
     """Tickers are non-empty, trimmed and upper case, as NSE prints them."""
     if not ticker or ticker != ticker.strip().upper():
         raise InvalidModelError(f"ticker must be non-empty upper case: {ticker!r}")
+
+
+NIFTY_50 = "NIFTY 50"
+NIFTY_200 = "NIFTY 200"
+INDIA_VIX = "INDIA VIX"
+
+
+@dataclass(frozen=True, slots=True)
+class IndexBar:
+    """One day of an index. `index_name` is canonical upper case, e.g. NIFTY 50, INDIA VIX."""
+
+    index_name: str
+    trade_date: date
+    open: float
+    high: float
+    low: float
+    close: float
+
+    def __post_init__(self) -> None:
+        if not self.index_name or self.index_name != self.index_name.strip().upper():
+            raise InvalidModelError(f"index name must be upper case: {self.index_name!r}")
+        prices = (self.open, self.high, self.low, self.close)
+        if not all(math.isfinite(p) and p > 0 for p in prices):
+            raise InvalidModelError(f"{self.index_name} {self.trade_date}: values must be > 0")
+        if self.high < max(prices) or self.low > min(prices):
+            raise InvalidModelError(f"{self.index_name} {self.trade_date}: bad high/low")
+
+
+MAX_DELIVERY_PCT = 100.0
+
+
+@dataclass(frozen=True, slots=True)
+class DeliveryRecord:
+    """Delivery position for one stock and day (smart-money input)."""
+
+    symbol: str
+    trade_date: date
+    traded_qty: int
+    deliverable_qty: int
+    delivery_pct: float
+
+    def __post_init__(self) -> None:
+        validate_ticker(self.symbol)
+        if not 0 <= self.deliverable_qty <= self.traded_qty:
+            raise InvalidModelError(f"{self.symbol} {self.trade_date}: bad delivery quantities")
+        if not 0 <= self.delivery_pct <= MAX_DELIVERY_PCT:
+            raise InvalidModelError(f"{self.symbol} {self.trade_date}: bad delivery %")

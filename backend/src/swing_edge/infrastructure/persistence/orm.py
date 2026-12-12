@@ -15,6 +15,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    MetaData,
     Numeric,
     String,
     Text,
@@ -26,7 +27,17 @@ Money = Numeric(14, 2)
 Ticker = String(32)
 
 
+# Named constraints, so later migrations can alter them (SQLite batch mode needs names).
+NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
 class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
     type_annotation_map = {dict[str, Any]: JSON, list[str]: JSON}  # noqa: RUF012
 
 
@@ -60,13 +71,14 @@ class PriceDailyRow(Base):
 
 class CorpActionRow(Base):
     __tablename__ = "corp_actions"
-    __table_args__ = (UniqueConstraint("symbol", "ex_date", "action_type"),)
+    __table_args__ = (UniqueConstraint("symbol", "ex_date"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     symbol: Mapped[str] = mapped_column(Ticker, index=True)
     ex_date: Mapped[date] = mapped_column(Date)
-    action_type: Mapped[str] = mapped_column(String(16))  # split | bonus | dividend
-    ratio: Mapped[float | None] = mapped_column(Float)
+    action_type: Mapped[str] = mapped_column(String(16))  # split | bonus
+    ratio: Mapped[float] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(String(16))  # yfinance | manual
     amount: Mapped[float | None] = mapped_column(Float)
     raw_text: Mapped[str | None] = mapped_column(Text)
 

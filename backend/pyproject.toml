@@ -19,6 +19,7 @@ dependencies = [
     # phase 3: vectorbt
     # phase 4: fastapi, uvicorn, apscheduler, python-telegram-bot
     # phase 6: feedparser, transformers, torch, ollama
+    "yfinance>=0.2.50",
 ]
 
 [dependency-groups]

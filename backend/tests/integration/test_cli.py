@@ -6,7 +6,10 @@ from sqlalchemy import inspect
 from typer.testing import CliRunner
 
 from swing_edge.core.config import get_settings
+from swing_edge.core.errors import DataSourceError
+from swing_edge.entrypoints.cli import main as cli_main
 from swing_edge.entrypoints.cli.main import app
+from swing_edge.infrastructure.market_data import yfinance_splits
 from swing_edge.infrastructure.persistence.db import make_engine
 
 pytestmark = pytest.mark.integration
@@ -30,3 +33,62 @@ def test_db_upgrade_creates_schema(db_url: str) -> None:
 def test_no_args_shows_help() -> None:
     result = CliRunner().invoke(app, [])
     assert "db" in result.output
+
+
+class FakeArchive:
+    def __init__(self, payload: bytes, **_kwargs: object) -> None:
+        self.payload = payload
+
+    def __enter__(self) -> "FakeArchive":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+    def get(self, url: str) -> bytes | None:
+        if "corporateActions" in url:
+            return b"[]"
+        return self.payload if "cm05JUL2024" in url else None
+
+
+def test_load_prices_then_adjust(
+    db_url: str,
+    tmp_path: Path,
+    old_bhavcopy_zip: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    monkeypatch.setattr(cli_main, "ArchiveClient", lambda **kw: FakeArchive(old_bhavcopy_zip, **kw))
+    monkeypatch.setattr(yfinance_splits, "fetch_yfinance_splits", lambda _symbol: {})
+    runner = CliRunner()
+    assert runner.invoke(app, ["db", "upgrade"]).exit_code == 0
+
+    loaded = runner.invoke(
+        app, ["data", "load", "--what", "prices", "--start", "2024-07-04", "--end", "2024-07-06"]
+    )
+    assert loaded.exit_code == 0, loaded.output
+
+    adjusted = runner.invoke(app, ["data", "adjust"])
+    assert adjusted.exit_code == 0, adjusted.output
+    assert "2 symbols, 0 actions applied" in adjusted.output
+    assert (tmp_path / "data" / "manual" / "corp_actions.csv").exists()
+    assert (tmp_path / "data" / "review" / "corp_action_suspects.csv").exists()
+
+
+def test_load_prices_reports_failures(
+    db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Failing(FakeArchive):
+        def get(self, url: str) -> bytes | None:
+            raise DataSourceError("HTTP 403")
+
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    monkeypatch.setattr(cli_main, "ArchiveClient", lambda **kw: Failing(b"", **kw))
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    result = runner.invoke(app, ["data", "load", "--start", "2024-07-04", "--end", "2024-07-04"])
+    assert result.exit_code == 1
+    assert "prices: 1 day(s) failed" in result.output
+    assert "delivery: 1 day(s) failed" in result.output
