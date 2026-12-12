@@ -35,6 +35,11 @@ class MomentumConfig:
     capital: Decimal = Decimal(1_000_000)
     params: MomentumParams = DEFAULT_MOMENTUM
     costs: CostModel = field(default_factory=CostModel)
+    # Drawdown brake (user decision 2026-12-12): half exposure at 10%, cash at 15%,
+    # back to full at the first month-end with a bullish regime (peak resets then).
+    enforce_brake: bool = False
+    half_at: float = 0.10
+    cash_at: float = BRAKE_LEVEL
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,13 +95,18 @@ class _MomentumSim:
         self.held: dict[str, Holding] = {}
         self.last_close: dict[str, Decimal] = {}
         self.exits: list[Exit] = []
+        self.exposure = 1.0  # 1.0 normal, 0.5 half, 0.0 cash (brake)
 
     def run(self) -> MomentumResult:
         rebalance = set(month_ends(self.data.days))
         equity: dict[date, float] = {}
         pending: list[str] | None = None
         peak, braked, brakes = 0.0, False, []
+        cut: float | None = None  # brake exposure to apply at the next open
         for day in self.data.days:
+            if cut is not None:
+                self._scale_down(day, cut)
+                cut = None
             if pending is not None:
                 self._sell(day, pending)
                 self._buy(day, pending)
@@ -112,7 +122,9 @@ class _MomentumSim:
             if hit and not braked:
                 brakes.append(day)
             braked = hit
-            if day in rebalance and day in self.scores.index:
+            if self.config.enforce_brake:
+                cut, peak = self._brake(day, value, peak, day in rebalance)
+            if day in rebalance and day in self.scores.index and self.exposure > 0:
                 pending = self._targets(day)
         return MomentumResult(
             pd.Series(equity, dtype=float),
@@ -121,6 +133,43 @@ class _MomentumSim:
             self.traded,
             tuple(brakes),
         )
+
+    def _brake(
+        self, day: date, value: float, peak: float, month_end: bool
+    ) -> tuple[float | None, float]:
+        """Exposure cut to apply tomorrow (or None) and the possibly reset peak."""
+        drawdown = 1 - value / peak if peak else 0.0
+        regime = self.data.regime.get(day)
+        if self.exposure < 1 and month_end and regime is not None and regime.value == "bullish":
+            self.exposure = 1.0
+            return None, value  # back in; drawdown measured from here
+        if self.exposure > 0 and drawdown >= self.config.cash_at:
+            self.exposure = 0.0
+            return 0.0, peak
+        if self.exposure == 1 and drawdown >= self.config.half_at:
+            self.exposure = 0.5
+            return 0.5, peak
+        return None, peak
+
+    def _scale_down(self, day: date, keep: float) -> None:
+        """Sell (1 - keep) of every holding at today's open."""
+        for symbol in list(self.held):
+            h = self.held[symbol]
+            sell = h.quantity - int(h.quantity * keep)
+            if sell <= 0:
+                continue
+            price = self.opens.get(symbol, {}).get(day) or self.last_close.get(
+                symbol, h.entry_price
+            )
+            fee = side_costs(price, sell, self.config.costs, buy=False)
+            self.cash += price * sell - fee
+            self.costs += fee
+            self.traded += price * sell
+            self.exits.append(Exit(symbol, h.entry_date, day, h.entry_price, price, sell))
+            if sell == h.quantity:
+                del self.held[symbol]
+            else:
+                self.held[symbol] = Holding(symbol, h.quantity - sell, h.entry_date, h.entry_price)
 
     def _targets(self, day: date) -> list[str]:
         regime = self.data.regime.get(day)
@@ -151,7 +200,7 @@ class _MomentumSim:
             self.exits.append(Exit(symbol, h.entry_date, day, h.entry_price, price, h.quantity))
 
     def _buy(self, day: date, targets: Sequence[str]) -> None:
-        slot = self._value() / self.config.params.top_n
+        slot = self._value() * Decimal(str(self.exposure)) / self.config.params.top_n
         for symbol in [s for s in targets if s not in self.held]:
             price = self.opens.get(symbol, {}).get(day)
             budget = min(slot, self.cash)

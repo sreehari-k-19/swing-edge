@@ -11,6 +11,8 @@ import typer
 from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
 from swing_edge.application.backtest.momentum import MomentumConfig, run_momentum
 from swing_edge.application.backtest.momentum_validation import (
+    config_walk_forward,
+    drawdown_configs,
     momentum_variants,
     momentum_walk_forward,
     run_on,
@@ -639,3 +641,32 @@ def flows_cmd() -> None:
     with ArchiveClient() as client:
         report = collect_flows(NseFlowSource(client), SqlFlowRepository(sessions))
     typer.echo(f"{report.fii_dii} FII/DII rows, {report.deals} deals saved.")
+
+
+@backtest_app.command("momentum-dd")
+def backtest_momentum_dd(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+) -> None:
+    """Drawdown control for momentum: base / brake / 8-month lookback / both, + walk-forward."""
+    data = _backtest_data(start, end, SetupChoice.PULLBACK)
+    bench = _benchmark(start, end, list(data.days))
+    configs = drawdown_configs(MomentumConfig())
+    for name, cfg in configs.items():
+        result = run_momentum(data, cfg)
+        _echo_portfolio(name[:10], portfolio_stats(result.equity))
+        typer.echo(f"{'':12}MC 95% DD {mc_drawdown(monthly_returns(result.equity)):.1%}")
+    oos, windows = config_walk_forward(data, configs)
+    for w in windows:
+        typer.echo(f"  {w.test_year}: {w.chosen:12s} {w.test_return:+6.1%}")
+    oos_stats = portfolio_stats(oos)
+    oos_bench = (
+        portfolio_stats(bench.loc[oos.index[0] :]) if not oos.empty else portfolio_stats(bench)
+    )
+    _echo_portfolio("OOS", oos_stats)
+    _echo_portfolio("Nifty OOS", oos_bench)
+    typer.echo("v2 Gate B (out-of-sample; 10 momentum variants logged in total):")
+    for c in gate_b_v2(oos_stats, oos_bench, mc_drawdown(monthly_returns(oos))):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )

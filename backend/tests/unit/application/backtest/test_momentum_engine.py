@@ -6,6 +6,8 @@ import pandas as pd
 from swing_edge.application.backtest.engine import BacktestData
 from swing_edge.application.backtest.momentum import MomentumConfig, run_momentum
 from swing_edge.application.backtest.momentum_validation import (
+    config_walk_forward,
+    drawdown_configs,
     momentum_variants,
     momentum_walk_forward,
 )
@@ -60,3 +62,36 @@ def test_walk_forward_and_variants() -> None:
     oos, windows = momentum_walk_forward(data(), MomentumConfig(params=P), {"base": P})
     assert [w.test_year for w in windows] == [2022]
     assert not oos.empty
+
+
+def crash_data(recover_regime: Regime) -> BacktestData:
+    """UP rises, then falls 30% over a month, then rises again."""
+    base = data()
+    up = base.bars["UP"].copy()
+    n = len(DAYS)
+    path = [100.0 * 1.002**i for i in range(n)]
+    for i in range(400, 430):
+        path[i] = path[399] * (1 - 0.01 * (i - 399))
+    for i in range(430, n):
+        path[i] = path[429] * 1.002 ** (i - 429)
+    up["open"] = up["close"] = path
+    regimes = {
+        d: (Regime.BEARISH if 400 <= i < 500 else recover_regime) for i, d in enumerate(DAYS)
+    }
+    return BacktestData(DAYS, {**base.bars, "UP": up}, {}, base.universe, regimes)
+
+
+def test_brake_cuts_then_returns() -> None:
+    p1 = MomentumParams(lookback=40, skip=5, top_n=1, buffer_rank=1)
+    braked = run_momentum(crash_data(Regime.BULLISH), MomentumConfig(params=p1, enforce_brake=True))
+    free = run_momentum(crash_data(Regime.BULLISH), MomentumConfig(params=p1))
+    assert len(braked.exits) > len(free.exits)  # brake sold during the crash
+    assert braked.equity.iloc[-1] > 1_000_000  # and it got back in later
+
+
+def test_drawdown_configs_and_walk_forward() -> None:
+    configs = drawdown_configs(MomentumConfig(params=P))
+    assert list(configs) == ["base", "brake", "lookback 8m", "brake + 8m"]
+    assert configs["brake + 8m"].enforce_brake and configs["lookback 8m"].params.lookback == 151
+    oos, windows = config_walk_forward(data(), {"base": MomentumConfig(params=P)})
+    assert [w.test_year for w in windows] == [2022] and not oos.empty
