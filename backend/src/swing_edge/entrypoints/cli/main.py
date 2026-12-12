@@ -5,9 +5,16 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
 
+import pandas as pd
 import typer
 
 from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
+from swing_edge.application.backtest.momentum import MomentumConfig, run_momentum
+from swing_edge.application.backtest.momentum_validation import (
+    momentum_variants,
+    momentum_walk_forward,
+    run_on,
+)
 from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
 from swing_edge.application.backtest.study import run_study
 from swing_edge.application.backtest.walk_forward import (
@@ -36,6 +43,14 @@ from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
+from swing_edge.domain.portfolio.stats import (
+    PortfolioStats,
+    gate_b_v2,
+    mc_drawdown,
+    monthly_returns,
+    portfolio_stats,
+    yearly_returns,
+)
 from swing_edge.domain.signals.breakout import DEFAULT_BREAKOUT
 from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
@@ -546,3 +561,69 @@ def jobs(limit: Annotated[int, typer.Option(min=1, help="How many records.")] = 
     sessions = make_session_factory(make_engine(get_settings().database_url))
     for name, status, started in SqlJobLog(sessions, "daily").recent(limit):
         typer.echo(f"{started}  {status:8s} {name}")
+
+
+def _benchmark(start: datetime, end: datetime, days: list[date]) -> pd.Series:
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    bars = SqlIndexRepository(sessions).get_bars("NIFTY 200", start.date(), end.date())
+    closes = pd.Series({b.trade_date: b.close for b in bars}, dtype=float)
+    return closes.reindex(days).ffill().dropna()
+
+
+def _echo_portfolio(label: str, s: PortfolioStats) -> None:
+    typer.echo(
+        f"{label:>10}: CAGR {s.cagr:6.1%}  vol {s.volatility:5.1%}  Sharpe {s.sharpe:4.2f}  "
+        f"maxDD {s.max_drawdown:5.1%}  profitable years {s.profitable_years}/{s.years}"
+    )
+
+
+@backtest_app.command("momentum")
+def backtest_momentum(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    walk_forward: Annotated[bool, typer.Option(help="Also run walk-forward + stability.")] = True,
+) -> None:
+    """v2 monthly momentum portfolio vs Nifty 200, with the v2 Gate B checks (ADR 0005)."""
+    data = _backtest_data(start, end, SetupChoice.PULLBACK)
+    config = MomentumConfig()
+    result = run_momentum(data, config)
+    bench = _benchmark(start, end, list(data.days))
+    strat_stats, bench_stats = portfolio_stats(result.equity), portfolio_stats(bench)
+    _echo_portfolio("momentum", strat_stats)
+    _echo_portfolio("Nifty 200", bench_stats)
+    years = yearly_returns(result.equity)
+    b_years = yearly_returns(bench)
+    for y, r in years.items():
+        typer.echo(f"   {y}: {r:+6.1%}  (Nifty 200 {b_years.get(y, float('nan')):+6.1%})")
+    typer.echo(
+        f"Turnover {result.turnover_per_year():.1f}x/yr, costs paid Rs {result.costs_paid:,.0f}, "
+        f"exits {len(result.exits)}, 15% brake would fire on {len(result.brake_events)} days"
+    )
+    mc = mc_drawdown(monthly_returns(result.equity))
+    typer.echo("v2 Gate B (in-sample):")
+    for c in gate_b_v2(strat_stats, bench_stats, mc):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
+    if not walk_forward:
+        return
+    variants = momentum_variants()
+    oos, windows = momentum_walk_forward(data, config, variants)
+    for w in windows:
+        span = f"{w.train[0]}..{w.train[1]}"
+        typer.echo(f"  train {span} -> {w.chosen:14s} | {w.test_year}: {w.test_return:+6.1%}")
+    oos_stats = portfolio_stats(oos)
+    oos_bench = portfolio_stats(bench.loc[oos.index[0] :]) if not oos.empty else bench_stats
+    _echo_portfolio("OOS", oos_stats)
+    _echo_portfolio("Nifty OOS", oos_bench)
+    typer.echo(f"v2 Gate B (out-of-sample, {len(variants)} variants):")
+    for c in gate_b_v2(oos_stats, oos_bench, mc_drawdown(monthly_returns(oos))):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
+    typer.echo("Stability (full period):")
+    for name, params in variants.items():
+        s = portfolio_stats(run_on(data, MomentumConfig(params=params), data.days))
+        typer.echo(
+            f"  {name:14s} CAGR {s.cagr:6.1%}  Sharpe {s.sharpe:4.2f}  maxDD {s.max_drawdown:5.1%}"
+        )

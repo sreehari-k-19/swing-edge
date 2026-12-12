@@ -79,3 +79,24 @@ def round_trip_costs(
         gst=to_rupees((brokerage + exchange + sebi + dp_charge) * model.gst_rate),
         slippage=to_rupees(turnover * model.slippage_rate),
     )
+
+
+def side_costs(price: Decimal, quantity: int, model: CostModel, *, buy: bool) -> Decimal:
+    """Charges and slippage for one side of a trade (a buy or a sell)."""
+    value = price * quantity
+    exchange = value * model.exchange_rate
+    sebi = value * model.sebi_rate
+    dp = Decimal(0) if buy or quantity == 0 else model.dp_charge_per_sell
+    stamp = value * model.stamp_duty_rate if buy else Decimal(0)
+    gst = (model.brokerage_per_order + exchange + sebi + dp) * model.gst_rate
+    total = (
+        model.brokerage_per_order
+        + value * model.stt_rate
+        + exchange
+        + sebi
+        + stamp
+        + dp
+        + gst
+        + value * model.slippage_rate
+    )
+    return to_rupees(total)
