@@ -181,11 +181,12 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Daily collectors for FII/DII (`api/fiidiiTradeReact`) and bulk/block deals (`bulk.csv`, `block.csv`): latest day only, so start them early.
 - Weekly fundamentals snapshot job (point-in-time history of our own, ADR 0003).
 - APScheduler (or cron). Every run logged in `job_runs`.
-  - Note: data part done 2026-12-12: `swing-edge daily` runs load → symbols → adjust → universe → events → surveillance → validate, stops at the first failure or blocking check, logs every step (`swing-edge jobs`). Still to do: FII/DII + bulk/block collectors, weekly fundamentals, scheduling (cron/launchd), and the signals → cards → alert steps (only after a strategy passes Gate B).
+  - Note: data part done 2026-12-12: `swing-edge daily` runs load → symbols → adjust → universe → events → surveillance → validate, stops at the first failure or blocking check, logs every step (`swing-edge jobs`). Done since: FII/DII + bulk/block collectors (`flows` step), weekly fundamentals step, launchd schedule template (`make schedule-install`, weekdays 18:30, not installed by Claude). Still to do: v2 monthly rebalance cards in the chain.
 
-**Step 4.2 — Telegram bot**
+- [x] **Step 4.2 — Telegram bot**
 - Send trade cards, open-trade updates, failure alerts.
 - Done when: failed job → Telegram message within 1 min.
+  - Note: done 2026-12-12: `swing-edge daily` sends its summary (OK / STOPPED + failing step + backup) right after the chain; needs `SWING_TELEGRAM_BOT_TOKEN` and `SWING_TELEGRAM_CHAT_ID` in `.env`. Card messages come with v2 rebalance cards.
 
 **Step 4.3 — Journal backend**
 - Log trades (plan + actual), mistake tags, skipped signals with "would have" result.
@@ -196,8 +197,9 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Localhost only. `.env` for secrets.
 - Done when: `/docs` OpenAPI page shows all routes, tests pass.
 
-**Step 4.5 — Backup**
+- [x] **Step 4.5 — Backup**
 - Nightly SQLite copy to cloud storage.
+  - Note: done 2026-12-12: `swing-edge backup` (SQLite online backup, keeps 7) and after every `daily` run, into `data/backups/`. Copying to cloud storage is the user's choice (e.g. a synced folder).
 
 ---
 

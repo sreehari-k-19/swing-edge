@@ -212,6 +212,9 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert "SKIPPED  flows" in result.output
     assert "SKIPPED  fundamentals" in result.output
     assert "Telegram not configured" in result.output
+    assert "Backup: swing_edge_" in result.output
+    one = runner.invoke(app, ["backup"])
+    assert one.exit_code == 0 and "Backup written" in one.output
     assert "OK       load" in result.output
     log = runner.invoke(app, ["jobs", "--limit", "3"])
     assert "daily:validate" in log.output

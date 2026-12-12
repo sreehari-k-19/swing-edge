@@ -1,5 +1,6 @@
 """`swing-edge` command line. Commands parse input, call one function, report the result."""
 
+import sqlite3
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -43,7 +44,7 @@ from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surv
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
 from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import Settings, get_settings
-from swing_edge.core.errors import DataSourceError
+from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
@@ -86,6 +87,7 @@ from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseS
 from swing_edge.infrastructure.market_data.yfinance_indices import YFinanceIndexSource
 from swing_edge.infrastructure.notifications.telegram import TelegramNotifier
 from swing_edge.infrastructure.persistence import migrations
+from swing_edge.infrastructure.persistence.backup import backup_sqlite
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlBanRepository,
@@ -560,7 +562,16 @@ def daily() -> None:
     result = run_daily(settings, clock)
     for step in result.steps:
         typer.echo(f"{step.status.upper():8s} {step.name:13s} {step.summary}")
-    _notify(settings, summary_text(result, market_date(clock.now())))
+    text = summary_text(result, market_date(clock.now()))
+    try:  # back up even when a step failed: the data that exists is still worth keeping
+        saved = backup_sqlite(
+            settings.database_url, settings.data_dir / "backups", market_date(clock.now())
+        )
+        text += f"\nBackup: {saved.name}"
+    except (ConfigError, OSError, sqlite3.Error) as exc:
+        text += f"\nBackup FAILED: {exc}"
+    typer.echo(text.splitlines()[-1])
+    _notify(settings, text)
     if not result.ok:
         raise typer.Exit(code=1)
 
@@ -691,3 +702,13 @@ def backtest_momentum_dd(
         typer.echo(
             f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
         )
+
+
+@app.command("backup")
+def backup() -> None:
+    """Copy the database to data/backups/ (keeps the newest 7)."""
+    settings = get_settings()
+    saved = backup_sqlite(
+        settings.database_url, settings.data_dir / "backups", market_date(SystemClock().now())
+    )
+    typer.echo(f"Backup written: {saved}")

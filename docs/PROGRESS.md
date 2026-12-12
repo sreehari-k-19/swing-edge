@@ -20,15 +20,15 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Momentum v2 Gate B: 3 of 4 pass out-of-sample** (CAGR 16.6% vs Nifty 12.6%, Sharpe 0.89 vs 0.79, max DD 29.5%); only the Monte Carlo drawdown fails (33.9% vs < 30%). Stability holds. **User decides** the drawdown control to test: (1) enforce the brake with a re-entry rule, (2) volatility targeting, (3) longer lookback. Each counts toward the guard (7 variants so far).
-2. **Phase 4:** flows collectors done (`data flows`, daily "flows" step). Next: weekly fundamentals step, scheduling (launchd/cron), then 4.2 Telegram, 4.3 journal, 4.4 FastAPI, 4.5 backup. Pending: apply the `deals` migration with `db upgrade` once the background F&O ban download finishes.
-3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
+1. **Momentum v2:** drawdown check made relative to the benchmark (user decision, ADR 0005 amendment). Confirmation run in background (`data/momentum_gate.log`); if all 4 checks pass → **Gate B v2 passed** → v2 goes to paper trading (Gate C) once Phase 4 cards exist.
+2. **Phase 4:** done: data chain, flows, weekly fundamentals, Telegram summary, backup, schedule template. Next: **v2 monthly rebalance cards** in the chain + journal (4.3), then FastAPI (4.4). User may run `make schedule-install` and set the Telegram keys.
+3. Pending: `db upgrade` for the `deals` table once the background F&O ban download finishes.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 431 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 439 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -62,6 +62,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Drawdown study, relative gate, Telegram, backup
+- Brake rejected (CAGR 22% → 6.8%); Nifty itself scores ~40% on the MC drawdown test → user made the check relative (`1a55819`).
+- Telegram summary + weekly fundamentals (`c09c20d`); backup + launchd template.
 
 ### 2026-12-12 — Momentum v2 results + flow collectors
 - Momentum backtest (`2e23697`): in-sample CAGR 22% / Sharpe 1.03; walk-forward OOS CAGR 16.6% / Sharpe 0.89 / DD 29.5%; MC DD 33.9% fails. Stability holds.
