@@ -13,24 +13,26 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 - [x] **Step 0.0 — Skeleton** (done): folders, `pyproject.toml`, `Makefile`, `.gitignore`, `.env.example`, CI, pre-commit, ADR 0001.
 
-- [ ] **Step 0.1 — Tools and repo**
+- [x] **Step 0.1 — Tools and repo**
   - Install `uv` (`brew install uv`); it brings Python 3.12. The system Python is 3.9, which is too old.
   - `git init`, branch `phase-0-setup`, `make setup`.
   - Done when: `make check` runs green on the empty package.
 
-- [ ] **Step 0.2 — Core kernel** (`core/`)
-  - `config.py` (pydantic-settings, reads `SWING_*`), `logging.py` (structlog JSON), `errors.py` (typed errors), `clock.py` (`Clock` protocol + IST market date helpers).
+- [x] **Step 0.2 — Core kernel** (`core/`)
+  - `config.py` (pydantic-settings, reads `SWING_*`), `log.py` (structlog JSON; not `logging.py`, which would shadow the stdlib), `errors.py` (typed errors), `clock.py` (`Clock` protocol + IST market date helpers).
   - Done when: unit tests for config load and market-date helpers pass.
 
-- [ ] **Step 0.3 — Domain models**
+- [x] **Step 0.3 — Domain models**
   - Frozen dataclasses: `Candle`, `Symbol`, `Regime` (`domain/market`), `Signal` (`domain/signals`), `TradeCard`, `Money`/`Quantity` helpers (`domain/risk`), `Trade` (`domain/journal`).
   - Done when: models are typed, immutable and tested; `make check` is green.
 
-- [ ] **Step 0.4 — Persistence foundation**
+- [x] **Step 0.4 — Persistence foundation**
   - SQLAlchemy 2.0 models in `infrastructure/persistence/`. Alembic in `backend/migrations/`.
   - Tables: `symbols`, `prices_daily`, `corp_actions`, `index_daily`, `fii_dii`, `delivery`, `events`, `fundamentals`, `news`, `signals`, `trade_cards`, `trades`, `job_runs`.
   - Ports in `application/ports/` (`PriceRepository` …) plus SQLite repositories.
   - Done when: `swing-edge db upgrade` creates the DB, and integration tests write and read a candle.
+
+  - Note: Phase 0 done 2026-12-12. 88 tests, 100% coverage. Next: Step 1.1 (add `jugaad-data`, `yfinance`; the download runs for hours, so start it early).
 
 ---
 
@@ -219,7 +221,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## This week checklist
 
-- [ ] Step 0.1 tools + repo (install uv)
-- [ ] Step 0.2 core kernel
-- [ ] Step 0.3 domain models + Step 0.4 persistence
+- [x] Step 0.1 tools + repo (install uv)
+- [x] Step 0.2 core kernel
+- [x] Step 0.3 domain models + Step 0.4 persistence
 - [ ] Step 1.1 start bhavcopy download (runs long — start early)

@@ -21,7 +21,7 @@ dependencies = [
     # phase 6: feedparser, transformers, torch, ollama
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "pytest>=8.3",
     "pytest-cov>=5.0",

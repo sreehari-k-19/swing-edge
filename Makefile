@@ -1,9 +1,9 @@
-.PHONY: setup check test lint fmt typecheck arch
+.PHONY: setup check test lint fmt typecheck arch db-upgrade
 
 BACKEND := backend
 
 setup:
-	cd $(BACKEND) && uv venv --python 3.12 && uv pip install -e ".[dev]"
+	cd $(BACKEND) && uv sync --python 3.12
 	cd $(BACKEND) && uv run pre-commit install --config ../.pre-commit-config.yaml
 
 fmt:
@@ -22,3 +22,6 @@ test:
 	cd $(BACKEND) && uv run pytest
 
 check: lint typecheck arch test
+
+db-upgrade:
+	cd $(BACKEND) && uv run swing-edge db upgrade
