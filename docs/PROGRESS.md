@@ -20,10 +20,10 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. Running in background (log `data/pipeline4.log`): F&O ban download → `backtest run 2016-01-01 → 2026-11-30` (prints stats, Monte Carlo, Gate B checklist) → delivery download (resumes at 2017).
-2. Read the first backtest results; show the user. Results are in-sample until walk-forward exists.
-3. Step 3.3 code done: run `backtest walk-forward --start 2016-01-01 --end 2026-11-30` and `backtest stability` (same range) → real Gate B numbers; show the user.
-4. Optional review: 68 unclear gaps in universe stocks, 154 big moves.
+1. **Gate B failed for the trend pullback** (see BUILD_STEPS Gate B note). User chose: build and test the **breakout** setup (spec Gate 3) on its own, then possibly the RS leader.
+2. Breakout: `domain/signals/breakout.py` + per-setup support in prepare/engine/walk-forward/CLI (`--setup breakout`); breakouts only in bullish regime (spec: neutral = pullback only).
+3. Then run backtest, walk-forward and stability for breakout → Gate B.
+4. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
@@ -63,6 +63,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Gate B failed for trend pullback
+- Pause fix (`1483927`): backtests keep trading at 15% DD and list would-be pauses (23, from Aug 2021).
+- Full run −0.04R / PF 0.93; walk-forward OOS −0.08R / PF 0.86; stability flat negative. No edge after costs. User chose to test breakout next.
 
 ### 2026-12-12 — Step 3.3 code (walk-forward, stability)
 - `PullbackParams` (defaults unchanged), `compute_triggers` reuse, `walk_forward` (3y train / 1y test / roll), `stability_variants` (±20% one at a time), overfitting guard; CLI `backtest walk-forward` / `backtest stability`.

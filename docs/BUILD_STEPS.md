@@ -156,6 +156,8 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Parameter ±20% stability grid → `backtest stability`.
   - Note: code done and tested 2026-12-12 (`walk_forward.py`, `domain/journal/validation.py`, injectable `PullbackParams`). Variants = base + each setup setting ±20% (8); overfitting guard raises the expectancy bar to 0.4R above 20 variants. Real runs after the first backtest.
 
+> **GATE B, trend pullback: FAILED (2026-12-12).** Full period 2016 → 2026-11: 1,265 trades, −0.04R, PF 0.93, MC 95% DD 69%, profitable only in neutral (+0.08R). Walk-forward OOS 2019–2026: 806 trades, −0.08R, PF 0.86. Stability: flat negative across ±20% (no edge, not overfit). Costs ≈ 0.12R/trade (median stop 4%). Pullback does not go live. User chose next: test the breakout setup on its own.
+>
 > **GATE B — Backtest pass:** OOS expectancy > +0.3R, PF > 1.4, > 200 trades, MC 95% DD < 20%, profitable in 2 of 3 regimes.
 > Fail → revise setup and retest. Do not build UI or AI on a setup with no edge.
 
