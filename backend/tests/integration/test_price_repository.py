@@ -8,6 +8,7 @@ from sqlalchemy import inspect
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, DealKind, DealSide, FiiDiiFlow, FlowCategory
@@ -25,6 +26,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
+    SqlJournalRepository,
     SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
@@ -56,6 +58,8 @@ EXPECTED_TABLES = {
     "paper_account",
     "paper_positions",
     "rebalance_cards",
+    "paper_equity",
+    "fills",
 }
 
 
@@ -312,3 +316,16 @@ def test_paper_repository(db_url: str) -> None:
     assert repo.pending_card() is None and repo.latest_card() == (card, "filled")
     repo.open_account(D0, Decimal(1))  # reset clears positions
     assert repo.positions() == {}
+
+
+def test_paper_equity_and_journal(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    paper, journal = SqlPaperRepository(sessions), SqlJournalRepository(sessions)
+    paper.record_equity(D0, Decimal(100_000), Decimal(5_000))
+    paper.record_equity(D0, Decimal(101_000), Decimal(5_000))  # same day replaces
+    assert paper.equity_curve() == {D0: Decimal("101000.00")}
+    paper.save_card(RebalanceCard(D0, None, (), (), ()))
+    assert [c.as_of for c in paper.cards()] == [D0]
+    fill = Fill(D0, "ABC", "buy", 10, Decimal("100.25"), D0, "chased entry")
+    journal.add_fill(fill)
+    assert journal.fills() == [fill]

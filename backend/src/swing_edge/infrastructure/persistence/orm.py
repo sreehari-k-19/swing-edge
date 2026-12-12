@@ -125,6 +125,31 @@ class RebalanceCardRow(Base):
     card: Mapped[dict[str, Any]]
 
 
+class PaperEquityRow(Base):
+    """Daily paper equity snapshot (Gate C equity curve)."""
+
+    __tablename__ = "paper_equity"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    equity: Mapped[Decimal] = mapped_column(Money)
+    cash: Mapped[Decimal] = mapped_column(Money)
+
+
+class FillRow(Base):
+    """Journal: fills the user actually made in the broker app (paper or real)."""
+
+    __tablename__ = "fills"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fill_date: Mapped[date] = mapped_column(Date, index=True)
+    symbol: Mapped[str] = mapped_column(Ticker)
+    side: Mapped[str] = mapped_column(String(4))  # buy | sell
+    quantity: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal] = mapped_column(Money)
+    card_date: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
 class FnoBanRow(Base):
     """Stocks in the F&O ban period per trade date."""
 

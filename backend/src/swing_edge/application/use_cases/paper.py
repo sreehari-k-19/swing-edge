@@ -12,6 +12,7 @@ import pandas as pd
 
 from swing_edge.application.ports.repositories import (
     IndexRepository,
+    JournalRepository,
     PaperPosition,
     PaperRepository,
     PriceRepository,
@@ -19,6 +20,8 @@ from swing_edge.application.ports.repositories import (
 )
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.log import get_logger
+from swing_edge.domain.journal.fills import average_slippage_bps
+from swing_edge.domain.portfolio.gate_c import GateCCheck, gate_c_v2
 from swing_edge.domain.portfolio.momentum import MomentumParams, momentum_scores
 from swing_edge.domain.portfolio.rebalance import RebalanceCard, buy_quantity, plan_rebalance
 from swing_edge.domain.risk.costs import CostModel, side_costs
@@ -160,3 +163,71 @@ def _adjusted_closes(prices: PriceRepository, symbols: set[str], day: date) -> p
         if candles:
             series[s] = pd.Series({c.trade_date: c.close for c in candles}, dtype=float)
     return pd.DataFrame(series).sort_index()
+
+
+def mark_equity(paper: PaperRepository, prices: PriceRepository) -> PaperStatus | None:
+    """Save today's paper equity (the Gate C equity curve)."""
+    status = paper_status(paper, prices)
+    if status is not None:
+        paper.record_equity(status.as_of, status.equity, status.cash)
+    return status
+
+
+@dataclass(frozen=True, slots=True)
+class PaperReport:
+    start: date
+    end: date
+    months: float
+    paper_return: float
+    backtest_return: float
+    benchmark_return: float
+    slippage_bps: float | None
+    fills: int
+    checks: tuple[GateCCheck, ...]
+
+
+def paper_report(
+    paper: PaperRepository,
+    journal: JournalRepository,
+    backtest_equity: pd.Series,
+    benchmark: pd.Series,
+) -> PaperReport | None:
+    """Paper vs the backtest (same rules, same days) vs Nifty 200, plus real-fill slippage.
+
+    `backtest_equity` and `benchmark` must cover the paper period (the caller runs them).
+    """
+    curve = paper.equity_curve()
+    if len(curve) < 2:  # noqa: PLR2004 - a return needs two points
+        return None
+    days = sorted(curve)
+    start, end = days[0], days[-1]
+    paper_ret = float(curve[end] / curve[start] - 1)
+    bt_ret = _period_return(backtest_equity, start, end)
+    bench_ret = _period_return(benchmark, start, end)
+    refs = _card_refs(paper)
+    pairs = [
+        (f, refs[(f.card_date, f.symbol)])
+        for f in journal.fills()
+        if (f.card_date, f.symbol) in refs
+    ]
+    slippage = average_slippage_bps(pairs)
+    months = (end - start).days / 30.44
+    checks = tuple(gate_c_v2(months, paper_ret, bt_ret, slippage))
+    return PaperReport(
+        start, end, months, paper_ret, bt_ret, bench_ret, slippage, len(pairs), checks
+    )
+
+
+def _period_return(series: pd.Series, start: date, end: date) -> float:
+    window = series[(series.index >= start) & (series.index <= end)]
+    if len(window) < 2:  # noqa: PLR2004
+        return 0.0
+    return float(window.iloc[-1] / window.iloc[0] - 1)
+
+
+def _card_refs(paper: PaperRepository) -> dict[tuple[date | None, str], Decimal]:
+    return {
+        (card.as_of, c.symbol): c.ref_price
+        for card in paper.cards()
+        for c in (*card.sells, *card.buys)
+    }

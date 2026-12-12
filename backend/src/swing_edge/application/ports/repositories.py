@@ -8,6 +8,7 @@ from typing import Protocol
 
 import pandas as pd
 
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
@@ -217,3 +218,17 @@ class PaperRepository(Protocol):
         ...
 
     def mark_filled(self, as_of: date, filled_on: date) -> None: ...
+
+    def cards(self) -> list[RebalanceCard]:
+        """All cards, oldest first."""
+        ...
+
+    def record_equity(self, day: date, equity: Decimal, cash: Decimal) -> None: ...
+
+    def equity_curve(self) -> dict[date, Decimal]: ...
+
+
+class JournalRepository(Protocol):
+    def add_fill(self, fill: Fill) -> None: ...
+
+    def fills(self) -> list[Fill]: ...

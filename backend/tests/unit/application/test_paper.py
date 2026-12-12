@@ -3,9 +3,17 @@ from datetime import date, timedelta
 from decimal import Decimal as D
 
 import pandas as pd
+import pytest
 
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
-from swing_edge.application.use_cases.paper import fill_card, make_card, paper_status
+from swing_edge.application.use_cases.paper import (
+    fill_card,
+    make_card,
+    mark_equity,
+    paper_report,
+    paper_status,
+)
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
 from swing_edge.domain.portfolio.momentum import MomentumParams
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
@@ -20,7 +28,8 @@ class Paper:
     def __init__(self, cash: D | None = D(100_000)) -> None:
         self.acct = None if cash is None else PaperAccount(DAYS[0], D(100_000), cash)
         self.pos: dict[str, PaperPosition] = {}
-        self.cards: dict[date, tuple[RebalanceCard, str]] = {}
+        self.store: dict[date, tuple[RebalanceCard, str]] = {}
+        self.equity: dict[date, D] = {}
 
     def account(self) -> PaperAccount | None:
         return self.acct
@@ -37,17 +46,26 @@ class Paper:
         self.pos = {p.symbol: p for p in positions}
 
     def save_card(self, card: RebalanceCard) -> None:
-        self.cards[card.as_of] = (card, "pending")
+        self.store[card.as_of] = (card, "pending")
 
     def pending_card(self) -> RebalanceCard | None:
-        pending = [c for c, st in self.cards.values() if st == "pending"]
+        pending = [c for c, st in self.store.values() if st == "pending"]
         return max(pending, key=lambda c: c.as_of) if pending else None
 
     def latest_card(self) -> tuple[RebalanceCard, str] | None:
-        return self.cards[max(self.cards)] if self.cards else None
+        return self.store[max(self.store)] if self.store else None
+
+    def cards(self) -> list[RebalanceCard]:
+        return [c for c, _ in sorted(self.store.values(), key=lambda cs: cs[0].as_of)]
+
+    def record_equity(self, day: date, equity: D, cash: D) -> None:
+        self.equity[day] = equity
+
+    def equity_curve(self) -> dict[date, D]:
+        return dict(sorted(self.equity.items()))
 
     def mark_filled(self, as_of: date, filled_on: date) -> None:
-        self.cards[as_of] = (self.cards[as_of][0], "filled")
+        self.store[as_of] = (self.store[as_of][0], "filled")
 
 
 def stores() -> tuple[MemoryPrices, MemoryUniverse, MemoryIndices]:
@@ -150,3 +168,34 @@ def test_no_account() -> None:
         )
     except ValueError as exc:
         assert "paper init" in str(exc)
+
+
+def test_mark_and_report() -> None:
+    prices, _, _ = stores()
+    paper = Paper()
+    paper.pos = {"UP": PaperPosition("UP", 100, DAYS[0], D(100))}
+    paper.save_card(RebalanceCard(DAYS[0], "bullish", (), (CardLine("UP", 100, D(100)),), ()))
+    assert mark_equity(paper, prices) is not None  # type: ignore[arg-type]
+    journal = Journal([Fill(DAYS[1], "UP", "buy", 100, D("100.10"), DAYS[0])])
+    flat = pd.Series(dtype=float)
+    assert paper_report(paper, journal, flat, flat) is None  # one mark only
+    paper.equity = {DAYS[0]: D(100_000), DAYS[60]: D(110_000)}
+    curve = pd.Series({DAYS[0]: 1.0, DAYS[60]: 1.12})
+    report = paper_report(paper, journal, curve, curve)
+    assert report is not None
+    assert report.paper_return == pytest.approx(0.10) and report.backtest_return == pytest.approx(
+        0.12
+    )
+    assert report.fills == 1 and report.slippage_bps == pytest.approx(10.0)
+    assert {c.name for c in report.checks} == {"months", "return_gap", "slippage_bps"}
+
+
+class Journal:
+    def __init__(self, fills: list[Fill]) -> None:
+        self._fills = fills
+
+    def add_fill(self, fill: Fill) -> None:
+        self._fills.append(fill)
+
+    def fills(self) -> list[Fill]:
+        return list(self._fills)

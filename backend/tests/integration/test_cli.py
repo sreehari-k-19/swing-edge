@@ -211,6 +211,7 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert "BLOCKED  validate" in result.output
     assert "SKIPPED  flows" in result.output
     assert "SKIPPED  paper_fill" in result.output
+    assert "SKIPPED  paper_mark" in result.output
     assert "SKIPPED  fundamentals" in result.output
     assert "Telegram not configured" in result.output
     assert "Backup: swing_edge_" in result.output
@@ -256,3 +257,9 @@ def test_paper_commands(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert runner.invoke(app, ["paper", "card", "--make"]).exit_code == 1
     opened = runner.invoke(app, ["paper", "init", "--capital", "500000"])
     assert "Rs 500,000" in opened.output
+    added = runner.invoke(
+        app, ["journal", "add", "2026-12-01", "abc", "BUY", "10", "100.5", "--card", "2026-11-30"]
+    )
+    assert added.exit_code == 0 and "buy ABC x10" in added.output
+    assert "card 2026-11-30" in runner.invoke(app, ["journal", "list"]).output
+    assert runner.invoke(app, ["paper", "report"]).exit_code == 1  # no equity marks yet

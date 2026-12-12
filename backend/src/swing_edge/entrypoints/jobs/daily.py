@@ -18,7 +18,7 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
-from swing_edge.application.use_cases.paper import fill_card, make_card
+from swing_edge.application.use_cases.paper import fill_card, make_card, mark_equity
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day
@@ -165,7 +165,7 @@ def daily_chain(
         report = snapshot_fundamentals(source, repo, symbols, today)
         return StepOutcome(f"{report.saved} saved, {len(report.failed)} failed")
 
-    paper_fill, rebalance = paper_steps(
+    paper_fill, paper_mark, rebalance = paper_steps(
         prices, universe, indices, SqlPaperRepository(sessions), messages
     )
 
@@ -178,6 +178,7 @@ def daily_chain(
         Step("surveillance", surveillance),
         Step("validate", validate),
         paper_fill,
+        paper_mark,
         rebalance,
         Step("flows", flows),  # optional collectors last: a failure skips no data step
         Step("fundamentals", fundamentals),
@@ -190,8 +191,8 @@ def paper_steps(
     indices: SqlIndexRepository,
     paper: SqlPaperRepository,
     messages: list[str] | None,
-) -> tuple[Step, Step]:
-    """Paper fill (next day) and month-end rebalance card (v2 momentum, Gate C)."""
+) -> tuple[Step, Step, Step]:
+    """Paper fill (next day), equity mark, month-end rebalance card (v2 momentum, Gate C)."""
     outbox = messages if messages is not None else []
 
     def paper_fill() -> StepOutcome:
@@ -226,7 +227,13 @@ def paper_steps(
         outbox.append(card.text())
         return StepOutcome(f"card {day}: {len(card.sells)} sells, {len(card.buys)} buys")
 
-    return Step("paper_fill", paper_fill), Step("rebalance", rebalance)
+    def mark() -> StepOutcome:
+        status = mark_equity(paper, prices)
+        if status is None:
+            return StepOutcome("paper account not set up")
+        return StepOutcome(f"paper equity Rs {status.equity:,.0f} ({status.return_pct:+.1%})")
+
+    return Step("paper_fill", paper_fill), Step("paper_mark", mark), Step("rebalance", rebalance)
 
 
 def run_daily(settings: Settings, clock: Clock) -> tuple[ChainResult, list[str]]:

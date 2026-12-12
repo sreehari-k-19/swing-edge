@@ -190,9 +190,10 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Done when: failed job → Telegram message within 1 min.
   - Note: done 2026-12-12: `swing-edge daily` sends its summary (OK / STOPPED + failing step + backup) right after the chain; needs `SWING_TELEGRAM_BOT_TOKEN` and `SWING_TELEGRAM_CHAT_ID` in `.env`. Card messages come with v2 rebalance cards.
 
-**Step 4.3 — Journal backend**
+- [x] **Step 4.3 — Journal backend**
 - Log trades (plan + actual), mistake tags, skipped signals with "would have" result.
 - Broker tradebook CSV import.
+  - Note: v2 version done 2026-12-12: `journal add` / `journal list` log real fills against a card (note field for mistakes); daily `paper_mark` saves paper equity; `paper report` = Gate C (paper vs backtest on the same days vs Nifty 200, real-fill slippage vs card). Gate C v2 criteria are an ASSUMPTION to confirm (domain/portfolio/gate_c.py). Tradebook CSV import still to do (needs a sample file from the broker).
 
 **Step 4.4 — FastAPI**
 - Endpoints: `/today`, `/regime`, `/portfolio`, `/trades`, `/performance`, `/health`, `/backtest`.

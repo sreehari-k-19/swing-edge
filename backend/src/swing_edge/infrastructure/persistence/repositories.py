@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
@@ -28,11 +29,13 @@ from swing_edge.infrastructure.persistence.orm import (
     DeliveryRow,
     EventRow,
     FiiDiiRow,
+    FillRow,
     FnoBanRow,
     FundamentalsRow,
     IndexDailyRow,
     JobRunRow,
     PaperAccountRow,
+    PaperEquityRow,
     PaperPositionRow,
     PriceDailyRow,
     RebalanceCardRow,
@@ -726,3 +729,53 @@ class SqlPaperRepository:
             row = session.get(RebalanceCardRow, as_of)
             if row is not None:
                 row.status, row.filled_on = "filled", filled_on
+
+    def cards(self) -> list[RebalanceCard]:
+        query = select(RebalanceCardRow).order_by(RebalanceCardRow.as_of)
+        with self._sessions() as session:
+            return [_card_from(r.as_of, r.card) for r in session.scalars(query)]
+
+    def record_equity(self, day: date, equity: Decimal, cash: Decimal) -> None:
+        with self._sessions.begin() as session:
+            session.merge(PaperEquityRow(day=day, equity=equity, cash=cash))
+
+    def equity_curve(self) -> dict[date, Decimal]:
+        query = select(PaperEquityRow.day, PaperEquityRow.equity).order_by(PaperEquityRow.day)
+        with self._sessions() as session:
+            return {d: Decimal(e) for d, e in session.execute(query).all()}
+
+
+class SqlJournalRepository:
+    """`JournalRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def add_fill(self, fill: Fill) -> None:
+        with self._sessions.begin() as session:
+            session.add(
+                FillRow(
+                    fill_date=fill.fill_date,
+                    symbol=fill.symbol,
+                    side=fill.side,
+                    quantity=fill.quantity,
+                    price=fill.price,
+                    card_date=fill.card_date,
+                    note=fill.note or None,
+                )
+            )
+
+    def fills(self) -> list[Fill]:
+        with self._sessions() as session:
+            return [
+                Fill(
+                    r.fill_date,
+                    r.symbol,
+                    r.side,
+                    r.quantity,
+                    Decimal(r.price),
+                    r.card_date,
+                    r.note or "",
+                )
+                for r in session.scalars(select(FillRow).order_by(FillRow.fill_date, FillRow.id))
+            ]

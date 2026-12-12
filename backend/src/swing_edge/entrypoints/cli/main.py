@@ -1,7 +1,7 @@
 """`swing-edge` command line. Commands parse input, call one function, report the result."""
 
 import sqlite3
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
@@ -38,7 +38,7 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
-from swing_edge.application.use_cases.paper import make_card, paper_status
+from swing_edge.application.use_cases.paper import make_card, paper_report, paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
@@ -47,6 +47,7 @@ from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import Settings, get_settings
 from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
@@ -101,6 +102,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
+    SqlJournalRepository,
     SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
@@ -120,8 +122,11 @@ backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
 app.add_typer(backtest_app, name="backtest")
 paper_app = typer.Typer(help="v2 momentum paper trading (no real orders).", no_args_is_help=True)
 app.add_typer(paper_app, name="paper")
+journal_app = typer.Typer(help="Journal of your real fills (paper or live).", no_args_is_help=True)
+app.add_typer(journal_app, name="journal")
 
 DATE_FMT = "%Y-%m-%d"
+MIN_MARKS = 2  # a return needs two equity marks
 
 log = get_logger(__name__)
 
@@ -778,3 +783,72 @@ def paper_card(
         return
     card, status = latest
     typer.echo(f"[{status}]\n{card.text()}")
+
+
+@journal_app.command("add")
+def journal_add(  # noqa: PLR0917 - Typer maps CLI arguments to positional parameters
+    fill_date: Annotated[datetime, typer.Argument(formats=[DATE_FMT], help="Fill date.")],
+    symbol: Annotated[str, typer.Argument(help="NSE symbol.")],
+    side: Annotated[str, typer.Argument(help="buy or sell.")],
+    quantity: Annotated[int, typer.Argument(min=1)],
+    price: Annotated[float, typer.Argument(min=0.01, help="Average fill price.")],
+    card: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Card date this fill belongs to.")
+    ] = None,
+    note: Annotated[str, typer.Option(help="Free text, e.g. 'chased entry'.")] = "",
+) -> None:
+    """Log a fill you made in the broker app."""
+    fill = Fill(
+        fill_date.date(),
+        symbol.strip().upper(),
+        side.strip().lower(),
+        quantity,
+        Decimal(str(price)),
+        card.date() if card else None,
+        note,
+    )
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    SqlJournalRepository(sessions).add_fill(fill)
+    typer.echo(f"Logged {fill.side} {fill.symbol} x{fill.quantity} @ {fill.price}")
+
+
+@journal_app.command("list")
+def journal_list() -> None:
+    """All logged fills."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    for f in SqlJournalRepository(sessions).fills():
+        line = f"{f.fill_date} {f.side:4s} {f.symbol:12s} x{f.quantity:<6d} @ {f.price}"
+        typer.echo(f"{line}  card {f.card_date}")
+
+
+@paper_app.command("report")
+def paper_report_cmd() -> None:
+    """Gate C: paper vs backtest (same rules and days) vs Nifty 200, and real-fill slippage."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    paper = SqlPaperRepository(sessions)
+    curve = paper.equity_curve()
+    if len(curve) < MIN_MARKS:
+        typer.echo("Not enough paper history yet (needs at least two daily marks).")
+        raise typer.Exit(code=1)
+    start, end = min(curve), max(curve)
+    first = datetime(start.year, start.month, start.day, tzinfo=UTC)
+    last = datetime(end.year, end.month, end.day, tzinfo=UTC)
+    data = _backtest_data(first - timedelta(days=400), last, SetupChoice.PULLBACK)
+    backtest = run_on(data, MomentumConfig(), [d for d in data.days if d >= start])
+    report = paper_report(
+        paper, SqlJournalRepository(sessions), backtest, _benchmark(first, last, list(data.days))
+    )
+    if report is None:
+        raise typer.Exit(code=1)
+    span = f"{report.start}..{report.end} ({report.months:.1f} months)"
+    typer.echo(
+        f"{span}: paper {report.paper_return:+.2%}, backtest {report.backtest_return:+.2%}, "
+        f"Nifty 200 {report.benchmark_return:+.2%}"
+    )
+    slip = "n/a" if report.slippage_bps is None else f"{report.slippage_bps:.1f} bps"
+    typer.echo(f"Real fills matched to cards: {report.fills}, average slippage {slip}")
+    typer.echo("Gate C checks:")
+    for c in report.checks:
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
