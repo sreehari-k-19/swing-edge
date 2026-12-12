@@ -14,14 +14,17 @@ from sqlalchemy.orm import Session, sessionmaker
 from swing_edge.application.jobs import StepRecord
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
+from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     Base,
     CorpActionRow,
+    DealRow,
     DeliveryRow,
     EventRow,
+    FiiDiiRow,
     FnoBanRow,
     FundamentalsRow,
     IndexDailyRow,
@@ -563,3 +566,52 @@ class SqlJobLog:
         query = select(t.job_name, t.status, t.started_at).order_by(t.id.desc()).limit(limit)
         with self._sessions() as session:
             return [(n, s, str(d)) for n, s, d in session.execute(query).all()]
+
+
+class SqlFlowRepository:
+    """`FlowRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def upsert_fii_dii(self, flows: Sequence[FiiDiiFlow]) -> int:
+        rows = (
+            {
+                "trade_date": f.trade_date,
+                "category": f.category.value,
+                "buy_value": f.buy_value,
+                "sell_value": f.sell_value,
+                "net_value": f.net_value,
+            }
+            for f in flows
+        )
+        with self._sessions.begin() as session:
+            return _upsert(
+                session,
+                FiiDiiRow,
+                rows,
+                ("trade_date", "category"),
+                ("buy_value", "sell_value", "net_value"),
+            )
+
+    def upsert_deals(self, deals: Sequence[Deal]) -> int:
+        rows = (
+            {
+                "trade_date": d.trade_date,
+                "symbol": d.symbol,
+                "kind": d.kind.value,
+                "client": d.client[:200],
+                "side": d.side.value,
+                "quantity": d.quantity,
+                "price": d.price,
+            }
+            for d in deals
+        )
+        with self._sessions.begin() as session:
+            return _upsert(
+                session,
+                DealRow,
+                rows,
+                ("trade_date", "symbol", "kind", "client", "side"),
+                ("quantity", "price"),
+            )

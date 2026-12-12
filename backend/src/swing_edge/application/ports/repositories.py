@@ -8,6 +8,7 @@ import pandas as pd
 
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent
+from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
@@ -166,3 +167,9 @@ class SymbolRepository(Protocol):
     def isins(self) -> dict[str, str | None]:
         """Ticker -> ISIN for every stored symbol."""
         ...
+
+
+class FlowRepository(Protocol):
+    def upsert_fii_dii(self, flows: Sequence[FiiDiiFlow]) -> int: ...
+
+    def upsert_deals(self, deals: Sequence[Deal]) -> int: ...

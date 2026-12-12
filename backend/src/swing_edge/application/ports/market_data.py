@@ -5,6 +5,7 @@ from typing import Protocol
 
 from swing_edge.domain.market.adjustment import CorporateAction
 from swing_edge.domain.market.events import CorporateEvent
+from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
@@ -98,4 +99,14 @@ class SurveillanceSource(Protocol):
 class SymbolSource(Protocol):
     def symbols(self) -> list[Symbol]:
         """Every known listed symbol with its ISIN."""
+        ...
+
+
+class FlowSource(Protocol):
+    def fii_dii(self) -> list[FiiDiiFlow]:
+        """Latest day's FII/DII totals. Raises `DataSourceError`."""
+        ...
+
+    def deals(self) -> list[Deal]:
+        """Today's bulk and block deals."""
         ...

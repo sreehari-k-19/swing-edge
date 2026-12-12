@@ -1,8 +1,8 @@
 """Evening data job (spec: daily workflow, 4:30-5:30 PM): wires real sources into use cases.
 
 Order: load recent NSE files -> symbols -> adjust -> universe -> events -> surveillance ->
-validate. The chain stops at the first failure or blocking check, and every step is
-recorded in the job log. Signals and alerts are added once a strategy passes Gate B.
+validate -> flows (FII/DII, bulk/block deals). The chain stops at the first failure or
+blocking check, and every step is recorded in the job log. Signals and alerts come later.
 """
 
 from datetime import date, timedelta
@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from swing_edge.application.jobs import ChainResult, Step, StepOutcome, run_chain
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.build_universe import build_universe
+from swing_edge.application.use_cases.collect_flows import collect_flows
 from swing_edge.application.use_cases.ingest_prices import (
     ingest_bans,
     ingest_bhavcopy,
@@ -34,6 +35,7 @@ from swing_edge.infrastructure.market_data.nse_bhavcopy import (
 from swing_edge.infrastructure.market_data.nse_corp_actions import NseCorporateActionSource
 from swing_edge.infrastructure.market_data.nse_delivery import NseDeliverySource
 from swing_edge.infrastructure.market_data.nse_events import NseEventSource
+from swing_edge.infrastructure.market_data.nse_flows import NseFlowSource
 from swing_edge.infrastructure.market_data.nse_indices import NseIndexSource
 from swing_edge.infrastructure.market_data.nse_surveillance import (
     NseBanSource,
@@ -47,6 +49,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlCorporateActionRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
+    SqlFlowRepository,
     SqlIndexRepository,
     SqlJobLog,
     SqlPriceRepository,
@@ -135,6 +138,10 @@ def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list
         )
         return StepOutcome(f"{day}: {len(report.issues)} issues", blocking=report.blocking)
 
+    def flows() -> StepOutcome:
+        report = collect_flows(NseFlowSource(client), SqlFlowRepository(sessions))
+        return StepOutcome(f"{report.fii_dii} FII/DII rows, {report.deals} deals")
+
     return [
         Step("load", load),
         Step("symbols", symbols),
@@ -143,6 +150,7 @@ def daily_chain(settings: Settings, clock: Clock, client: ArchiveClient) -> list
         Step("events", events),
         Step("surveillance", surveillance),
         Step("validate", validate),
+        Step("flows", flows),  # last: a failure here must not skip the data steps
     ]
 
 

@@ -80,6 +80,20 @@ class UniverseRow(Base):
     close: Mapped[float] = mapped_column(Float)
 
 
+class DealRow(Base):
+    """Bulk and block deals (collected daily; no history)."""
+
+    __tablename__ = "deals"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    client: Mapped[str] = mapped_column(String(200), primary_key=True)
+    side: Mapped[str] = mapped_column(String(4), primary_key=True)
+    quantity: Mapped[int] = mapped_column(BigInteger)
+    price: Mapped[float] = mapped_column(Float)
+
+
 class FnoBanRow(Base):
     """Stocks in the F&O ban period per trade date."""
 

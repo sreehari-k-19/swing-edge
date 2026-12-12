@@ -51,6 +51,8 @@ class FakeArchive:
             return b"[]"
         if "reportASM" in url:
             return b"{}"
+        if "fiidiiTradeReact" in url:
+            return b"[]"
         return self.payload if "cm05JUL2024" in url else None
 
 
@@ -206,6 +208,7 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     result = runner.invoke(app, ["daily"])
     assert result.exit_code == 1  # no price data: validate blocks
     assert "BLOCKED  validate" in result.output
+    assert "SKIPPED  flows" in result.output
     assert "OK       load" in result.output
     log = runner.invoke(app, ["jobs", "--limit", "3"])
     assert "daily:validate" in log.output

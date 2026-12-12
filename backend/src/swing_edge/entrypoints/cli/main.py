@@ -25,6 +25,7 @@ from swing_edge.application.backtest.walk_forward import (
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
+from swing_edge.application.use_cases.collect_flows import collect_flows
 from swing_edge.application.use_cases.ingest_prices import (
     IngestReport,
     ingest_bans,
@@ -70,6 +71,7 @@ from swing_edge.infrastructure.market_data.nse_bhavcopy import (
 from swing_edge.infrastructure.market_data.nse_corp_actions import NseCorporateActionSource
 from swing_edge.infrastructure.market_data.nse_delivery import NseDeliverySource
 from swing_edge.infrastructure.market_data.nse_events import NseEventSource
+from swing_edge.infrastructure.market_data.nse_flows import NseFlowSource
 from swing_edge.infrastructure.market_data.nse_indices import NseIndexSource
 from swing_edge.infrastructure.market_data.nse_surveillance import (
     NseBanSource,
@@ -85,6 +87,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlCorporateActionRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
+    SqlFlowRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
@@ -627,3 +630,12 @@ def backtest_momentum(
         typer.echo(
             f"  {name:14s} CAGR {s.cagr:6.1%}  Sharpe {s.sharpe:4.2f}  maxDD {s.max_drawdown:5.1%}"
         )
+
+
+@data_app.command("flows")
+def flows_cmd() -> None:
+    """Save the latest FII/DII totals and today's bulk/block deals. Run daily (no history)."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    with ArchiveClient() as client:
+        report = collect_flows(NseFlowSource(client), SqlFlowRepository(sessions))
+    typer.echo(f"{report.fii_dii} FII/DII rows, {report.deals} deals saved.")

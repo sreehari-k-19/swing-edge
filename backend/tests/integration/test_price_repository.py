@@ -9,6 +9,7 @@ from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PriceRepository
 from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
+from swing_edge.domain.market.flows import Deal, DealKind, DealSide, FiiDiiFlow, FlowCategory
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
@@ -18,6 +19,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlBanRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
+    SqlFlowRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
@@ -47,6 +49,7 @@ EXPECTED_TABLES = {
     "universe_daily",
     "fno_ban",
     "surveillance",
+    "deals",
 }
 
 
@@ -275,3 +278,12 @@ def test_job_log(db_url: str) -> None:
     log.record(StepRecord("validate", "blocked", "stale", at, at))
     rows = log.recent(5)
     assert [(n, s) for n, s, _ in rows] == [("daily:validate", "blocked"), ("daily:load", "ok")]
+
+
+def test_flow_repository(db_url: str) -> None:
+    repo = SqlFlowRepository(make_session_factory(make_engine(db_url)))
+    flow = FiiDiiFlow(D0, FlowCategory.FII, 100.0, 150.0, -50.0)
+    assert repo.upsert_fii_dii([flow]) == 1
+    assert repo.upsert_fii_dii([FiiDiiFlow(D0, FlowCategory.FII, 110.0, 150.0, -40.0)]) == 1
+    deal = Deal(D0, "ABC", DealKind.BULK, "SOME FUND", DealSide.BUY, 1000, 50.0)
+    assert repo.upsert_deals([deal, deal]) == 2  # same key twice -> one row, updated
