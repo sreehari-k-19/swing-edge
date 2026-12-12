@@ -5,32 +5,31 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ---
 
-## Current state (updated 2026-12-12)
+## Current state (updated 2026-12-12, end of session)
 
-**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **All of build Phase 2 (Steps 2.1–2.7) coded and tested.**
+**Where we are:** Roadmap Phase 1. Build Phase 1 (data) code done; build Phase 2 (signals + risk, Steps 2.1–2.7) done; build Phase 3 backtest engine + loader + `backtest run` done (commit `8e62cc2`, pushed). **First real backtest not run yet.**
 
-**Running / pending data work**
-1. A background job (started 2026-12-12 ~11:00 IST) runs, in order: `data load --start 2015-01-01` (prices resume from 2020-07-13, then indices, then delivery) → `data adjust` → `data universe --start 2015-01-01`. Log: `data/pipeline.log` (lines with `exit=` show each command's result).
-2. **After that job finishes** (check `data/pipeline.log` for three `exit=` lines):
-   - `cd backend && uv run swing-edge db upgrade` (three migrations pending: events, fundamentals, fno_ban + surveillance)
-   - `uv run swing-edge data load --what fno-ban --start 2015-01-01` (~40 min) and `uv run swing-edge data surveillance` (then daily)
-   - `uv run swing-edge data backfill-indices --start 2024-06-30` (index days after the earlier backfill)
-   - `uv run swing-edge data events --from-year 2015`
-   - `uv run swing-edge data fundamentals`
-   - `uv run swing-edge data validate --start 2015-01-01` gives the **Gate A** numbers
-   - Spot-check: ~245 trading days per year; adjusted charts of 3 known split stocks are smooth (e.g. RELIANCE 2024-10-28 bonus); universe size per day (expect a few hundred)
-   - The user reviews `data/review/corp_action_suspects.csv`
-3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
+**Data status (real DB `data/swing_edge.db`)**
+- Prices 2015-01-01 → 2026-12: complete (3.03M rows, 0 failed days). Indices + VIX complete, gaps backfilled (regime from 2015-10-21).
+- All migrations applied (head `59defb7b4b58`).
+- `data adjust` done: 3,894 symbols, 888 split/bonus actions, **3,003 unexplained gaps** in `data/review/corp_action_suspects.csv` → must be reviewed before trusting results (likely many are real crashes in small/delisted stocks; filter to universe stocks first).
+- `data universe` done: 2,941 days, median 287 stocks/day (min 142, max 763).
+- `data events` done: 120,786 events (2015 → 2026).
+- **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
-**Next step to build:** Step 3.1+3.2 (merged, ADR 0004): data loader from the DB and a `backtest run` command. Engine core is done. Results are not trusted until Gate A passes. Gate A still has to pass before any backtest result is trusted.
+**Next steps, in order**
+1. Review the 3,003 gap suspects: count how many hit universe stocks; fix real splits via `data/manual/corp_actions.csv`, rerun `data adjust`.
+2. `data validate --start 2016-01-01` → **Gate A numbers**; show the user, wait for approval.
+3. Resume F&O ban (and delivery) downloads in the background.
+4. `backtest run --start 2016-01-01 --end 2026-11-30` → first results (trusted only after Gate A).
+5. Step 3.3 validation suite (walk-forward, regime split, Monte Carlo, ±20% stability) → **Gate B**.
 
 **Waiting on the user**
 - Confirm backtest ASSUMPTION: safety exit after 15 trading days (no trailing exit in v1).
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
-- Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
-- Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
+- Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 369 tests, coverage 99.8%; `domain/risk/` 100%.
+**Health:** `make check` green, 373 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -64,6 +63,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Backtest loader + real data runs
+- `prepare_backtest_data`, `backtest run` (stats overall / by year / by regime, CSVs). Committed `8e62cc2`.
+- Stopped the slow delivery download; applied migrations; ran adjust (888 actions, 3,003 suspects), universe (median 287/day), events (120,786), index backfill (nothing left).
 
 ### 2026-12-12 — Backtest engine core
 - ADR 0004: one event-driven backtester reusing domain rules, no vectorbt. Engine (`_Simulation`), `r_stats`/`max_drawdown`. Tests cover target, stop, gap through stop, same-day stop, time stop, max hold, entry skips and every signal filter.
