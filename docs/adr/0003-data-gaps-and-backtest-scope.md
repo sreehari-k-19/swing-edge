@@ -38,7 +38,7 @@ NSE's website JSON APIs (corporate actions, board meetings, FII/DII) need websit
 **FII/DII**
 - Start today: the daily collector (Step 4.1).
 - FII backfill: NSDL FPI daily data, downloaded once. DII history: skip.
-- **Proposed change, to confirm before Phase 2:** FII/DII is market-wide, not stock-specific, so use it only as an extra input to the regime gate (Gate 1), not in the stock score. Then missing history barely matters.
+- **Decided 2026-12-12:** v1 regime uses only Nifty 50/200 DMA + India VIX (spec). FII/DII is market-wide, so once enough daily history is collected it may be added as an extra regime input (Gate 1) only, never to the stock score, after a walk-forward test.
 
 **Rule for both:** anything without history is tested in paper trading, not the backtest.
 

@@ -7,7 +7,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ## Current state (updated 2026-12-12)
 
-**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **Step 2.7 risk engine done**.
+**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **Steps 2.7 (risk engine) and 2.1 (indicators) done**.
 
 **Running / pending data work**
 1. A background job (started 2026-12-12 ~11:00 IST) runs, in order: `data load --start 2015-01-01` (prices resume from 2020-07-13, then indices, then delivery) → `data adjust` → `data universe --start 2015-01-01`. Log: `data/pipeline.log` (lines with `exit=` show each command's result).
@@ -20,15 +20,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
    - The user reviews `data/review/corp_action_suspects.csv`
 3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
 
-**Next step to build:** Step 2.1 indicators, then 2.2 regime (needs the FII/DII answer), 2.3–2.6. Gate A still has to pass before any backtest result is trusted.
+**Next step to build:** Step 2.2 regime (spec rules: Nifty 50/200 DMA + VIX; FII/DII later, regime only), then 2.3–2.6. Gate A still has to pass before any backtest result is trusted.
 
 **Waiting on the user**
-- OK on the FII/DII proposal: use FII/DII only as an extra regime-gate input, not in the stock score (ADR 0003). Needed before build Phase 2.
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
 - Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
 
-**Health:** `make check` green, 283 tests, coverage 99.8%; `domain/risk/` 100%.
+**Health:** `make check` green, 292 tests, coverage 99.8%; `domain/risk/` 100%.
 
 ---
 
@@ -56,6 +55,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Step 2.1 indicators (done)
+- User confirmed: swing low = 10 bars; regime v1 without FII/DII (FII/DII later as a regime-only input).
+- Own pandas indicators (SMA, Wilder RSI/ATR, volume avg, swing low, 20-day high, 63-day return); pandas-ta moved to dev deps for a cross-check test (matches to 1e-6 after warm-up). Steps 2.7 committed and pushed as `23a3a2a`.
 
 ### 2026-12-12 — Step 2.7 risk engine (done)
 - Gate rule relaxed (CLAUDE.md): code may be written before a gate passes; results may not be relied on.

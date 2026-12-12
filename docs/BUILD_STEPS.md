@@ -101,9 +101,10 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 2 — Signal and risk engine (Weeks 3–5)
 
-**Step 2.1 — Indicators**
-- `pandas-ta`: SMA 10/20/50/200, RSI 14, ATR 14, 20-day volume avg.
+- [x] **Step 2.1 — Indicators**
+- Own pandas code (`domain/market/indicators.py`): SMA 10/20/50/200, RSI 14 and ATR 14 (Wilder), 20-day volume average, 10-day swing low, 20-day high, 63-day return. `pandas-ta` is a dev dependency used only to cross-check.
 - Done when: unit tests match known values on a sample stock.
+  - Note: done 2026-12-12. Matches pandas-ta to 1e-6 after warm-up; no-look-ahead test. ASSUMPTION confirmed by the user 2026-12-12: "recent swing low" = lowest low of the last 10 bars. Spot-check on real adjusted data after the data job.
 
 **Step 2.2 — Gate 1: Market regime**
 - Bullish / Neutral / Bearish from Nifty DMAs + VIX.
