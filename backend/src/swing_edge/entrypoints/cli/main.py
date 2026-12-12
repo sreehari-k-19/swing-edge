@@ -403,6 +403,8 @@ def backtest_run(
         _echo_stats(label, stats)
     for label, stats in result.stats_by(lambda t: t.regime.value).items():
         _echo_stats(label, stats)
+    pauses = ", ".join(str(d) for d in result.pause_events) or "none"
+    typer.echo(f"15% drawdown pause would have fired on: {pauses} (backtest kept trading)")
     mc = monte_carlo([float(t.trade.r_multiple or 0) for t in result.trades])
     typer.echo(
         f"Monte Carlo (1,000 reshuffles): 95th pct max drawdown {mc.drawdown_p95:.1%}, "

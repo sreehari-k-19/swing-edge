@@ -6,7 +6,7 @@ Signal on day T's close, orders act on T+1. See ADR 0004 for the day order.
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 
@@ -61,6 +61,7 @@ class BacktestResult:
     trades: tuple[ClosedTrade, ...]
     equity: pd.Series
     rejections: Mapping[str, int]
+    pause_events: tuple[date, ...] = ()  # days the 15% drawdown pause would have fired
 
     def stats(self) -> PerformanceStats:
         rs = [float(t.trade.r_multiple or 0) for t in self.trades]
@@ -92,6 +93,16 @@ class BacktestConfig:
     risk: RiskSettings = field(default_factory=RiskSettings)
     costs: CostModel = field(default_factory=CostModel)
     scoring: ScoreSettings = field(default_factory=ScoreSettings)
+    # The spec's 15% drawdown pause means "stop and review"; in a backtest nobody reviews,
+    # so the pause would never lift (user decision 2026-12-12). By default the backtest keeps
+    # trading and records each date the pause would have fired. The 10% half-size brake stays.
+    pause_on_drawdown: bool = False
+
+    def trading_risk(self) -> RiskSettings:
+        """Risk settings used for orders: the pause level is disabled unless pausing."""
+        if self.pause_on_drawdown:
+            return self.risk
+        return replace(self.risk, drawdown_pause_pct=Decimal("0.99"))
 
 
 def run_backtest(data: BacktestData, config: BacktestConfig) -> BacktestResult:
@@ -103,6 +114,9 @@ class _Simulation:
     def __init__(self, data: BacktestData, config: BacktestConfig) -> None:
         self.data = data
         self.config = config
+        self.risk = config.trading_risk()
+        self.pauses: list[date] = []
+        self._paused = False
         self.cash = config.capital
         self.open: dict[str, _Open] = {}
         self.closed: list[ClosedTrade] = []
@@ -123,6 +137,9 @@ class _Simulation:
             self._fill(day, pending)
             self._exits(day)
             equity = self.cash + self._open_value()
+            if peak - equity >= self.config.risk.drawdown_pause_pct * peak and not self._paused:
+                self.pauses.append(day)
+            self._paused = peak - equity >= self.config.risk.drawdown_pause_pct * peak
             peak = max(peak, equity)
             self.equity[day] = float(equity)
             positions = tuple(
@@ -135,7 +152,10 @@ class _Simulation:
             pending = self._orders(day, state)
             prev = day
         return BacktestResult(
-            tuple(self.closed), pd.Series(self.equity, dtype=float), dict(self.rejections)
+            tuple(self.closed),
+            pd.Series(self.equity, dtype=float),
+            dict(self.rejections),
+            tuple(self.pauses),
         )
 
     def _value(self, symbol: str, day: date, column: str) -> Decimal | None:
@@ -208,7 +228,7 @@ class _Simulation:
             atr = float(frame["atr_14"].iloc[pos])
             swing = float(frame["swing_low_10"].iloc[pos])
             plan = PlanInput(signal, atr, swing, None, HOLD_DAYS)
-            result = plan_trade(plan, state, regime, self.config.risk, self.config.costs)
+            result = plan_trade(plan, state, regime, self.risk, self.config.costs)
             if result.card is None:
                 self.rejections.update(r.value for r in result.rejected)
                 continue

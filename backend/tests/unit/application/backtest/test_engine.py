@@ -133,3 +133,14 @@ def test_no_regime_no_orders_and_missing_entry_bar() -> None:
     short = bars({}).iloc[:1]
     result = run_backtest(data({}, bars={"ABC": short}), BacktestConfig())
     assert result.rejections["no_bar_on_entry"] == 1
+
+
+def test_drawdown_pause_recorded_but_trading_continues() -> None:
+    crash = {1: (100.0, 100.5, 99.5, 100.0), 2: (10.0, 11.0, 9.0, 10.0)}  # gap through the stop
+    d = data(crash, triggers={T: ["ABC"], DAYS[10]: ["ABC"]})  # next week: no weekly limit
+    result = run_backtest(d, BacktestConfig())
+    assert result.pause_events == (DAYS[2],)
+    assert len(result.trades) == 2  # second signal still traded
+    paused = run_backtest(d, BacktestConfig(pause_on_drawdown=True))
+    assert len(paused.trades) == 1
+    assert paused.rejections.get("drawdown_pause", 0) >= 1
