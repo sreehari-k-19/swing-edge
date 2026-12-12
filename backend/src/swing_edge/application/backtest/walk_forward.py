@@ -21,6 +21,7 @@ from swing_edge.application.backtest.engine import (
 from swing_edge.application.backtest.prepare import compute_triggers
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.signals.breakout import BreakoutParams
+from swing_edge.domain.signals.rs_leader import RSParams
 from swing_edge.domain.signals.setups import SetupParams, setup_of
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS, PullbackParams
 
@@ -59,7 +60,20 @@ def stability_variants(base: SetupParams = DEFAULT_PARAMS) -> list[Variant]:
     """The base, plus each setting moved down and up by 20% (one at a time)."""
     if isinstance(base, BreakoutParams):
         return _breakout_variants(base)
+    if isinstance(base, RSParams):
+        return _rs_variants(base)
     return _pullback_variants(base)
+
+
+def _rs_variants(base: RSParams) -> list[Variant]:
+    lo, hi = 1 - STABILITY_STEP, 1 + STABILITY_STEP
+    return [
+        Variant("base", base),
+        Variant("top_pct -20%", replace(base, top_pct=base.top_pct * lo)),
+        Variant("top_pct +20%", replace(base, top_pct=base.top_pct * hi)),
+        Variant("range_atr -20%", replace(base, range_atr_mult=base.range_atr_mult * lo)),
+        Variant("range_atr +20%", replace(base, range_atr_mult=base.range_atr_mult * hi)),
+    ]
 
 
 def _breakout_variants(base: BreakoutParams) -> list[Variant]:
@@ -99,7 +113,14 @@ def run_variant(
     """Backtest one variant over a subset of days (bars and filters are reused)."""
     if not days:
         return BacktestResult((), pd.Series(dtype=float), {})
-    triggers = compute_triggers(data.bars, days[0], days[-1], variant.params)
+    triggers = compute_triggers(
+        data.bars,
+        days[0],
+        days[-1],
+        variant.params,
+        universe=data.universe,
+        nifty_ret=data.nifty_ret_63,
+    )
     sub = replace(data, days=list(days), triggers=triggers, setup=setup_of(variant.params))
     return run_backtest(sub, config)
 

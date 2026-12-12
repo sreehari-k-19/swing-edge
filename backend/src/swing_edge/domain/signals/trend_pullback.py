@@ -19,6 +19,7 @@ from datetime import date
 import pandas as pd
 
 from swing_edge.domain.market.models import Regime
+from swing_edge.domain.signals.cooldown import cooldown_series
 from swing_edge.domain.signals.models import SetupType, Signal
 
 # ASSUMPTION: "pulls back" = within the 5 bars before the trigger day.
@@ -60,9 +61,8 @@ def trend_pullback_days(ind: pd.DataFrame, params: PullbackParams = DEFAULT_PARA
     rsi_ok = rsi_low.between(params.rsi_low, params.rsi_high)
     trigger = ind["close"] > ind["high"].shift(1)
     raw = (trend & touched_recently & rsi_ok & trigger).fillna(False).astype(bool)
-    # ASSUMPTION: one signal per pullback, so later triggers within the window are dropped.
-    recent = raw.shift(1, fill_value=False).astype(int).rolling(window, min_periods=1).max()
-    return raw & (recent == 0)
+    # ASSUMPTION: one signal per pullback: no new signal within `window` bars of the last one.
+    return cooldown_series(raw, window)
 
 
 def features_at(ind: pd.DataFrame, pos: int) -> dict[str, float]:

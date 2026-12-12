@@ -37,6 +37,7 @@ from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
 from swing_edge.domain.signals.breakout import DEFAULT_BREAKOUT
+from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
@@ -110,10 +111,15 @@ def db_upgrade(
 class SetupChoice(StrEnum):
     PULLBACK = "pullback"
     BREAKOUT = "breakout"
+    RS_LEADER = "rs-leader"
 
 
 def _setup_params(choice: SetupChoice) -> SetupParams:
-    return DEFAULT_BREAKOUT if choice is SetupChoice.BREAKOUT else DEFAULT_PARAMS
+    if choice is SetupChoice.BREAKOUT:
+        return DEFAULT_BREAKOUT
+    if choice is SetupChoice.RS_LEADER:
+        return DEFAULT_RS
+    return DEFAULT_PARAMS
 
 
 class Dataset(StrEnum):

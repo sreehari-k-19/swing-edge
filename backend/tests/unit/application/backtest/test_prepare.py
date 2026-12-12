@@ -6,6 +6,8 @@ import pandas as pd
 from swing_edge.application.backtest.engine import BacktestConfig, run_backtest
 from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
+from swing_edge.domain.signals.models import SetupType
+from swing_edge.domain.signals.rs_leader import RSParams
 from tests.fakes import MemoryBans, MemoryEvents, MemoryIndices, MemoryPrices, MemoryUniverse
 
 START = date(2023, 1, 2)
@@ -66,3 +68,9 @@ def test_empty_universe() -> None:
     empty = Stores(s.prices, MemoryUniverse(), s.indices, s.events, s.bans)
     data = prepare_backtest_data(empty, DAYS[300], DAYS[-1])
     assert data.bars == {} and data.triggers == {}
+
+
+def test_rs_leader_triggers_from_stores() -> None:
+    data = prepare_backtest_data(stores(), DAYS[300], DAYS[-1], RSParams(top_pct=1.0))
+    assert data.setup is SetupType.RS_LEADER
+    assert all(syms == ["ABC"] for syms in data.triggers.values())

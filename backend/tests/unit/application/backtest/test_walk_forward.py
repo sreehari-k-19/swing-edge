@@ -11,6 +11,7 @@ from swing_edge.application.backtest.walk_forward import (
 )
 from swing_edge.domain.market.models import Regime
 from swing_edge.domain.signals.breakout import BreakoutParams
+from swing_edge.domain.signals.rs_leader import RSParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from tests.unit.application.backtest.test_engine import bars
 
@@ -65,3 +66,8 @@ def test_breakout_variants() -> None:
         "range_atr -20%",
         "range_atr +20%",
     ]
+
+
+def test_rs_variants() -> None:
+    names = [v.name for v in stability_variants(RSParams())]
+    assert names == ["base", "top_pct -20%", "top_pct +20%", "range_atr -20%", "range_atr +20%"]

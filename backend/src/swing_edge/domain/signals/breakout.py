@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from swing_edge.domain.signals.cooldown import cooldown_series
+
 # ASSUMPTION: "close at a 20-day high" = close above the highest high of the prior 20 bars.
 LOOKBACK = 20
 VOLUME_MULT = 1.5  # spec
@@ -48,7 +50,4 @@ def breakout_days(ind: pd.DataFrame, params: BreakoutParams = DEFAULT_BREAKOUT) 
     volume_ok = ind["volume"] > params.volume_mult * prior_volume
     range_ok = (ind["high"] - ind["low"]) < params.range_atr_mult * ind["atr_14"].shift(1)
     raw = (new_high & volume_ok & range_ok).fillna(False).astype(bool)
-    recent = (
-        raw.shift(1, fill_value=False).astype(int).rolling(params.cooldown, min_periods=1).max()
-    )
-    return raw & (recent == 0)
+    return cooldown_series(raw, params.cooldown)
