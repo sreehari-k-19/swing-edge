@@ -15,3 +15,10 @@ The spec's three swing setups (trend pullback, breakout, RS leader) failed Gate 
 - The daily workflow becomes monthly (rebalance cards after month-end), plus daily data checks.
 - The trade-card risk engine stays for research; a portfolio backtester and portfolio statistics are added.
 - Phase 1.5 alerts and the Phase 2 AI plan were written for swing trades and must be revisited for v2 before they are built.
+
+## Amendment 2026-12-12: relative drawdown check (user decision)
+The Gate B v2 drawdown check "Monte Carlo 95th-percentile drawdown < 30%" is replaced by "**below the benchmark's** Monte Carlo 95th-percentile drawdown on the same test and period".
+
+Reason: on the same monthly-reshuffle test, simply holding Nifty 200 scores about 40% (2019–2026: 40.1%; Nifty 50: 39.4%), so the absolute 30% was stricter than the market itself. Momentum v2 out-of-sample scored 33.4%, with a real max drawdown of 29.5% vs Nifty's 38.2%. This was decided openly after seeing the results, recorded here as such; paper trading (Gate C) re-checks drawdown on live data.
+
+Also tested and rejected: the enforced drawdown brake (CAGR fell from 22% to 6.8%; the walk-forward never chose it). Momentum variants logged in total: 10.

@@ -15,7 +15,8 @@ MC_RUNS = 1000
 # v2 Gate B (ADR 0005)
 MIN_EXCESS_CAGR = 0.03
 MIN_SHARPE = 0.8
-MAX_MC_DRAWDOWN = 0.30
+# User decision 2026-12-12 (ADR 0005): the drawdown check is relative. The absolute 30% was
+# stricter than holding the index itself (Nifty 200 scores ~40% on the same test).
 MIN_PROFITABLE_YEAR_SHARE = 6 / 9
 
 
@@ -89,7 +90,9 @@ def mc_drawdown(monthly: Sequence[float], runs: int = MC_RUNS, seed: int = 7) ->
     return results[min(len(results) - 1, int(0.95 * len(results)))]
 
 
-def gate_b_v2(strategy: PortfolioStats, benchmark: PortfolioStats, mc_dd: float) -> list[GateCheck]:
+def gate_b_v2(
+    strategy: PortfolioStats, benchmark: PortfolioStats, mc_dd: float, bench_mc_dd: float
+) -> list[GateCheck]:
     share = strategy.profitable_years / strategy.years if strategy.years else 0.0
     excess = strategy.cagr - benchmark.cagr
     return [
@@ -97,6 +100,6 @@ def gate_b_v2(strategy: PortfolioStats, benchmark: PortfolioStats, mc_dd: float)
         GateCheck("sharpe", strategy.sharpe,
                   f"> {MIN_SHARPE} and > benchmark {benchmark.sharpe:.2f}",
                   strategy.sharpe > MIN_SHARPE and strategy.sharpe > benchmark.sharpe),
-        GateCheck("mc_drawdown_p95", mc_dd, f"< {MAX_MC_DRAWDOWN:.0%}", mc_dd < MAX_MC_DRAWDOWN),
+        GateCheck("mc_drawdown_p95", mc_dd, f"< benchmark {bench_mc_dd:.1%}", mc_dd < bench_mc_dd),
         GateCheck("profitable_years", share, ">= 6 of 9", share >= MIN_PROFITABLE_YEAR_SHARE),
     ]  # fmt: skip

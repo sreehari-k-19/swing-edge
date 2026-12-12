@@ -623,7 +623,7 @@ def backtest_momentum(
     )
     mc = mc_drawdown(monthly_returns(result.equity))
     typer.echo("v2 Gate B (in-sample):")
-    for c in gate_b_v2(strat_stats, bench_stats, mc):
+    for c in gate_b_v2(strat_stats, bench_stats, mc, mc_drawdown(monthly_returns(bench))):
         typer.echo(
             f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
         )
@@ -639,7 +639,9 @@ def backtest_momentum(
     _echo_portfolio("OOS", oos_stats)
     _echo_portfolio("Nifty OOS", oos_bench)
     typer.echo(f"v2 Gate B (out-of-sample, {len(variants)} variants):")
-    for c in gate_b_v2(oos_stats, oos_bench, mc_drawdown(monthly_returns(oos))):
+    bench_oos = bench.loc[oos.index[0] :] if not oos.empty else bench
+    oos_mc, bench_mc = mc_drawdown(monthly_returns(oos)), mc_drawdown(monthly_returns(bench_oos))
+    for c in gate_b_v2(oos_stats, oos_bench, oos_mc, bench_mc):
         typer.echo(
             f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
         )
@@ -683,7 +685,9 @@ def backtest_momentum_dd(
     _echo_portfolio("OOS", oos_stats)
     _echo_portfolio("Nifty OOS", oos_bench)
     typer.echo("v2 Gate B (out-of-sample; 10 momentum variants logged in total):")
-    for c in gate_b_v2(oos_stats, oos_bench, mc_drawdown(monthly_returns(oos))):
+    bench_oos = bench.loc[oos.index[0] :] if not oos.empty else bench
+    oos_mc, bench_mc = mc_drawdown(monthly_returns(oos)), mc_drawdown(monthly_returns(bench_oos))
+    for c in gate_b_v2(oos_stats, oos_bench, oos_mc, bench_mc):
         typer.echo(
             f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
         )

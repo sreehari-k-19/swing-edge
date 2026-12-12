@@ -69,7 +69,7 @@ def test_portfolio_stats_and_helpers() -> None:
 def test_gate_b_v2() -> None:
     strat = PortfolioStats(0.20, 0.18, 1.1, 0.22, 7, 9)
     bench = PortfolioStats(0.12, 0.16, 0.75, 0.35, 6, 9)
-    assert all(c.passed for c in gate_b_v2(strat, bench, 0.25))
+    assert all(c.passed for c in gate_b_v2(strat, bench, 0.33, 0.40))
     weak = PortfolioStats(0.13, 0.18, 0.7, 0.22, 5, 9)
-    failed = {c.name for c in gate_b_v2(weak, bench, 0.35) if not c.passed}
+    failed = {c.name for c in gate_b_v2(weak, bench, 0.45, 0.40) if not c.passed}
     assert failed == {"excess_cagr", "sharpe", "mc_drawdown_p95", "profitable_years"}

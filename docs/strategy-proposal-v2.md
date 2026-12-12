@@ -33,7 +33,7 @@ So the fix is fewer, longer trades that rely on an effect with real evidence beh
 |---|---|
 | CAGR after costs | above Nifty 200 total return + 3% a year |
 | Sharpe ratio | above 0.8, and above the benchmark's |
-| Max drawdown (Monte Carlo 95th percentile on monthly returns) | under 30% |
+| Max drawdown (Monte Carlo 95th percentile on monthly returns) | below the benchmark's on the same test (amended 2026-12-12, ADR 0005; was "under 30%") |
 | Profitable years | at least 6 of 9 test years |
 | Stability | holds at ±20% on lookback, portfolio size and buffer |
 
