@@ -20,7 +20,7 @@ type InfoFetcher = Callable[[str], dict[str, Any]]
 
 
 def fetch_yfinance_info(symbol: str) -> dict[str, Any]:
-    import yfinance as yf
+    import yfinance as yf  # noqa: PLC0415 - heavy import, only needed when fetching
 
     try:
         info = yf.Ticker(f"{symbol}.NS").info

@@ -13,7 +13,7 @@ type Downloader = Callable[..., Any]
 
 def _yf_download(*args: Any, **kwargs: Any) -> Any:
     # Any: yfinance is untyped.
-    import yfinance as yf
+    import yfinance as yf  # noqa: PLC0415 - heavy import, only needed when fetching
 
     return yf.download(*args, **kwargs)
 

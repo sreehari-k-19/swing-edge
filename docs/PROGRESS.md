@@ -26,7 +26,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - OK on the FII/DII proposal: use FII/DII only as an extra regime-gate input, not in the stock score (ADR 0003). Needed before build Phase 2.
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
-- Commit: nothing is committed since `f324745 chore: initial commit`. All work is uncommitted on branch `phase-0-setup`. Commit only when the user asks.
+- Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
 
 **Health:** `make check` green, 236 tests, coverage 99.8%.
 
@@ -56,6 +56,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Pre-commit fix
+- The pre-commit hook pinned ruff v0.6.9; it did not know rule PLC0415, so it deleted valid `noqa` comments on every commit and the committed code failed `make check`. The hook now runs the project's own ruff from inside `backend/` (same version and config as `make check`). Restored the three `noqa` lines.
 
 ### 2026-12-12 — Plans added
 - Added `docs/phase-1-5-basic-alerts.md` and `docs/phase-2-ai-decision-engine.md`; roadmap table at the top of `BUILD_STEPS.md`; old "Later" items moved to "Roadmap Phase 3".

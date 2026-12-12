@@ -1,10 +1,16 @@
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.6.9
+  # Ruff from the project's own environment (backend/uv.lock), so the hook can never
+  # disagree with `make check`. A pinned external ruff once removed valid `noqa`
+  # comments because it did not know newer rules.
+  - repo: local
     hooks:
+      # Runs inside backend/ so first-party import detection matches `make check`.
       - id: ruff
-        args: [--fix]
-      - id: ruff-format
+        name: ruff check + format (project version)
+        entry: bash -c 'cd backend && uv run ruff check --fix . && uv run ruff format .'
+        language: system
+        pass_filenames: false
+        types: [python]
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v4.6.0
     hooks:
