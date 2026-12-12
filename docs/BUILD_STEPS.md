@@ -115,9 +115,10 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Turnover, price, F&O ban, ASM/GSM, fundamentals rules (`domain/signals/quality.py`).
   - Note: done 2026-12-12. Liquidity = point-in-time universe. F&O ban: daily NSE archive files from 2015 (`data load --what fno-ban`), backtestable. ASM/GSM: current lists only (public API), collected daily by `data surveillance`; unknown history is skipped, not guessed. Fundamentals: live only (`check_fundamentals=False` in backtests). Yahoo growth is latest-quarter YoY, an approximation of "positive over 4 quarters"; pledge % unknown from Yahoo (checked only when known). User decision: sector "Financial Services" (banks/NBFCs) is exempt from the D/E rule (`DEBT_EXEMPT_SECTORS`).
 
-**Step 2.4 — Gate 3: Trend pullback setup (only this one in v1)**
+- [x] **Step 2.4 — Gate 3: Trend pullback setup (only this one in v1)**
 - Above 50 & 200 DMA, pull back to 20 DMA, RSI 40–50, close above prior day high.
 - Output: list of `Signal` objects.
+  - Note: done 2026-12-12 (`domain/signals/trend_pullback.py`, vectorised, no look-ahead, feature snapshot per signal). ASSUMPTIONS confirmed by the user 2026-12-12: pullback = within the 5 bars before T; "to the 20 DMA" = low within 1% above it (or below); RSI 40–50 = lowest RSI during that window; one signal per pullback (no repeat within 5 bars). Real-data count (raw prices, no splits): MARUTI / HINDUNILVR / ASIANPAINT ≈ 5 signals per stock per year.
 
 **Step 2.5 — Gate 4: Event filter**
 - Drop if results / board meeting / ex-date in hold window. (News part comes in Phase 6.)
