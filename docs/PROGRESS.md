@@ -12,17 +12,19 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 **Data status (real DB `data/swing_edge.db`)**
 - Prices 2015-01-01 → 2026-12: complete (3.03M rows, 0 failed days). Indices + VIX complete, gaps backfilled (regime from 2015-10-21).
 - All migrations applied (head `59defb7b4b58`).
-- `data adjust` done: 3,894 symbols, 888 split/bonus actions, **3,003 unexplained gaps** in `data/review/corp_action_suspects.csv` → must be reviewed before trusting results (likely many are real crashes in small/delisted stocks; filter to universe stocks first).
-- `data universe` done: 2,941 days, median 287 stocks/day (min 142, max 763).
+- `data adjust` (rerun with gap classifier): 1,543 actions (655 auto `auto_gap`), 1,695 crash-like gaps kept, 653 unclear (68 in universe stocks).
+- `data symbols`: 3,894 symbols with ISIN; 541 ETF/fund units excluded from the universe.
+- `data universe` (ETFs excluded): 2,941 days, median 284 stocks/day (min 140, max 733).
+- **Gate A numbers:** 0.036% missing universe candles, 0 blocking days (2016–2026). Awaiting user approval.
 - `data events` done: 120,786 events (2015 → 2026).
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. Review the 3,003 gap suspects: count how many hit universe stocks; fix real splits via `data/manual/corp_actions.csv`, rerun `data adjust`.
-2. `data validate --start 2016-01-01` → **Gate A numbers**; show the user, wait for approval.
-3. Resume F&O ban (and delivery) downloads in the background.
-4. `backtest run --start 2016-01-01 --end 2026-11-30` → first results (trusted only after Gate A).
-5. Step 3.3 validation suite (walk-forward, regime split, Monte Carlo, ±20% stability) → **Gate B**.
+1. **User approves Gate A** (numbers in BUILD_STEPS: 0.036% missing, 0 blocking days, splits smooth).
+2. Background: `data load --what fno-ban --start 2015-01-01` (~40 min) and `data load --what delivery --start 2015-01-01` (resumes at 2017).
+3. `backtest run --start 2016-01-01 --end 2026-11-30` → first results (F&O ban filter only after step 2).
+4. Optional review: 68 unclear gaps in universe stocks (`data/review/corp_action_suspects.csv`), 154 big moves (`data/review/validation_20160101_20261211.csv`).
+5. Step 3.3 validation suite → Gate B.
 
 **Waiting on the user**
 - Confirm backtest ASSUMPTION: safety exit after 15 trading days (no trailing exit in v1).
@@ -63,6 +65,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Gap fixes + Gate A numbers
+- Gap classifier (split-like → auto adjust, crash-like → keep, unclear → review) and ETF exclusion via ISIN (`b0c7b9c`). Reran symbols/adjust/universe.
+- `data validate 2016→2026`: 0.036% missing, 0 blocking days. Known splits smooth. Ticked Steps 1.1, 1.2, 1.4, 1.5, 1.6 (1.3 waits for delivery).
 
 ### 2026-12-12 — Backtest loader + real data runs
 - `prepare_backtest_data`, `backtest run` (stats overall / by year / by regime, CSVs). Committed `8e62cc2`.

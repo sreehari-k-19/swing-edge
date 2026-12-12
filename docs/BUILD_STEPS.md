@@ -55,13 +55,13 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 1 — Data layer (Weeks 1–3)
 
-- [ ] **Step 1.1 — Bhavcopy downloader**
+- [x] **Step 1.1 — Bhavcopy downloader**
 - Own `httpx` archive client (ADR 0002), both bhavcopy formats, EQ series, raw cache in `data/raw/`, resumable.
 - Command: `uv run swing-edge data load --start 2015-01-01` (`--what prices|indices|delivery|all`)
 - Done when: 10 years of daily rows in DB.
   - Note: first full run loaded 2015-01-01 → 2020-07-10 (2.05M rows, 2,771 symbols), then stopped on 2020-07-13: that file dates rows as `13-Jul-20`. Fixed (both date formats; any parse error now fails only its day). Resume + indices + delivery + adjust + universe running as one job; log in `data/pipeline.log`.
 
-- [ ] **Step 1.2 — Corporate actions + adjustment** (ADR 0003)
+- [x] **Step 1.2 — Corporate actions + adjustment** (ADR 0003)
 - NSE corporate actions (primary) > yfinance (only for unexplained gaps) + gap check + `data/manual/corp_actions.csv`. Future ex-dates are ignored until they take effect.
 - Factors stored per row (`adj_factor`); `get_candles(..., adjusted=True)`. Unexplained gaps → `data/review/corp_action_suspects.csv`.
 - Command: `uv run swing-edge data adjust`
@@ -76,24 +76,26 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Done when: each table has history and a daily update function.
   - Note: code done and tested. Real download after prices finish (shares the 1 request/s limit).
 
-- [ ] **Step 1.4 — Universe builder**
+- [x] **Step 1.4 — Universe builder**
 - Point-in-time, per day: 20-day average turnover ≥ ₹20 cr (non-traded days count as 0, at least 15 traded days), traded that day, raw close ≥ ₹50 (ADR 0003). Stored in `universe_daily`.
 - Command: `uv run swing-edge data universe --start 2015-01-01`
 - Done when: `universe(date)` returns list for any past date.
   - Note: code done and tested (including a no-look-ahead test). Real run after the price download.
 
-- [ ] **Step 1.5 — Validation**
+- [x] **Step 1.5 — Validation**
 - Checks: universe stock missing a candle (warning; >5% of universe = blocking), adjusted move >20% (warning), NIFTY 50 / INDIA VIX missing (blocking), yfinance close gap >0.5% on a 30-stock seeded sample (warning; >10% of sample = blocking), stale data (blocking).
 - Commands: `uv run swing-edge data validate` (latest day, exit 1 if blocking) and `--start 2015-01-01` (range summary for Gate A). Issues CSV in `data/review/`.
 - Done when: validation report runs and blocks signals if data is stale.
   - Note: code done and tested. Real run after the data job finishes. Upstox can replace yfinance as the backup source later.
 
-- [ ] **Step 1.6 — Events + fundamentals**
+- [x] **Step 1.6 — Events + fundamentals**
 - Events: NSE board meetings (results / other) with announcement time + ex-dates from NSE corporate actions; `blocking_events(symbol, window, as_of)` only counts events known by the setup day. Command: `uv run swing-edge data events --from-year 2015`.
 - Fundamentals: weekly dated yfinance snapshot (ROE, D/E, sales & profit growth, sector, industry) for the latest universe; `latest_known(symbol, day)`. Command: `uv run swing-edge data fundamentals`. No pledge % from Yahoo. Screener import and XBRL backfill later (ADR 0003).
 - Done when: `has_event(symbol, start, end)` and `fundamentals_asof(symbol, date)` work.
   - Note: code done and tested (as `blocking_events` and `latest_known`). Real 2024 board-meeting file checked: ~10,000 events, results announced a median 8 days ahead. Two new migrations (events, fundamentals) to apply after the data job; then run `data events` and `data fundamentals`.
 
+> **GATE A results (2026-12-12, awaiting user approval):** 2016-01-01 → 2026-12-11, 2,712 trading days, missing universe candles **0.036%** (351 / 972,232), **0 blocking days**, 154 big-move warnings. Splits smooth (RELIANCE 2017/2024, HDFCBANK 2019, INFY 2018: raw 0.50× → adjusted 0.99×). Adjust: 1,543 actions (655 auto from split-like gaps), 1,695 crash-like gaps kept, 653 unclear (68 in universe stocks). Universe without ETFs: median 284/day. Open: delivery download (stopped at 2017; Step 1.3 not ticked), F&O ban download.
+>
 > **GATE A — Data check:** 5+ years clean, adjusted data for full universe, < 1% missing days.
 > Fail → fix data. Nothing else matters until this passes.
 
