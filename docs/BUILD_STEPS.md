@@ -160,6 +160,8 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 >
 > **GATE B, breakout: FAILED (2026-12-12).** Full period: 867 trades, −0.10R, PF 0.83, MC 95% DD 71%. Walk-forward OOS 2019–2026: 580 trades, −0.23R, PF 0.65. Stability: negative across ±20%. Before costs +0.02R; costs 0.12R/trade (median stop 4.1%). 49% of trades stopped out at −1.14R. Note: the "profitable in 2 of 3 regimes" criterion cannot apply to a bullish-only setup.
 >
+> **Exit/stop study (2026-12-12, in-sample 2016 → 2026-11, 7 variants per setup):** every variant is negative after costs. Pullback best: no time stop −0.010R (before costs +0.106R); breakout best: half at 2R + trail −0.032R (+0.091R). Wider stops halve the stop-out rate but shrink the edge before costs to ~0. Conclusion: exits are not the main problem; the entry signals carry at most ~0.1R before costs, below the ~0.12R cost per trade. Variants logged: pullback 15 (8 stability + 7 study), breakout 14.
+>
 > **GATE B — Backtest pass:** OOS expectancy > +0.3R, PF > 1.4, > 200 trades, MC 95% DD < 20%, profitable in 2 of 3 regimes.
 > Fail → revise setup and retest. Do not build UI or AI on a setup with no edge.
 

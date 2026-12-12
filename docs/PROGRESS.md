@@ -20,15 +20,15 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Gate B failed for both trend pullback and breakout.** Common pattern: ~45–49% of trades stop out at about −1.13R, costs ≈ 0.12R/trade (median stop ~4%), edge before costs ≈ 0 to +0.10R. The shared risk/exit framework (tight ATR stops, full exit at 2R, 7-day time stop) looks like the common cause.
-2. **User decides the next experiment** (options in the last chat summary): exit/stop framework study as logged research variants (wider stops, the spec's "book 2R + trail", longer time stop), or the RS-leader setup, or rethink.
+1. **Exit/stop study done: no variant fixes either setup** (best −0.01R after costs). The entry signals carry at most ~0.1R before costs vs ~0.12R costs per trade. Variants logged so far: pullback 15, breakout 14 (guard: >20 raises the bar to 0.4R).
+2. **User decides the direction** (options in the last chat summary): RS-leader setup (last spec setup, momentum-based), a strategy rethink (e.g. weekly momentum ranking / longer holds where costs weigh less), or pause strategy work and build infrastructure.
 3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 389 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 404 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -62,6 +62,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Exit/stop study: no fix
+- ATR-only stop switch, PARTIAL_TRAIL exit mode, `backtest study` (`8a9cc48`). All 14 variants negative after costs; exits are not the main problem.
 
 ### 2026-12-12 — Breakout setup built and tested: Gate B failed
 - Breakout + setup registry + `--setup` flag (`3574ce1`). Full −0.10R / PF 0.83; walk-forward OOS −0.23R / PF 0.65; stability negative. Before costs +0.02R.
