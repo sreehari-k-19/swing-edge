@@ -7,8 +7,13 @@ from typing import Annotated
 
 import typer
 
-from swing_edge.application.backtest.engine import BacktestConfig, run_backtest
+from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
 from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
+from swing_edge.application.backtest.walk_forward import (
+    stability,
+    stability_variants,
+    walk_forward,
+)
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
@@ -27,7 +32,7 @@ from swing_edge.application.use_cases.validate_data import validate_day, validat
 from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import get_settings
 from swing_edge.core.log import configure_logging, get_logger
-from swing_edge.domain.journal.stats import PerformanceStats
+from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
@@ -427,3 +432,54 @@ def symbols_cmd() -> None:
     saved = SqlSymbolRepository(sessions).upsert_symbols(found)
     non_equity = sum(1 for s in found if not is_equity_isin(s.isin))
     typer.echo(f"{saved} symbols saved, {non_equity} are not company shares (ETF/fund units).")
+
+
+def _backtest_data(start: datetime, end: datetime) -> BacktestData:
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    stores = Stores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlBanRepository(sessions),
+    )
+    return prepare_backtest_data(stores, start.date(), end.date())
+
+
+@backtest_app.command("walk-forward")
+def backtest_walk_forward(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+) -> None:
+    """Walk-forward test (train 3 years, test 1, roll); prints out-of-sample Gate B checks."""
+    data = _backtest_data(start, end)
+    variants = stability_variants()
+    result = walk_forward(data, BacktestConfig(), variants)
+    for w in result.windows:
+        typer.echo(
+            f"train {w.train[0]}..{w.train[1]} -> {w.chosen:22s} | test {w.test[0].year}: "
+            f"{w.test_stats.trades} trades, exp {w.test_stats.expectancy_r:+.2f}R"
+        )
+    _echo_stats("OOS", result.stats())
+    oos_rs = [float(t.trade.r_multiple or 0) for t in result.test_trades]
+    by_regime: dict[str, list[float]] = {}
+    for t in result.test_trades:
+        by_regime.setdefault(t.regime.value, []).append(float(t.trade.r_multiple or 0))
+    regimes = {k: r_stats(v) for k, v in by_regime.items()}
+    typer.echo(f"Variants tried: {result.variants_tried}. Gate B checks (out-of-sample):")
+    for check in gate_b(result.stats(), regimes, monte_carlo(oos_rs), result.variants_tried):
+        mark = "PASS" if check.passed else "FAIL"
+        typer.echo(f"  {mark} {check.name}: {check.value:.3f} (needs {check.required})")
+
+
+@backtest_app.command("stability")
+def backtest_stability(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+) -> None:
+    """Run each setting at -20% / +20%; results should hold (no sharp peak)."""
+    data = _backtest_data(start, end)
+    for name, stats in stability(data, BacktestConfig(), stability_variants()).items():
+        _echo_stats(name[:8], stats)
+        typer.echo(f"          ({name})")

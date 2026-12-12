@@ -13,6 +13,7 @@ The ASSUMPTION choices below were confirmed by the user on 2026-12-12.
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 
 import pandas as pd
@@ -29,21 +30,34 @@ RSI_LOW, RSI_HIGH = 40.0, 50.0
 HOLD_DAYS = (5, 10)  # spec: typical hold 5 to 10 days
 DEPTH_LOOKBACK = 20  # bars used to find the high the pullback started from
 
+
+@dataclass(frozen=True, slots=True)
+class PullbackParams:
+    """Tunable setup settings; defaults are the user-confirmed values above."""
+
+    pullback_days: int = PULLBACK_DAYS
+    touch_tolerance: float = TOUCH_TOLERANCE
+    rsi_low: float = RSI_LOW
+    rsi_high: float = RSI_HIGH
+
+
+DEFAULT_PARAMS = PullbackParams()
+
 REQUIRED = ("close", "high", "low", "volume", "sma_20", "sma_50", "sma_200", "rsi_14",
             "atr_14", "vol_sma_20", "ret_63")  # fmt: skip
 
 
-def trend_pullback_days(ind: pd.DataFrame) -> pd.Series:
+def trend_pullback_days(ind: pd.DataFrame, params: PullbackParams = DEFAULT_PARAMS) -> pd.Series:
     """Boolean per bar: does the setup trigger at that close? `ind` from `add_indicators`."""
     missing = set(REQUIRED) - set(ind.columns)
     if missing:
         raise ValueError(f"missing indicator columns: {sorted(missing)}")
     trend = (ind["close"] > ind["sma_50"]) & (ind["close"] > ind["sma_200"])
-    touched = ind["low"] <= ind["sma_20"] * (1 + TOUCH_TOLERANCE)
-    window = PULLBACK_DAYS
+    touched = ind["low"] <= ind["sma_20"] * (1 + params.touch_tolerance)
+    window = params.pullback_days
     touched_recently = touched.shift(1).rolling(window, min_periods=window).max() == 1
     rsi_low = ind["rsi_14"].shift(1).rolling(window, min_periods=window).min()
-    rsi_ok = rsi_low.between(RSI_LOW, RSI_HIGH)
+    rsi_ok = rsi_low.between(params.rsi_low, params.rsi_high)
     trigger = ind["close"] > ind["high"].shift(1)
     raw = (trend & touched_recently & rsi_ok & trigger).fillna(False).astype(bool)
     # ASSUMPTION: one signal per pullback, so later triggers within the window are dropped.

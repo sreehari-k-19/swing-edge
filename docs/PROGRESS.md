@@ -22,14 +22,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 **Next steps, in order**
 1. Running in background (log `data/pipeline4.log`): F&O ban download → `backtest run 2016-01-01 → 2026-11-30` (prints stats, Monte Carlo, Gate B checklist) → delivery download (resumes at 2017).
 2. Read the first backtest results; show the user. Results are in-sample until walk-forward exists.
-3. Step 3.3 remaining: make the setup parameters injectable (`PullbackParams`), then walk-forward (tune 3y / test 1y / roll) and ±20% parameter stability; regime split already printed.
+3. Step 3.3 code done: run `backtest walk-forward --start 2016-01-01 --end 2026-11-30` and `backtest stability` (same range) → real Gate B numbers; show the user.
 4. Optional review: 68 unclear gaps in universe stocks, 154 big moves.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 385 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 389 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -63,6 +63,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Step 3.3 code (walk-forward, stability)
+- `PullbackParams` (defaults unchanged), `compute_triggers` reuse, `walk_forward` (3y train / 1y test / roll), `stability_variants` (±20% one at a time), overfitting guard; CLI `backtest walk-forward` / `backtest stability`.
 
 ### 2026-12-12 — Monte Carlo + Gate B checklist
 - `domain/journal/validation.py`: 1,000-reshuffle Monte Carlo (95th pct drawdown, losing streak) and `gate_b` criteria; printed by `backtest run` (`72e6839`).

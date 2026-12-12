@@ -149,11 +149,12 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Done when: trade list + expectancy, profit factor, max DD report on real data.
   - Note: engine core done and tested (`application/backtest/engine.py`, `domain/journal/stats.py`). v1 exits fully at 2R (trailing = later variant); ASSUMPTION to confirm: safety exit after 15 trading days. Next: data loader from the DB + `backtest run` command; real run needs adjusted prices + universe from the data job.
 
-**Step 3.3 — Validation suite**
-- Walk-forward (tune 3y, test 1y, roll).
-- Regime split report.
-- Monte Carlo 1,000 reshuffles → 95th pct drawdown.
-- Parameter ±20% stability grid.
+- [ ] **Step 3.3 — Validation suite**
+- Walk-forward (tune 3y, test 1y, roll) → `backtest walk-forward`.
+- Regime split report → printed by `backtest run` and `walk-forward`.
+- Monte Carlo 1,000 reshuffles → 95th pct drawdown and losing streak.
+- Parameter ±20% stability grid → `backtest stability`.
+  - Note: code done and tested 2026-12-12 (`walk_forward.py`, `domain/journal/validation.py`, injectable `PullbackParams`). Variants = base + each setup setting ±20% (8); overfitting guard raises the expectancy bar to 0.4R above 20 variants. Real runs after the first backtest.
 
 > **GATE B — Backtest pass:** OOS expectancy > +0.3R, PF > 1.4, > 200 trades, MC 95% DD < 20%, profitable in 2 of 3 regimes.
 > Fail → revise setup and retest. Do not build UI or AI on a setup with no edge.

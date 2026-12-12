@@ -1,7 +1,7 @@
 import pytest
 
 from swing_edge.domain.journal.stats import r_stats
-from swing_edge.domain.journal.validation import gate_b, monte_carlo
+from swing_edge.domain.journal.validation import gate_b, monte_carlo, required_expectancy
 
 
 def test_monte_carlo_bounds_and_determinism() -> None:
@@ -39,3 +39,12 @@ def test_gate_b_pass_and_fail() -> None:
         if not c.passed
     }
     assert failed == {"expectancy_r", "profit_factor", "trades", "profitable_regimes"}
+
+
+def test_overfitting_guard_raises_bar() -> None:
+    assert required_expectancy(20) == 0.3
+    assert required_expectancy(21) == 0.4
+    stats = r_stats([2.0] * 115 + [-1.0] * 135)  # 0.38R
+    ok = {c.name: c.passed for c in gate_b(stats, {}, monte_carlo([0.0]), variants_tried=5)}
+    strict = {c.name: c.passed for c in gate_b(stats, {}, monte_carlo([0.0]), variants_tried=25)}
+    assert ok["expectancy_r"] and not strict["expectancy_r"]

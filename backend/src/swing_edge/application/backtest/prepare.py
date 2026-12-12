@@ -1,6 +1,7 @@
 """Build `BacktestData` from the stores: adjusted bars, indicators, triggers, filters."""
 
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -18,7 +19,11 @@ from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.log import get_logger
 from swing_edge.domain.market.indicators import RETURN_3M_DAYS, add_indicators
 from swing_edge.domain.market.models import NIFTY_50
-from swing_edge.domain.signals.trend_pullback import trend_pullback_days
+from swing_edge.domain.signals.trend_pullback import (
+    DEFAULT_PARAMS,
+    PullbackParams,
+    trend_pullback_days,
+)
 
 # Calendar days of history before `start`, so the 200-day average is ready on day one.
 WARM_UP = timedelta(days=420)
@@ -37,21 +42,18 @@ class Stores:
     bans: BanRepository
 
 
-def prepare_backtest_data(stores: Stores, start: date, end: date) -> BacktestData:
+def prepare_backtest_data(
+    stores: Stores, start: date, end: date, params: PullbackParams = DEFAULT_PARAMS
+) -> BacktestData:
     days = sorted(stores.prices.trade_dates(start, end))
     members = stores.universe.members_between(start, end)
     symbols = sorted(set().union(*members.values())) if members else []
     bars: dict[str, pd.DataFrame] = {}
-    triggers: dict[date, list[str]] = defaultdict(list)
     for symbol in symbols:
         frame = _indicator_frame(stores.prices, symbol, start - WARM_UP, end)
-        if frame is None:
-            continue
-        bars[symbol] = frame
-        hits = trend_pullback_days(frame)
-        for day in frame.index[hits.to_numpy()]:
-            if start <= day <= end:
-                triggers[day].append(symbol)
+        if frame is not None:
+            bars[symbol] = frame
+    triggers = compute_triggers(bars, start, end, params)
     log.info(
         "backtest_data",
         days=len(days),
@@ -61,13 +63,26 @@ def prepare_backtest_data(stores: Stores, start: date, end: date) -> BacktestDat
     return BacktestData(
         days=days,
         bars=bars,
-        triggers=dict(triggers),
+        triggers=triggers,
         universe=members,
         regime=regime_history(stores.indices, start, end).by_day,
         bans=stores.bans.bans_between(start, end),
         events=stores.events.events_between(start, end + EVENT_LOOKAHEAD),
         nifty_ret_63=_nifty_returns(stores.indices, start, end),
     )
+
+
+def compute_triggers(
+    bars: Mapping[str, pd.DataFrame], start: date, end: date, params: PullbackParams
+) -> dict[date, list[str]]:
+    """Setup trigger days per date for one parameter set (cheap; bars are reused)."""
+    triggers: dict[date, list[str]] = defaultdict(list)
+    for symbol, frame in bars.items():
+        hits = trend_pullback_days(frame, params)
+        for day in frame.index[hits.to_numpy()]:
+            if start <= day <= end:
+                triggers[day].append(symbol)
+    return dict(triggers)
 
 
 def _indicator_frame(

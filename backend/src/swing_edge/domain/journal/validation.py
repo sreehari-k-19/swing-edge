@@ -16,6 +16,13 @@ MIN_PROFIT_FACTOR = 1.4
 MIN_TRADES = 200
 MAX_MC_DRAWDOWN = 0.20
 MIN_PROFITABLE_REGIMES = 2
+# Overfitting guard (AI plan): more than 20 variants tried raises the expectancy bar.
+MAX_FREE_VARIANTS = 20
+STRICT_EXPECTANCY_R = 0.4
+
+
+def required_expectancy(variants_tried: int) -> float:
+    return STRICT_EXPECTANCY_R if variants_tried > MAX_FREE_VARIANTS else MIN_EXPECTANCY_R
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,13 +56,16 @@ def monte_carlo(
 
 
 def gate_b(
-    overall: PerformanceStats, by_regime: Mapping[str, PerformanceStats], mc: MonteCarloResult
+    overall: PerformanceStats,
+    by_regime: Mapping[str, PerformanceStats],
+    mc: MonteCarloResult,
+    variants_tried: int = 1,
 ) -> list[GateCheck]:
     """Each Gate B criterion with its value and pass/fail (paper-trading check comes later)."""
     profitable = sum(1 for s in by_regime.values() if s.trades and s.expectancy_r > 0)
+    need = required_expectancy(variants_tried)
     return [
-        GateCheck("expectancy_r", overall.expectancy_r, f"> {MIN_EXPECTANCY_R}",
-                  overall.expectancy_r > MIN_EXPECTANCY_R),
+        GateCheck("expectancy_r", overall.expectancy_r, f"> {need}", overall.expectancy_r > need),
         GateCheck("profit_factor", overall.profit_factor, f"> {MIN_PROFIT_FACTOR}",
                   overall.profit_factor > MIN_PROFIT_FACTOR),
         GateCheck("trades", overall.trades, f"> {MIN_TRADES}", overall.trades > MIN_TRADES),

@@ -185,3 +185,12 @@ def test_backtest_run_cli(db_url: str, tmp_path: Path, monkeypatch: pytest.Monke
     review = tmp_path / "data" / "review"
     assert (review / "backtest_trades.csv").read_text().startswith("symbol,signal_date")
     assert (review / "backtest_equity.csv").exists()
+    wf = runner.invoke(
+        app, ["backtest", "walk-forward", "--start", "2024-01-01", "--end", "2024-01-31"]
+    )
+    assert wf.exit_code == 0, wf.output
+    assert "Variants tried: 8" in wf.output
+    st = runner.invoke(
+        app, ["backtest", "stability", "--start", "2024-01-01", "--end", "2024-01-31"]
+    )
+    assert st.exit_code == 0 and "(rsi_low +20%)" in st.output
