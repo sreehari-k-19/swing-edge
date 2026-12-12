@@ -20,17 +20,16 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. Gate A **passed** (user approved 2026-12-12).
-2. Background: `data load --what fno-ban --start 2015-01-01` (~40 min) and `data load --what delivery --start 2015-01-01` (resumes at 2017).
-3. `backtest run --start 2016-01-01 --end 2026-11-30` → first results (F&O ban filter only after step 2).
-4. Optional review: 68 unclear gaps in universe stocks (`data/review/corp_action_suspects.csv`), 154 big moves (`data/review/validation_20160101_20261211.csv`).
-5. Step 3.3 validation suite → Gate B.
+1. Running in background (log `data/pipeline4.log`): F&O ban download → `backtest run 2016-01-01 → 2026-11-30` (prints stats, Monte Carlo, Gate B checklist) → delivery download (resumes at 2017).
+2. Read the first backtest results; show the user. Results are in-sample until walk-forward exists.
+3. Step 3.3 remaining: make the setup parameters injectable (`PullbackParams`), then walk-forward (tune 3y / test 1y / roll) and ±20% parameter stability; regime split already printed.
+4. Optional review: 68 unclear gaps in universe stocks, 154 big moves.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 373 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 385 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -64,6 +63,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Monte Carlo + Gate B checklist
+- `domain/journal/validation.py`: 1,000-reshuffle Monte Carlo (95th pct drawdown, losing streak) and `gate_b` criteria; printed by `backtest run` (`72e6839`).
+- Started background chain: F&O bans → first backtest → delivery.
 
 ### 2026-12-12 — Gap fixes + Gate A passed
 - User approved Gate A and the 15-day safety exit.
