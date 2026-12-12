@@ -5,18 +5,24 @@ from datetime import date
 from itertools import batched
 from typing import Any
 
+import pandas as pd
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
+from swing_edge.domain.market.events import CorporateEvent, EventKind
+from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
 from swing_edge.infrastructure.persistence.orm import (
     Base,
     CorpActionRow,
     DeliveryRow,
+    EventRow,
+    FundamentalsRow,
     IndexDailyRow,
     PriceDailyRow,
+    UniverseRow,
 )
 
 # Keeps each statement under SQLite's bound-parameter limit.
@@ -56,6 +62,27 @@ class SqlPriceRepository:
         with self._sessions() as session:
             query = select(PriceDailyRow.symbol).distinct().order_by(PriceDailyRow.symbol)
             return list(session.scalars(query))
+
+    def closes_on(self, day: date, *, adjusted: bool = False) -> dict[str, float]:
+        t = PriceDailyRow
+        value = t.close * t.adj_factor if adjusted else t.close
+        with self._sessions() as session:
+            rows = session.execute(select(t.symbol, value).where(t.trade_date == day)).all()
+        return {symbol: float(close) for symbol, close in rows}
+
+    def previous_trade_date(self, day: date) -> date | None:
+        query = select(func.max(PriceDailyRow.trade_date)).where(PriceDailyRow.trade_date < day)
+        with self._sessions() as session:
+            return session.scalar(query)
+
+    def load_frame(self, start: date, end: date) -> pd.DataFrame:
+        t = PriceDailyRow
+        query = select(t.symbol, t.trade_date, t.close, t.turnover).where(
+            t.trade_date.between(start, end)
+        )
+        with self._sessions() as session:
+            rows = session.execute(query).all()
+        return pd.DataFrame(rows, columns=["symbol", "trade_date", "close", "turnover"])
 
     def liquid_symbols(self, min_avg_turnover: float, window_days: int) -> list[str]:
         query = text(
@@ -204,6 +231,11 @@ class SqlIndexRepository:
                 ("open", "high", "low", "close"),
             )
 
+    def names_on(self, day: date) -> set[str]:
+        t = IndexDailyRow
+        with self._sessions() as session:
+            return set(session.scalars(select(t.index_name).where(t.trade_date == day)))
+
     def get_bars(self, index_name: str, start: date, end: date) -> list[IndexBar]:
         t = IndexDailyRow
         query = (
@@ -266,3 +298,142 @@ class SqlDeliveryRepository:
     def trade_dates(self, start: date, end: date) -> set[date]:
         with self._sessions() as session:
             return _trade_dates(session, DeliveryRow.trade_date, start, end)
+
+
+class SqlUniverseRepository:
+    """`UniverseRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def replace_range(self, start: date, end: date, members: pd.DataFrame) -> int:
+        rows = [
+            {
+                "trade_date": pd.Timestamp(day).date(),
+                "symbol": str(symbol),
+                "avg_turnover": float(avg),
+                "close": float(close),
+            }
+            for day, symbol, avg, close in zip(
+                members["trade_date"].tolist(),
+                members["symbol"].tolist(),
+                members["avg_turnover"].tolist(),
+                members["close"].tolist(),
+                strict=True,
+            )
+        ]
+        t = UniverseRow
+        with self._sessions.begin() as session:
+            session.execute(delete(t).where(t.trade_date.between(start, end)))
+            for batch in batched(rows, _BATCH_ROWS):
+                session.execute(sqlite_insert(t).values(list(batch)))
+        return len(rows)
+
+    def members_on(self, day: date) -> list[str]:
+        t = UniverseRow
+        query = select(t.symbol).where(t.trade_date == day).order_by(t.symbol)
+        with self._sessions() as session:
+            return list(session.scalars(query))
+
+    def daily_counts(self, start: date, end: date) -> dict[date, int]:
+        t = UniverseRow
+        query = (
+            select(t.trade_date, func.count())
+            .where(t.trade_date.between(start, end))
+            .group_by(t.trade_date)
+        )
+        with self._sessions() as session:
+            return {day: int(count) for day, count in session.execute(query).all()}
+
+
+class SqlEventRepository:
+    """`EventRepository` on SQL."""
+
+    SOURCE = "nse"
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def replace_year(self, year: int, events: Sequence[CorporateEvent]) -> int:
+        t = EventRow
+        rows = [
+            {
+                "symbol": e.symbol,
+                "event_date": e.event_date,
+                "event_type": e.kind.value,
+                "known_from": e.known_from,
+                "description": e.detail,
+                "source": self.SOURCE,
+            }
+            for e in events
+        ]
+        start, end = date(year, 1, 1), date(year, 12, 31)
+        with self._sessions.begin() as session:
+            session.execute(delete(t).where(t.event_date.between(start, end)))
+            for batch in batched(rows, _BATCH_ROWS):
+                session.execute(sqlite_insert(t).values(list(batch)))
+        return len(rows)
+
+    def events_between(self, start: date, end: date) -> list[CorporateEvent]:
+        t = EventRow
+        query = (
+            select(t)
+            .where(t.event_date.between(start, end))
+            .order_by(t.symbol, t.event_date, t.event_type)
+        )
+        with self._sessions() as session:
+            return [
+                CorporateEvent(
+                    r.symbol,
+                    r.event_date,
+                    EventKind(r.event_type),
+                    r.known_from,
+                    r.description or "",
+                )
+                for r in session.scalars(query)
+            ]
+
+
+_SNAPSHOT_FIELDS = (
+    "roe_pct",
+    "debt_to_equity",
+    "sales_growth_pct",
+    "profit_growth_pct",
+    "promoter_pledge_pct",
+    "sector",
+    "industry",
+)
+
+
+class SqlFundamentalsRepository:
+    """`FundamentalsRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def upsert_snapshots(self, snapshots: Sequence[FundamentalsSnapshot]) -> int:
+        rows = (
+            {"symbol": s.symbol, "as_of": s.as_of, "source": s.source}
+            | {f: getattr(s, f) for f in _SNAPSHOT_FIELDS}
+            for s in snapshots
+        )
+        with self._sessions.begin() as session:
+            return _upsert(
+                session, FundamentalsRow, rows, ("symbol", "as_of", "source"), _SNAPSHOT_FIELDS
+            )
+
+    def latest_known(self, symbol: str, day: date) -> FundamentalsSnapshot | None:
+        t = FundamentalsRow
+        query = (
+            select(t).where(t.symbol == symbol, t.as_of <= day).order_by(t.as_of.desc()).limit(1)
+        )
+        with self._sessions() as session:
+            row = session.scalar(query)
+        if row is None:
+            return None
+        return FundamentalsSnapshot(
+            symbol=row.symbol,
+            as_of=row.as_of,
+            source=row.source,
+            **{f: getattr(row, f) for f in _SNAPSHOT_FIELDS},
+        )

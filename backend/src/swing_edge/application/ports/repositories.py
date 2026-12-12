@@ -4,7 +4,11 @@ from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Protocol
 
+import pandas as pd
+
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
+from swing_edge.domain.market.events import CorporateEvent
+from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
 
 
@@ -23,6 +27,18 @@ class PriceRepository(Protocol):
 
     def symbols(self) -> list[str]:
         """Every symbol with at least one candle."""
+        ...
+
+    def closes_on(self, day: date, *, adjusted: bool = False) -> dict[str, float]:
+        """Close per symbol on `day` (empty if no data)."""
+        ...
+
+    def previous_trade_date(self, day: date) -> date | None:
+        """The latest date with candles strictly before `day`."""
+        ...
+
+    def load_frame(self, start: date, end: date) -> pd.DataFrame:
+        """Raw rows in [start, end] as columns symbol, trade_date, close, turnover."""
         ...
 
     def liquid_symbols(self, min_avg_turnover: float, window_days: int) -> list[str]:
@@ -57,6 +73,10 @@ class IndexRepository(Protocol):
         """Insert or replace by (index_name, trade_date). Returns rows written."""
         ...
 
+    def names_on(self, day: date) -> set[str]:
+        """Index names that have a bar on `day`."""
+        ...
+
     def get_bars(self, index_name: str, start: date, end: date) -> list[IndexBar]:
         """Bars in [start, end], oldest first."""
         ...
@@ -77,4 +97,38 @@ class DeliveryRepository(Protocol):
 
     def trade_dates(self, start: date, end: date) -> set[date]:
         """Dates in [start, end] that already have records."""
+        ...
+
+
+class UniverseRepository(Protocol):
+    def replace_range(self, start: date, end: date, members: pd.DataFrame) -> int:
+        """Make stored members for [start, end] exactly `members` (universe MEMBER_COLUMNS)."""
+        ...
+
+    def members_on(self, day: date) -> list[str]:
+        """Universe symbols on `day`, sorted."""
+        ...
+
+    def daily_counts(self, start: date, end: date) -> dict[date, int]:
+        """Number of members per stored day in [start, end]."""
+        ...
+
+
+class EventRepository(Protocol):
+    def replace_year(self, year: int, events: Sequence[CorporateEvent]) -> int:
+        """Make stored events dated in `year` exactly `events`."""
+        ...
+
+    def events_between(self, start: date, end: date) -> list[CorporateEvent]:
+        """Events dated in [start, end], ordered by symbol and date."""
+        ...
+
+
+class FundamentalsRepository(Protocol):
+    def upsert_snapshots(self, snapshots: Sequence[FundamentalsSnapshot]) -> int:
+        """Insert or replace by (symbol, as_of, source)."""
+        ...
+
+    def latest_known(self, symbol: str, day: date) -> FundamentalsSnapshot | None:
+        """Newest snapshot taken on or before `day`."""
         ...

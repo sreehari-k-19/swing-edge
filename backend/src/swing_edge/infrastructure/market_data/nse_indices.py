@@ -52,8 +52,7 @@ class NseIndexSource:
         )
 
     def bars_for(self, day: date) -> list[IndexBar] | None:
-        raw = self._file.raw(day)
-        return None if raw is None else parse_index_file(raw, day)
+        return self._file.parsed(day, parse_index_file)
 
 
 def parse_index_file(raw: bytes, day: date) -> list[IndexBar]:

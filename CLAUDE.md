@@ -3,9 +3,12 @@
 Personal NSE swing-trading decision-support tool. The system suggests trades. The human places every order by hand.
 
 Read first, in this order:
+0. `docs/PROGRESS.md`: **handover log**. Current state, what is running, the next step, what waits on the user.
 1. `docs/BUILD_STEPS.md`: what to build and in what order. Includes progress.
 2. `docs/ARCHITECTURE.md`: where code goes and the layer rules.
 3. `AI Swing Trading Helper Professional Build Plan.md`: the full spec (rules, numbers, thresholds).
+4. `docs/phase-1-5-basic-alerts.md`: basic live alerts (after the core system).
+5. `docs/phase-2-ai-decision-engine.md`: the AI decision engine plan (after Phase 1.5).
 
 ## 1. Working the build steps
 
@@ -17,6 +20,7 @@ Read first, in this order:
 - Do not build ahead (no UI before Gate B, no ML ranker before paper trading passes) unless the user asks.
 - If the spec is unclear or two documents disagree, ask. Do not guess trading rules. The spec is the source of truth for numbers; BUILD_STEPS is the source of truth for order.
 - At the end of a session, tick finished boxes and add a one-line `Note:` under the current step in `docs/BUILD_STEPS.md` with any blocker or next action, so the next session can pick up cold.
+- **After every step (or any big change), update `docs/PROGRESS.md`:** rewrite "Current state" (where we are, running jobs, next step, what waits on the user, test count) and add a short dated entry at the top of the log. Record new data facts and decisions there too. A new session must be able to continue from that file alone.
 
 ## 2. Architecture rules (enforced by import-linter)
 
@@ -84,6 +88,10 @@ make arch      # import-linter layer check
 make db-upgrade  # apply DB migrations
 cd backend && uv run swing-edge data load --start 2015-01-01  # NSE daily files (resumable)
 cd backend && uv run swing-edge data adjust  # splits/bonus factors
+cd backend && uv run swing-edge data universe --start 2015-01-01  # point-in-time universe
+cd backend && uv run swing-edge data events  # results, board meetings, ex-dates
+cd backend && uv run swing-edge data fundamentals  # weekly snapshot
+cd backend && uv run swing-edge data validate  # exit 1 if signals must be blocked
 cd backend && uv run alembic revision --autogenerate -m "msg"  # new migration after ORM change
 ```
 

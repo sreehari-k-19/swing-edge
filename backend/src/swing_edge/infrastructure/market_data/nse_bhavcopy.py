@@ -34,7 +34,7 @@ log = get_logger(__name__)
 @dataclass(frozen=True, slots=True)
 class _Columns:
     date: str
-    date_format: str
+    date_formats: tuple[str, ...]
     symbol: str
     series: str
     open: str
@@ -46,11 +46,11 @@ class _Columns:
 
 
 _OLD = _Columns(
-    "TIMESTAMP", "%d-%b-%Y", "SYMBOL", "SERIES", "OPEN", "HIGH", "LOW", "CLOSE",
+    "TIMESTAMP", ("%d-%b-%Y", "%d-%b-%y"), "SYMBOL", "SERIES", "OPEN", "HIGH", "LOW", "CLOSE",
     "TOTTRDQTY", "TOTTRDVAL",
 )  # fmt: skip
 _UDIFF = _Columns(
-    "TradDt", "%Y-%m-%d", "TckrSymb", "SctySrs", "OpnPric", "HghPric", "LwPric", "ClsPric",
+    "TradDt", ("%Y-%m-%d",), "TckrSymb", "SctySrs", "OpnPric", "HghPric", "LwPric", "ClsPric",
     "TtlTradgVol", "TtlTrfVal",
 )  # fmt: skip
 
@@ -72,8 +72,7 @@ class NseBhavcopySource:
         )
 
     def candles_for(self, day: date) -> list[Candle] | None:
-        raw = self._file.raw(day)
-        return None if raw is None else parse_bhavcopy(raw, day)
+        return self._file.parsed(day, parse_bhavcopy)
 
 
 def parse_bhavcopy(zip_bytes: bytes, day: date) -> list[Candle]:
@@ -113,9 +112,19 @@ def _unzip_single(zip_bytes: bytes) -> str:
 
 
 def _check_date(row: Mapping[str, str], cols: _Columns, day: date) -> None:
-    file_day = datetime.strptime(row[cols.date].strip(), cols.date_format).date()  # noqa: DTZ007
+    file_day = _parse_file_date(row[cols.date].strip(), cols.date_formats)
     if file_day != day:
         raise DataSourceError(f"file for {day} contains rows dated {file_day}")
+
+
+def _parse_file_date(text: str, formats: tuple[str, ...]) -> date:
+    """NSE is not consistent: old files use 10-JUL-2020 and, on some days, 13-Jul-20."""
+    for fmt in formats:
+        try:
+            return datetime.strptime(text, fmt).date()  # noqa: DTZ007 - a calendar date
+        except ValueError:
+            continue
+    raise DataSourceError(f"unrecognised date {text!r} in bhavcopy")
 
 
 def _to_candle(row: Mapping[str, str], cols: _Columns, day: date) -> Candle:

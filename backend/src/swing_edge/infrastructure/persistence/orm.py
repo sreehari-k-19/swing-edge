@@ -69,6 +69,17 @@ class PriceDailyRow(Base):
     source: Mapped[str] = mapped_column(String(16), default="nse")
 
 
+class UniverseRow(Base):
+    """Point-in-time universe members per day (domain.market.universe)."""
+
+    __tablename__ = "universe_daily"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    avg_turnover: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+
+
 class CorpActionRow(Base):
     __tablename__ = "corp_actions"
     __table_args__ = (UniqueConstraint("symbol", "ex_date"),)
@@ -115,6 +126,8 @@ class DeliveryRow(Base):
 
 
 class EventRow(Base):
+    """Corporate events. `known_from` = announcement date (point-in-time)."""
+
     __tablename__ = "events"
     __table_args__ = (UniqueConstraint("symbol", "event_date", "event_type"),)
 
@@ -122,24 +135,26 @@ class EventRow(Base):
     symbol: Mapped[str] = mapped_column(Ticker, index=True)
     event_date: Mapped[date] = mapped_column(Date, index=True)
     event_type: Mapped[str] = mapped_column(String(32))  # results | board_meeting | ex_date
+    known_from: Mapped[date] = mapped_column(Date)
     description: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str] = mapped_column(String(16))
 
 
 class FundamentalsRow(Base):
-    """Quarterly numbers. `known_from` = period end + 60 days (point-in-time rule)."""
+    """Dated fundamentals snapshots: what the source showed on `as_of` (point-in-time)."""
 
     __tablename__ = "fundamentals"
 
     symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
-    period_end: Mapped[date] = mapped_column(Date, primary_key=True)
-    known_from: Mapped[date] = mapped_column(Date, index=True)
-    sales: Mapped[float | None] = mapped_column(Float)
-    net_profit: Mapped[float | None] = mapped_column(Float)
-    debt_to_equity: Mapped[float | None] = mapped_column(Float)
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    source: Mapped[str] = mapped_column(String(16), primary_key=True)
     roe_pct: Mapped[float | None] = mapped_column(Float)
+    debt_to_equity: Mapped[float | None] = mapped_column(Float)
+    sales_growth_pct: Mapped[float | None] = mapped_column(Float)
+    profit_growth_pct: Mapped[float | None] = mapped_column(Float)
     promoter_pledge_pct: Mapped[float | None] = mapped_column(Float)
-    source: Mapped[str] = mapped_column(String(16))
+    sector: Mapped[str | None] = mapped_column(String(100))
+    industry: Mapped[str | None] = mapped_column(String(100))
 
 
 class NewsRow(Base):

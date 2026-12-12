@@ -1,0 +1,80 @@
+# Progress log and handover
+
+**Read this first in a new session.** Update it after every step (rule in `CLAUDE.md`).
+Newest entries at the top of the log. Keep "Current state" accurate; it is the handover.
+
+---
+
+## Current state (updated 2026-12-12)
+
+**Where we are:** Roadmap Phase 1, build Phase 1 (data layer). Steps 1.1–1.6 are **coded and tested** but **not ticked**: their "Done when" checks need the real data runs below.
+
+**Running / pending data work**
+1. A background job (started 2026-12-12 ~11:00 IST) runs, in order: `data load --start 2015-01-01` (prices resume from 2020-07-13, then indices, then delivery) → `data adjust` → `data universe --start 2015-01-01`. Log: `data/pipeline.log` (lines with `exit=` show each command's result).
+2. **After that job finishes** (check `data/pipeline.log` for three `exit=` lines):
+   - `cd backend && uv run swing-edge db upgrade` (two migrations are pending: events, fundamentals)
+   - `uv run swing-edge data events --from-year 2015`
+   - `uv run swing-edge data fundamentals`
+   - `uv run swing-edge data validate --start 2015-01-01` gives the **Gate A** numbers
+   - Spot-check: ~245 trading days per year; adjusted charts of 3 known split stocks are smooth (e.g. RELIANCE 2024-10-28 bonus); universe size per day (expect a few hundred)
+   - The user reviews `data/review/corp_action_suspects.csv`
+3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
+
+**Next step to build:** none in Phase 1. After Gate A: build Phase 2, Step 2.1 (indicators).
+
+**Waiting on the user**
+- OK on the FII/DII proposal: use FII/DII only as an extra regime-gate input, not in the stock score (ADR 0003). Needed before build Phase 2.
+- Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
+- Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
+- Commit: nothing is committed since `f324745 chore: initial commit`. All work is uncommitted on branch `phase-0-setup`. Commit only when the user asks.
+
+**Health:** `make check` green, 236 tests, coverage 99.8%.
+
+---
+
+## Key decisions (details in `docs/adr/`)
+
+| ADR | Decision |
+|---|---|
+| 0001 | Clean (hexagonal) architecture: domain → application → infrastructure → entrypoints, enforced by import-linter |
+| 0002 | Own NSE archive client (httpx), not jugaad-data. Public files and public JSON endpoints only; no cookie/session scraping. `nseindia.com` redirects to `nseindia.in` |
+| 0003 | Splits/bonus: manual CSV > NSE corporate actions > yfinance (only for unexplained gaps). Events (results, board meetings, ex-dates) are point-in-time and **backtested**. Fundamentals, FII/DII, bulk/block deals have no history: **not in backtest**, collected from now on. Universe = 20-day avg turnover ≥ ₹20 cr, raw close ≥ ₹50 |
+
+Other agreed points:
+- Roadmap: Phase 1 (core) → 1.5 (basic live alerts, `docs/phase-1-5-basic-alerts.md`) → 2 (AI decision engine, `docs/phase-2-ai-decision-engine.md`) → 3 (full real-time). Risk formulas never change.
+- Upstox: backup close source at validation and the 9:20 AM entry check / Phase 1.5 alerts. Read-only keys in `.env`.
+
+## Data facts learned (save re-discovery)
+
+- Bhavcopy: old format `nsearchives…/content/historical/EQUITIES/YYYY/MON/cmDDMONYYYYbhav.csv.zip` to 2024-07-05; UDiFF `…/content/cm/BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip` from 2024-07-08. Old files date rows as `10-JUL-2020`, but some use `13-Jul-20`.
+- NSE does **not** adjust prev close on ex-dates (UDiFF), so factors need an actions source.
+- `ind_close_all_DDMMYYYY.csv` includes India VIX; old names "CNX …" are mapped to "NIFTY …".
+- MTO delivery files: `archives.nseindia.com/archives/equities/mto/MTO_DDMMYYYY.DAT`.
+- Public JSON that works without a session: corporate actions and board meetings (one call per year), FII/DII (latest day only). Bulk/block deal history API refuses plain requests (503); daily `bulk.csv` / `block.csv` work.
+- yfinance: `.splits` gives ex-date + ratio; `.info` gives ROE (fraction), debtToEquity (percent), growth (fraction), sector, industry.
+
+---
+
+## Log
+
+### 2026-12-12 — Plans added
+- Added `docs/phase-1-5-basic-alerts.md` and `docs/phase-2-ai-decision-engine.md`; roadmap table at the top of `BUILD_STEPS.md`; old "Later" items moved to "Roadmap Phase 3".
+- Added this progress log and the CLAUDE.md rule to keep it.
+
+### 2026-12-12 — Step 1.6 events + fundamentals (code done)
+- NSE board meetings with announcement time; ex-dates from corporate actions (known 7 days before, SEBI notice). `blocking_events()`.
+- Weekly dated yfinance fundamentals snapshots incl. sector/industry; `latest_known()`.
+- Migrations: events (`known_from`), fundamentals (snapshot shape). Alembic post-write hooks: ruff fix (ignores F401) + format.
+
+### 2026-12-12 — Step 1.5 validation (code done)
+- Missing candles, >20% adjusted moves, required indices, yfinance close gap on a seeded 30-stock sample, freshness. `data validate` (day / range). Issues CSV in `data/review/`.
+
+### 2026-12-12 — Step 1.4 universe (code done)
+- Point-in-time universe stored in `universe_daily`; `data universe`.
+
+### 2026-12-12 — Steps 1.1–1.3 data (code done)
+- Archive client (rate limit, retries, raw cache), bhavcopy both formats, indices + VIX, MTO delivery, corporate actions (NSE parser), adjustment factors.
+- First full price run stopped on 2020-07-13 (`13-Jul-20` date). Fixed; any parse error now fails only its day.
+
+### 2026-12-12 — Phase 0 done
+- Skeleton, tooling (uv, ruff, mypy strict, import-linter, pytest, pre-commit, CI), core kernel, domain models, SQLAlchemy + Alembic persistence, CLI.

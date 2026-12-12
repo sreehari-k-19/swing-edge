@@ -1,18 +1,24 @@
 from datetime import date, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from sqlalchemy import inspect
 
 from swing_edge.application.ports.repositories import PriceRepository
 from swing_edge.domain.market.adjustment import FactorSegment
+from swing_edge.domain.market.events import CorporateEvent, EventKind
+from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlDeliveryRepository,
+    SqlEventRepository,
+    SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlPriceRepository,
+    SqlUniverseRepository,
 )
 
 pytestmark = pytest.mark.integration
@@ -32,6 +38,7 @@ EXPECTED_TABLES = {
     "trade_cards",
     "trades",
     "job_runs",
+    "universe_daily",
 }
 
 
@@ -142,3 +149,72 @@ def test_index_and_delivery_repositories(db_url: str) -> None:
     assert delivery.upsert_delivery([rec]) == 1
     assert delivery.get_delivery("ABC", D0, D0) == [rec]
     assert delivery.trade_dates(D0, D0 + timedelta(1)) == {D0}
+
+
+def test_load_frame_and_universe_repository(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    prices, universe = SqlPriceRepository(sessions), SqlUniverseRepository(sessions)
+    prices.upsert_candles([candle("ABC", D0), candle("XYZ", D0 + timedelta(1))])
+    frame = prices.load_frame(D0, D0)
+    assert list(frame.columns) == ["symbol", "trade_date", "close", "turnover"]
+    assert frame["symbol"].tolist() == ["ABC"]
+
+    members = pd.DataFrame(
+        {
+            "trade_date": [D0, D0, D0 + timedelta(1)],
+            "symbol": ["ABC", "XYZ", "ABC"],
+            "avg_turnover": [3e8, 2e8, 3e8],
+            "close": [100.0, 60.0, 101.0],
+        }
+    )
+    assert universe.replace_range(D0, D0 + timedelta(1), members) == 3
+    assert universe.members_on(D0) == ["ABC", "XYZ"]
+    assert universe.daily_counts(D0, D0 + timedelta(1)) == {D0: 2, D0 + timedelta(1): 1}
+    universe.replace_range(D0, D0, members.iloc[:1])
+    assert universe.members_on(D0) == ["ABC"]
+    assert universe.members_on(D0 + timedelta(1)) == ["ABC"]  # outside replaced range
+
+
+def test_closes_previous_date_and_index_names(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    prices, indices = SqlPriceRepository(sessions), SqlIndexRepository(sessions)
+    d1, d2 = D0, D0 + timedelta(3)
+    prices.upsert_candles([candle("ABC", d1, close=100.0), candle("ABC", d2, close=50.0)])
+    prices.apply_adjustment("ABC", [FactorSegment(None, d2, 0.5)])
+    assert prices.closes_on(d1) == {"ABC": 100.0}
+    assert prices.closes_on(d1, adjusted=True) == {"ABC": 50.0}
+    assert prices.previous_trade_date(d2) == d1
+    assert prices.previous_trade_date(d1) is None
+    indices.upsert_bars([IndexBar("NIFTY 50", d1, 1.0, 1.0, 1.0, 1.0)])
+    assert indices.names_on(d1) == {"NIFTY 50"}
+    assert indices.names_on(d2) == set()
+
+
+def test_event_repository_replace_year(db_url: str) -> None:
+    repo = SqlEventRepository(make_session_factory(make_engine(db_url)))
+    e1 = CorporateEvent(
+        "ABC", date(2024, 7, 19), EventKind.RESULTS, date(2024, 7, 11), "Financial Results"
+    )
+    e2 = CorporateEvent("ABC", date(2024, 7, 19), EventKind.EX_DATE, date(2024, 7, 12))
+    e3 = CorporateEvent("XYZ", date(2025, 1, 5), EventKind.BOARD_MEETING, date(2025, 1, 1))
+    assert repo.replace_year(2024, [e1, e2]) == 2
+    repo.replace_year(2025, [e3])
+    assert repo.events_between(date(2024, 1, 1), date(2025, 12, 31)) == [e2, e1, e3]
+    repo.replace_year(2024, [e1])
+    assert repo.events_between(date(2024, 1, 1), date(2024, 12, 31)) == [e1]
+
+
+def test_fundamentals_repository(db_url: str) -> None:
+    repo = SqlFundamentalsRepository(make_session_factory(make_engine(db_url)))
+    a = FundamentalsSnapshot("ABC", date(2026, 1, 5), "yfinance", roe_pct=10.0, sector="Energy")
+    b = FundamentalsSnapshot("ABC", date(2026, 1, 12), "yfinance", roe_pct=11.0)
+    assert repo.upsert_snapshots([a, b]) == 2
+    assert (
+        repo.upsert_snapshots(
+            [FundamentalsSnapshot("ABC", date(2026, 1, 12), "yfinance", roe_pct=12.0)]
+        )
+        == 1
+    )
+    assert repo.latest_known("ABC", date(2026, 1, 11)) == a
+    assert repo.latest_known("ABC", date(2026, 2, 1)).roe_pct == 12.0  # type: ignore[union-attr]
+    assert repo.latest_known("ABC", date(2026, 1, 1)) is None

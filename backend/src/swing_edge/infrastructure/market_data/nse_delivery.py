@@ -37,8 +37,7 @@ class NseDeliverySource:
         )
 
     def delivery_for(self, day: date) -> list[DeliveryRecord] | None:
-        raw = self._file.raw(day)
-        return None if raw is None else parse_mto(raw, day)
+        return self._file.parsed(day, parse_mto)
 
 
 def parse_mto(raw: bytes, day: date) -> list[DeliveryRecord]:

@@ -4,6 +4,8 @@ from datetime import date
 from typing import Protocol
 
 from swing_edge.domain.market.adjustment import CorporateAction
+from swing_edge.domain.market.events import CorporateEvent
+from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
 
 
@@ -47,4 +49,26 @@ class DeliverySource(Protocol):
 
     def delivery_for(self, day: date) -> list[DeliveryRecord] | None:
         """Records for `day`, or None on a non-trading day. Raises `DataSourceError`."""
+        ...
+
+
+class BackupCloseSource(Protocol):
+    """A second, independent source of daily closes (split-adjusted), used for validation."""
+
+    def closes_for(self, symbols: list[str], day: date) -> dict[str, float]:
+        """Closes on `day` for the symbols it knows. Raises `DataSourceError`."""
+        ...
+
+
+class EventSource(Protocol):
+    """Results dates, board meetings and ex-dates, with announcement dates."""
+
+    def events_for_year(self, year: int) -> list[CorporateEvent]:
+        """All events dated in `year`. Raises `DataSourceError`."""
+        ...
+
+
+class FundamentalsSource(Protocol):
+    def snapshot(self, symbol: str, as_of: date) -> FundamentalsSnapshot | None:
+        """What the source shows today, or None if it has nothing. Raises `DataSourceError`."""
         ...

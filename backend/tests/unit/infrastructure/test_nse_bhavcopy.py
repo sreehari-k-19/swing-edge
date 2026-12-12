@@ -11,7 +11,7 @@ from swing_edge.infrastructure.market_data.nse_bhavcopy import (
     parse_bhavcopy,
 )
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
-from tests.conftest import zip_text
+from tests.conftest import FIXTURES, zip_text
 
 DAY = date(2024, 7, 5)
 
@@ -87,3 +87,26 @@ def test_recent_missing_day_is_retried(tmp_path: Path) -> None:
     source.candles_for(date(2026, 12, 11))  # maybe not published yet
     source.candles_for(date(2026, 12, 11))
     assert len(fetcher.calls) == 2
+
+
+def test_two_digit_year_dates_accepted(old_bhavcopy_zip: bytes) -> None:
+    text = (FIXTURES / "bhavcopy_old_20240705.csv").read_text().replace("05-JUL-2024", "05-Jul-24")
+    candles = parse_bhavcopy(zip_text("cm05JUL2024bhav.csv", text), DAY)
+    assert {c.symbol for c in candles} == {"INFY", "RELIANCE"}
+
+
+def test_unparseable_file_fails_only_that_day(tmp_path: Path) -> None:
+    text = (FIXTURES / "bhavcopy_old_20240705.csv").read_text().replace("05-JUL-2024", "2024/07/05")
+    fetcher = FakeFetcher({bhavcopy_url(DAY): zip_text("cm05JUL2024bhav.csv", text)})
+    source = _source(tmp_path, fetcher, date(2026, 12, 12))
+    with pytest.raises(DataSourceError, match="unrecognised date"):
+        source.candles_for(DAY)
+
+
+def test_garbage_numbers_become_source_error(tmp_path: Path) -> None:
+    header = (FIXTURES / "bhavcopy_old_20240705.csv").read_text().splitlines()[0]
+    text = header + "\nABC,EQ,1,2,1,1,1,1,notanumber,1,05-JUL-2024,1,X,\nDEF,EQ,1,2,1,1,1,1,5\n"
+    fetcher = FakeFetcher({bhavcopy_url(DAY): zip_text("cm05JUL2024bhav.csv", text)})
+    source = _source(tmp_path, fetcher, date(2026, 12, 12))
+    with pytest.raises(DataSourceError, match="cannot parse"):
+        source.candles_for(DAY)

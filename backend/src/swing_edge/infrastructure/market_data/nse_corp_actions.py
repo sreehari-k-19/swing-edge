@@ -1,17 +1,17 @@
-"""NSE corporate actions (public JSON endpoint, no session needed): splits and bonuses only.
+"""NSE corporate actions (public JSON endpoint, no session needed).
 
-One request per calendar year. Past years are cached forever; the current year is
-cached per day, so it is fetched at most once a day.
+Gives split/bonus adjustments and ex-date events. One request per calendar year.
 """
 
 import json
 import re
 from datetime import date, datetime
 
-from swing_edge.core.clock import Clock, market_date
+from swing_edge.core.clock import Clock
 from swing_edge.core.errors import DataSourceError, InvalidModelError
 from swing_edge.core.log import get_logger
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction
+from swing_edge.infrastructure.market_data.archive_file import YearlyJson
 from swing_edge.infrastructure.market_data.http import FileFetcher
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
 
@@ -92,27 +92,15 @@ class NseCorporateActionSource:
     """`ExchangeActionSource` backed by NSE, cached per year."""
 
     def __init__(self, fetcher: FileFetcher, cache: RawCache, clock: Clock) -> None:
-        self._fetcher = fetcher
-        self._cache = cache
-        self._clock = clock
+        self._years = YearlyJson(fetcher, cache, clock, kind=KIND, url_for=corp_actions_url)
 
     def actions_between(self, start: date, end: date) -> list[CorporateAction]:
         actions: list[CorporateAction] = []
         for year in range(start.year, end.year + 1):
-            actions += [
-                a for a in parse_corp_actions(self._year(year)) if start <= a.ex_date <= end
-            ]
+            raw = self._years.raw(year)
+            actions += [a for a in parse_corp_actions(raw) if start <= a.ex_date <= end]
         return actions
 
-    def _year(self, year: int) -> bytes:
-        today = market_date(self._clock.now())
-        # A year is final only once it is over; until then, key the cache by today.
-        suffix = ".json" if year < today.year else f".asof{today:%Y%m%d}.json"
-        key = date(year, 1, 1)
-        if (cached := self._cache.read(KIND, key, suffix)) is not None:
-            return cached
-        data = self._fetcher.get(corp_actions_url(year))
-        if data is None:
-            raise DataSourceError(f"corporate actions for {year}: not found")
-        self._cache.write(KIND, key, suffix, data)
-        return data
+    def raw_year(self, year: int) -> bytes:
+        """The cached raw JSON for one year (also used for ex-date events)."""
+        return self._years.raw(year)

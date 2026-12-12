@@ -7,6 +7,23 @@ Timeline: about 12 weeks to build, then 3 months of paper trading, then small re
 
 ---
 
+## Roadmap (big phases)
+
+Phase 1 → Phase 1.5 (basic live alerts) → Phase 2 (AI decision engine) → Phase 3 (full real-time system). Risk formulas never change between phases.
+
+These roadmap phases (1, 1.5, 2, 3) are not the numbered build phases (0–8) further down; the table maps one to the other.
+
+| Big phase | What | Where |
+|---|---|---|
+| **Phase 1: core system** | Setup, data, signals + risk, backtest (Gates A, B), daily pipeline + Telegram + journal, React dashboard | This file, Phases 0–5 below |
+| **Phase 1.5: basic live alerts** | 60-second polling of trade cards + open trades, Telegram entry/exit alerts, no orders | `docs/phase-1-5-basic-alerts.md` |
+| **Phase 2: AI decision engine** | Triple-barrier labels, LightGBM meta-labelling, EV ranking, correlation filter, LLM analyst, SHAP | `docs/phase-2-ai-decision-engine.md` (replaces Phase 6 below) |
+| **Phase 3: full real-time system** | Go live-service with WebSocket ticks, breaking-news alerts, React push notifications, optional intraday module | "Roadmap Phase 3" section near the end of this file |
+
+Paper trading (Phase 7, Gate C) and go-live (Phase 8, Gate D) run on top of whatever is built: they start once Phase 1 works, and Phase 2 output may affect live suggestions only after it passes its own validation and paper trading.
+
+---
+
 ## Phase 0 — Project setup (Week 1)
 
 Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAUDE.md`.
@@ -42,7 +59,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Own `httpx` archive client (ADR 0002), both bhavcopy formats, EQ series, raw cache in `data/raw/`, resumable.
 - Command: `uv run swing-edge data load --start 2015-01-01` (`--what prices|indices|delivery|all`)
 - Done when: 10 years of daily rows in DB.
-  - Note: code done and tested; real 2-week run OK (about 1,910 stocks a day). Full 2015 → today download still to run (about 75 min at 1 request/s).
+  - Note: first full run loaded 2015-01-01 → 2020-07-10 (2.05M rows, 2,771 symbols), then stopped on 2020-07-13: that file dates rows as `13-Jul-20`. Fixed (both date formats; any parse error now fails only its day). Resume + indices + delivery + adjust + universe running as one job; log in `data/pipeline.log`.
 
 - [ ] **Step 1.2 — Corporate actions + adjustment** (ADR 0003)
 - NSE corporate actions (primary) > yfinance (only for unexplained gaps) + gap check + `data/manual/corp_actions.csv`. Future ex-dates are ignored until they take effect.
@@ -50,27 +67,32 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Command: `uv run swing-edge data adjust`
 - Done when: test on 3 known split stocks shows smooth adjusted chart.
   - Note: code done and tested. NSE parser checked on the real 2015, 2023 and 2024 files: every equity split and bonus parsed, no false matches. Real run waits for the full price download. Then review the suspects CSV.
-  - Note: the NSE board-meetings endpoint may also work without a session. If so, revisit ADR 0003 at Step 1.6: the event filter could then be backtested.
+  - Note: the board-meetings endpoint works without a session, so the event filter is backtested (Step 1.6, ADR 0003).
 
 - [ ] **Step 1.3 — Index, VIX, delivery data**
 - `ind_close_all` (all indices + India VIX, old "CNX" names mapped to canonical) and MTO delivery files, 2015 → today.
-- FII/DII and bulk/block deals deferred (no archive source, ADR 0003).
+- FII/DII (public API) and bulk/block deals (archive CSV) give the latest day only: collect them daily from Phase 4 (Step 4.1). No history, so they are not used in the backtest (ADR 0003).
 - Command: `uv run swing-edge data load --what indices --start 2015-01-01` (and `--what delivery`)
 - Done when: each table has history and a daily update function.
   - Note: code done and tested. Real download after prices finish (shares the 1 request/s limit).
 
-**Step 1.4 — Universe builder**
-- Point-in-time universe: Nifty 200 + turnover > ₹20 cr, price > ₹50, per date.
+- [ ] **Step 1.4 — Universe builder**
+- Point-in-time, per day: 20-day average turnover ≥ ₹20 cr (non-traded days count as 0, at least 15 traded days), traded that day, raw close ≥ ₹50 (ADR 0003). Stored in `universe_daily`.
+- Command: `uv run swing-edge data universe --start 2015-01-01`
 - Done when: `universe(date)` returns list for any past date.
+  - Note: code done and tested (including a no-look-ahead test). Real run after the price download.
 
-**Step 1.5 — Validation**
-- Missing candle flag, >20% move check vs corp actions, primary vs yfinance close gap > 0.5% alert, freshness stamp.
+- [ ] **Step 1.5 — Validation**
+- Checks: universe stock missing a candle (warning; >5% of universe = blocking), adjusted move >20% (warning), NIFTY 50 / INDIA VIX missing (blocking), yfinance close gap >0.5% on a 30-stock seeded sample (warning; >10% of sample = blocking), stale data (blocking).
+- Commands: `uv run swing-edge data validate` (latest day, exit 1 if blocking) and `--start 2015-01-01` (range summary for Gate A). Issues CSV in `data/review/`.
 - Done when: validation report runs and blocks signals if data is stale.
+  - Note: code done and tested. Real run after the data job finishes. Upstox can replace yfinance as the backup source later.
 
-**Step 1.6 — Events + fundamentals**
-- Board meetings / results calendar from NSE/BSE.
-- Screener.in weekly CSV import; fallback to yfinance after 3 weeks; 60-day point-in-time lag.
+- [ ] **Step 1.6 — Events + fundamentals**
+- Events: NSE board meetings (results / other) with announcement time + ex-dates from NSE corporate actions; `blocking_events(symbol, window, as_of)` only counts events known by the setup day. Command: `uv run swing-edge data events --from-year 2015`.
+- Fundamentals: weekly dated yfinance snapshot (ROE, D/E, sales & profit growth, sector, industry) for the latest universe; `latest_known(symbol, day)`. Command: `uv run swing-edge data fundamentals`. No pledge % from Yahoo. Screener import and XBRL backfill later (ADR 0003).
 - Done when: `has_event(symbol, start, end)` and `fundamentals_asof(symbol, date)` work.
+  - Note: code done and tested (as `blocking_events` and `latest_known`). Real 2024 board-meeting file checked: ~10,000 events, results announced a median 8 days ahead. Two new migrations (events, fundamentals) to apply after the data job; then run `data events` and `data fundamentals`.
 
 > **GATE A — Data check:** 5+ years clean, adjusted data for full universe, < 1% missing days.
 > Fail → fix data. Nothing else matters until this passes.
@@ -137,6 +159,8 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 **Step 4.1 — Daily job chain**
 - 4:30 PM data → validate → 5:00 PM signals → 5:30 PM risk/cards → 6:00 PM alert.
 - 8:00 AM news recheck, 3:30 PM open-trade update.
+- Daily collectors for FII/DII (`api/fiidiiTradeReact`) and bulk/block deals (`bulk.csv`, `block.csv`): latest day only, so start them early.
+- Weekly fundamentals snapshot job (point-in-time history of our own, ADR 0003).
 - APScheduler (or cron). Every run logged in `job_runs`.
 
 **Step 4.2 — Telegram bot**
@@ -176,6 +200,8 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 6 — AI layer (Weeks 10–12)
 
+> **Superseded by `docs/phase-2-ai-decision-engine.md`** (AI decision engine: triple-barrier labels, LightGBM meta-labelling, EV ranking, correlation filter, LLM analyst, SHAP). Starts after Gate B. Open points are listed at the top of that file. The steps below stay as the news/LLM groundwork.
+
 **Step 6.1 — News ingest**
 - Google News RSS, ET, Moneycontrol, BS feeds via `feedparser`; map headlines to symbols; dedupe.
 
@@ -213,15 +239,22 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ---
 
+## Roadmap Phase 3 — Full real-time system (after roadmap Phases 1.5 and 2)
+
+Moved here from "Later" and from the original v2/v3 plan:
+- Go live-service with broker WebSocket ticks (replaces Phase 1.5 polling); Redis Streams or NATS between services
+- Go API gateway in front of FastAPI; React points at the gateway
+- Breaking-news alerts
+- React push notifications
+- Optional intraday module (only once the swing system is proven)
+- Docker Compose on a VPS (add login, HTTPS and a firewall first)
+
 ## Later (only when triggered)
 
 | Add | When |
 |---|---|
 | Breakout setup, then RS leader | Each passes Gate B on its own |
-| LightGBM ranker | Rules profitable in paper; must add ≥ 0.1R OOS |
 | PostgreSQL + Timescale | Slow queries or many writers |
-| Go gateway, Docker on VPS | Need it running with laptop off (add auth, HTTPS first) |
-| Go live-service + Redis/NATS | Swing proven, want real time |
 
 ---
 
