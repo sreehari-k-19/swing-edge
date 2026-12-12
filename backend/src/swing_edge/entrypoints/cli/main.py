@@ -35,6 +35,9 @@ from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
+from swing_edge.domain.signals.breakout import DEFAULT_BREAKOUT
+from swing_edge.domain.signals.setups import SetupParams
+from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -101,6 +104,15 @@ def db_upgrade(
     """Create or update the database schema."""
     migrations.upgrade(get_settings().database_url, revision)
     log.info("db_upgraded", revision=revision)
+
+
+class SetupChoice(StrEnum):
+    PULLBACK = "pullback"
+    BREAKOUT = "breakout"
+
+
+def _setup_params(choice: SetupChoice) -> SetupParams:
+    return DEFAULT_BREAKOUT if choice is SetupChoice.BREAKOUT else DEFAULT_PARAMS
 
 
 class Dataset(StrEnum):
@@ -382,8 +394,9 @@ def backtest_run(
     capital: Annotated[
         int, typer.Option(min=10_000, help="Starting capital in rupees.")
     ] = 1_000_000,
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
 ) -> None:
-    """Run the backtest. Results are not trusted until Gate A (data check) has passed."""
+    """Run the backtest for one setup. Results are trusted only after Gate A has passed."""
     settings = get_settings()
     sessions = make_session_factory(make_engine(settings.database_url))
     stores = Stores(
@@ -393,7 +406,7 @@ def backtest_run(
         SqlEventRepository(sessions),
         SqlBanRepository(sessions),
     )
-    data = prepare_backtest_data(stores, start.date(), end.date())
+    data = prepare_backtest_data(stores, start.date(), end.date(), _setup_params(setup))
     result = run_backtest(data, BacktestConfig(capital=Decimal(capital)))
     review = settings.data_dir / "review"
     write_trades(review / "backtest_trades.csv", result.trades)
@@ -436,7 +449,7 @@ def symbols_cmd() -> None:
     typer.echo(f"{saved} symbols saved, {non_equity} are not company shares (ETF/fund units).")
 
 
-def _backtest_data(start: datetime, end: datetime) -> BacktestData:
+def _backtest_data(start: datetime, end: datetime, setup: SetupChoice) -> BacktestData:
     settings = get_settings()
     sessions = make_session_factory(make_engine(settings.database_url))
     stores = Stores(
@@ -446,17 +459,18 @@ def _backtest_data(start: datetime, end: datetime) -> BacktestData:
         SqlEventRepository(sessions),
         SqlBanRepository(sessions),
     )
-    return prepare_backtest_data(stores, start.date(), end.date())
+    return prepare_backtest_data(stores, start.date(), end.date(), _setup_params(setup))
 
 
 @backtest_app.command("walk-forward")
 def backtest_walk_forward(
     start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
     end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
 ) -> None:
     """Walk-forward test (train 3 years, test 1, roll); prints out-of-sample Gate B checks."""
-    data = _backtest_data(start, end)
-    variants = stability_variants()
+    data = _backtest_data(start, end, setup)
+    variants = stability_variants(_setup_params(setup))
     result = walk_forward(data, BacktestConfig(), variants)
     for w in result.windows:
         typer.echo(
@@ -479,9 +493,11 @@ def backtest_walk_forward(
 def backtest_stability(
     start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
     end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
 ) -> None:
     """Run each setting at -20% / +20%; results should hold (no sharp peak)."""
-    data = _backtest_data(start, end)
-    for name, stats in stability(data, BacktestConfig(), stability_variants()).items():
+    data = _backtest_data(start, end, setup)
+    variants = stability_variants(_setup_params(setup))
+    for name, stats in stability(data, BacktestConfig(), variants).items():
         _echo_stats(name[:8], stats)
         typer.echo(f"          ({name})")

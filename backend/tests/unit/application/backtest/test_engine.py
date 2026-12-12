@@ -119,7 +119,7 @@ def test_signal_filters() -> None:
         "results_in_window": data({}, events=[event]),
         "fno_ban": data({}, bans={T: frozenset({"ABC"})}),
         "not_in_universe": data({}, universe={}),
-        "bearish_regime": data({}, regime=dict.fromkeys(DAYS, Regime.BEARISH)),
+        "setup_not_allowed_in_regime": data({}, regime=dict.fromkeys(DAYS, Regime.BEARISH)),
         "no_bar": data({}, triggers={T: ["GHOST"]}),
     }
     for reason, d in cases.items():

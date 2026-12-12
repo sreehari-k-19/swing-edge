@@ -10,6 +10,7 @@ from swing_edge.application.backtest.walk_forward import (
     walk_forward,
 )
 from swing_edge.domain.market.models import Regime
+from swing_edge.domain.signals.breakout import BreakoutParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from tests.unit.application.backtest.test_engine import bars
 
@@ -51,3 +52,16 @@ def test_walk_forward_and_stability_run() -> None:
     assert result.variants_tried == 1 and result.stats().trades == 0
     assert stability(data(), BacktestConfig(), variants)["base"].trades == 0
     assert run_variant(data(), variants[0], BacktestConfig(), []).trades == ()
+
+
+def test_breakout_variants() -> None:
+    names = [v.name for v in stability_variants(BreakoutParams())]
+    assert names == [
+        "base",
+        "lookback -20%",
+        "lookback +20%",
+        "volume_mult -20%",
+        "volume_mult +20%",
+        "range_atr -20%",
+        "range_atr +20%",
+    ]

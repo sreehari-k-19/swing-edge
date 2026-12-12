@@ -27,7 +27,8 @@ from swing_edge.domain.signals.event_filter import event_reasons
 from swing_edge.domain.signals.models import SetupType, Signal
 from swing_edge.domain.signals.quality import quality_reasons
 from swing_edge.domain.signals.scoring import ScoreInputs, ScoreSettings, rank_signals, score_signal
-from swing_edge.domain.signals.trend_pullback import HOLD_DAYS, features_at
+from swing_edge.domain.signals.setups import HOLD_DAYS, setup_allowed
+from swing_edge.domain.signals.trend_pullback import features_at
 
 # ASSUMPTION (confirmed by the user 2026-12-12): without the trailing exit (later variant),
 # close any trade still open after 15 trading days at that day's close.
@@ -46,6 +47,7 @@ class BacktestData:
     bans: Mapping[date, frozenset[str]] = field(default_factory=dict)
     events: Sequence[CorporateEvent] = ()
     nifty_ret_63: Mapping[date, float] = field(default_factory=dict)
+    setup: SetupType = SetupType.TREND_PULLBACK  # spec: test each setup on its own
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,6 +219,10 @@ class _Simulation:
         regime = self.data.regime.get(day)
         if regime is None:
             return []
+        if not setup_allowed(self.data.setup, regime):
+            if self.data.triggers.get(day):
+                self.rejections["setup_not_allowed_in_regime"] += len(self.data.triggers[day])
+            return []
         candidates = [
             s
             for s in (self._signal(sym, day, regime) for sym in self.data.triggers.get(day, ()))
@@ -227,7 +233,7 @@ class _Simulation:
             frame, pos = self.data.bars[signal.symbol], self.rows[signal.symbol][day]
             atr = float(frame["atr_14"].iloc[pos])
             swing = float(frame["swing_low_10"].iloc[pos])
-            plan = PlanInput(signal, atr, swing, None, HOLD_DAYS)
+            plan = PlanInput(signal, atr, swing, None, HOLD_DAYS[self.data.setup])
             result = plan_trade(plan, state, regime, self.risk, self.config.costs)
             if result.card is None:
                 self.rejections.update(r.value for r in result.rejected)
@@ -252,7 +258,10 @@ class _Simulation:
             )
         ]
         reasons += [
-            r.value for r in event_reasons(symbol, day, HOLD_DAYS[1], self.events.get(symbol, []))
+            r.value
+            for r in event_reasons(
+                symbol, day, HOLD_DAYS[self.data.setup][1], self.events.get(symbol, [])
+            )
         ]
         pos = self.rows.get(symbol, {}).get(day)
         if pos is None:
@@ -264,7 +273,7 @@ class _Simulation:
         signal = Signal(
             symbol,
             day,
-            SetupType.TREND_PULLBACK,
+            self.data.setup,
             regime,
             float(frame["close"].iloc[pos]),
             features=features_at(frame, pos),

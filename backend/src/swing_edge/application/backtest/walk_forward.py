@@ -20,6 +20,8 @@ from swing_edge.application.backtest.engine import (
 )
 from swing_edge.application.backtest.prepare import compute_triggers
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
+from swing_edge.domain.signals.breakout import BreakoutParams
+from swing_edge.domain.signals.setups import SetupParams, setup_of
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS, PullbackParams
 
 TRAIN_YEARS = 3  # spec: tune on 3 years
@@ -31,7 +33,7 @@ STABILITY_STEP = 0.20  # spec: results must hold when settings move by +/-20%
 @dataclass(frozen=True, slots=True)
 class Variant:
     name: str
-    params: PullbackParams
+    params: SetupParams
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,23 +55,42 @@ class WalkForwardResult:
         return r_stats([float(t.trade.r_multiple or 0) for t in self.test_trades])
 
 
-def stability_variants(base: PullbackParams = DEFAULT_PARAMS) -> list[Variant]:
+def stability_variants(base: SetupParams = DEFAULT_PARAMS) -> list[Variant]:
     """The base, plus each setting moved down and up by 20% (one at a time)."""
+    if isinstance(base, BreakoutParams):
+        return _breakout_variants(base)
+    return _pullback_variants(base)
+
+
+def _breakout_variants(base: BreakoutParams) -> list[Variant]:
+    lo, hi = 1 - STABILITY_STEP, 1 + STABILITY_STEP
+    return [
+        Variant("base", base),
+        Variant("lookback -20%", replace(base, lookback=max(2, round(base.lookback * lo)))),
+        Variant("lookback +20%", replace(base, lookback=round(base.lookback * hi))),
+        Variant("volume_mult -20%", replace(base, volume_mult=base.volume_mult * lo)),
+        Variant("volume_mult +20%", replace(base, volume_mult=base.volume_mult * hi)),
+        Variant("range_atr -20%", replace(base, range_atr_mult=base.range_atr_mult * lo)),
+        Variant("range_atr +20%", replace(base, range_atr_mult=base.range_atr_mult * hi)),
+    ]
+
+
+def _pullback_variants(base: PullbackParams) -> list[Variant]:
     lo, hi = 1 - STABILITY_STEP, 1 + STABILITY_STEP
     days_down = max(1, round(base.pullback_days * lo))
     days_up = max(days_down + 1, round(base.pullback_days * hi))
-    candidates = [
-        Variant("base", base),
-        Variant("pullback_days -20%", replace(base, pullback_days=days_down)),
-        Variant("pullback_days +20%", replace(base, pullback_days=days_up)),
-        Variant("touch_tolerance -20%", replace(base, touch_tolerance=base.touch_tolerance * lo)),
-        Variant("touch_tolerance +20%", replace(base, touch_tolerance=base.touch_tolerance * hi)),
-        Variant("rsi_low -20%", replace(base, rsi_low=base.rsi_low * lo)),
-        Variant("rsi_low +20%", replace(base, rsi_low=base.rsi_low * hi)),
-        Variant("rsi_high -20%", replace(base, rsi_high=base.rsi_high * lo)),
-        Variant("rsi_high +20%", replace(base, rsi_high=base.rsi_high * hi)),
+    candidates: list[tuple[str, PullbackParams]] = [
+        ("base", base),
+        ("pullback_days -20%", replace(base, pullback_days=days_down)),
+        ("pullback_days +20%", replace(base, pullback_days=days_up)),
+        ("touch_tolerance -20%", replace(base, touch_tolerance=base.touch_tolerance * lo)),
+        ("touch_tolerance +20%", replace(base, touch_tolerance=base.touch_tolerance * hi)),
+        ("rsi_low -20%", replace(base, rsi_low=base.rsi_low * lo)),
+        ("rsi_low +20%", replace(base, rsi_low=base.rsi_low * hi)),
+        ("rsi_high -20%", replace(base, rsi_high=base.rsi_high * lo)),
+        ("rsi_high +20%", replace(base, rsi_high=base.rsi_high * hi)),
     ]
-    return [v for v in candidates if v.params.rsi_low < v.params.rsi_high]
+    return [Variant(name, p) for name, p in candidates if p.rsi_low < p.rsi_high]
 
 
 def run_variant(
@@ -79,7 +100,8 @@ def run_variant(
     if not days:
         return BacktestResult((), pd.Series(dtype=float), {})
     triggers = compute_triggers(data.bars, days[0], days[-1], variant.params)
-    return run_backtest(replace(data, days=list(days), triggers=triggers), config)
+    sub = replace(data, days=list(days), triggers=triggers, setup=setup_of(variant.params))
+    return run_backtest(sub, config)
 
 
 def stability(
