@@ -106,9 +106,10 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Done when: unit tests match known values on a sample stock.
   - Note: done 2026-12-12. Matches pandas-ta to 1e-6 after warm-up; no-look-ahead test. ASSUMPTION confirmed by the user 2026-12-12: "recent swing low" = lowest low of the last 10 bars. Spot-check on real adjusted data after the data job.
 
-**Step 2.2 — Gate 1: Market regime**
-- Bullish / Neutral / Bearish from Nifty DMAs + VIX.
+- [x] **Step 2.2 — Gate 1: Market regime**
+- Bullish / Neutral / Bearish from Nifty DMAs + VIX (`domain/market/regime.py`; order: bearish, bullish, else neutral; missing input = no regime = no trades). Command: `uv run swing-edge signals regime --start 2016-01-01` (CSV in `data/review/`).
 - Done when: regime history plot looks right for 2020 crash and 2022 sideways.
+  - Note: done 2026-12-12 on real data to 2024-07: 2020 Mar–Jul bearish (crash, VIX > 24), then neutral; 2022 mixed bearish/neutral. FII/DII not used in v1 (user decision). Data gap: NSE's archive lacks index files for 54 trading days in Mar–Jun 2015 (+4 NIFTY / 6 VIX days later), so the regime starts Jan 2016. Proposed fix: backfill missing index days from yfinance (^NSEI, ^INDIAVIX), the spec's backup source.
 
 **Step 2.3 — Gate 2: Liquidity + quality filter**
 - Turnover, price, F&O ban, ASM/GSM, fundamentals rules.

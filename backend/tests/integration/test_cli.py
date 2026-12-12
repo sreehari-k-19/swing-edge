@@ -130,3 +130,18 @@ def test_validate_without_data(
     result = runner.invoke(app, ["data", "validate"])
     assert result.exit_code == 1
     assert "No price data" in result.output
+
+
+def test_signals_regime_without_data(
+    db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    result = runner.invoke(
+        app, ["signals", "regime", "--start", "2024-01-01", "--end", "2024-01-31"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "Latest no data" in result.output
+    assert (tmp_path / "data" / "review" / "regime_history.csv").read_text() == "date,regime\n"

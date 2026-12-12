@@ -7,7 +7,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ## Current state (updated 2026-12-12)
 
-**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **Steps 2.7 (risk engine) and 2.1 (indicators) done**.
+**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **Steps 2.7 (risk engine), 2.1 (indicators) and 2.2 (regime) done**.
 
 **Running / pending data work**
 1. A background job (started 2026-12-12 ~11:00 IST) runs, in order: `data load --start 2015-01-01` (prices resume from 2020-07-13, then indices, then delivery) → `data adjust` → `data universe --start 2015-01-01`. Log: `data/pipeline.log` (lines with `exit=` show each command's result).
@@ -20,14 +20,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
    - The user reviews `data/review/corp_action_suspects.csv`
 3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
 
-**Next step to build:** Step 2.2 regime (spec rules: Nifty 50/200 DMA + VIX; FII/DII later, regime only), then 2.3–2.6. Gate A still has to pass before any backtest result is trusted.
+**Next step to build:** Step 2.3 (liquidity + quality filter), then 2.4–2.6. Optional data fix: yfinance backfill of missing index days (54 in 2015). Gate A still has to pass before any backtest result is trusted.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
 - Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
 
-**Health:** `make check` green, 292 tests, coverage 99.8%; `domain/risk/` 100%.
+**Health:** `make check` green, 308 tests, coverage 99.8%; `domain/risk/` 100%.
 
 ---
 
@@ -45,6 +45,9 @@ Other agreed points:
 
 ## Data facts learned (save re-discovery)
 
+- NSE's index archive (`ind_close_all`) has no files for 54 trading days in Mar–Jun 2015, plus NIFTY 50 missing 2016 (1) and 2023 (3), VIX missing 2016 (1), 2021 (2: 2021-02-12, 2021-03-30), 2023 (3). Regime starts Jan 2016.
+- Price download complete 2015-01-01 → 2026-12: 3.03M rows, 0 failed days.
+
 - Bhavcopy: old format `nsearchives…/content/historical/EQUITIES/YYYY/MON/cmDDMONYYYYbhav.csv.zip` to 2024-07-05; UDiFF `…/content/cm/BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip` from 2024-07-08. Old files date rows as `10-JUL-2020`, but some use `13-Jul-20`.
 - NSE does **not** adjust prev close on ex-dates (UDiFF), so factors need an actions source.
 - `ind_close_all_DDMMYYYY.csv` includes India VIX; old names "CNX …" are mapped to "NIFTY …".
@@ -55,6 +58,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Step 2.2 regime (done)
+- `classify_regime` / `regime_series` (spec rules, missing input = no trades), `regime_history` use case, `signals regime` CLI. Checked on real data: 2020 crash bearish Mar–Jul; 2022 mixed. Found the 2015 index-file gap.
+- Step 2.1 committed and pushed as `64bdd55`.
 
 ### 2026-12-12 — Step 2.1 indicators (done)
 - User confirmed: swing low = 10 bars; regime v1 without FII/DII (FII/DII later as a regime-only input).

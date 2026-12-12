@@ -6,7 +6,7 @@ from datetime import date
 import pandas as pd
 
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
-from swing_edge.domain.market.models import Candle
+from swing_edge.domain.market.models import Candle, IndexBar
 
 
 class MemoryPrices:
@@ -94,12 +94,19 @@ class MemoryUniverse:
 class MemoryIndices:
     def __init__(self, names_by_day: dict[date, set[str]] | None = None) -> None:
         self.names_by_day = names_by_day or {}
+        self.bars: dict[tuple[str, date], IndexBar] = {}
 
-    def upsert_bars(self, bars: Sequence[object]) -> int:
-        raise NotImplementedError
+    def upsert_bars(self, bars: Sequence[IndexBar]) -> int:
+        for b in bars:
+            self.bars[(b.index_name, b.trade_date)] = b
+            self.names_by_day.setdefault(b.trade_date, set()).add(b.index_name)
+        return len(bars)
 
-    def get_bars(self, index_name: str, start: date, end: date) -> list[object]:
-        raise NotImplementedError
+    def get_bars(self, index_name: str, start: date, end: date) -> list[IndexBar]:
+        return sorted(
+            (b for (n, d), b in self.bars.items() if n == index_name and start <= d <= end),
+            key=lambda b: b.trade_date,
+        )
 
     def names_on(self, day: date) -> set[str]:
         return self.names_by_day.get(day, set())

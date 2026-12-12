@@ -15,6 +15,7 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
 from swing_edge.core.clock import SystemClock, market_date
@@ -51,7 +52,9 @@ app = typer.Typer(help="Swing Edge command line.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
 data_app = typer.Typer(help="Market data commands.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
+signals_app = typer.Typer(help="Signal and strategy commands.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
+app.add_typer(signals_app, name="signals")
 
 DATE_FMT = "%Y-%m-%d"
 
@@ -267,3 +270,28 @@ def fundamentals(
     typer.echo(
         f"{report.saved} snapshots saved, {len(report.empty)} empty, {len(report.failed)} failed."
     )
+
+
+@signals_app.command("regime")
+def regime(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Last day (default: today).")
+    ] = None,
+) -> None:
+    """Market regime per day (Gate 1); writes data/review/regime_history.csv."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    last = end.date() if end else market_date(SystemClock().now())
+    history = regime_history(SqlIndexRepository(sessions), start.date(), last)
+    out = settings.data_dir / "review" / "regime_history.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rows = [
+        f"{d.isoformat()},{'' if r is None else r.value}" for d, r in sorted(history.by_day.items())
+    ]
+    out.write_text("\n".join(["date,regime", *rows]) + "\n")
+    latest = history.latest()
+    now = (
+        "no data" if latest is None else f"{latest[0]}: {latest[1].value if latest[1] else 'none'}"
+    )
+    typer.echo(f"Days per regime: {history.counts()}. Latest {now}. CSV: {out}")
