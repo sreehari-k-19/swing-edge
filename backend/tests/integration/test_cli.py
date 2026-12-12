@@ -71,6 +71,9 @@ def test_load_prices_then_adjust(
     )
     assert loaded.exit_code == 0, loaded.output
 
+    syms = runner.invoke(app, ["data", "symbols"])
+    assert "3 symbols saved, 0 are not company shares" in syms.output  # INFY, RELIANCE, BADCO
+
     built = runner.invoke(app, ["data", "universe", "--start", "2024-07-01", "--end", "2024-07-06"])
     assert built.exit_code == 0, built.output
     assert "1 days" not in built.output  # only one market day: warm-up never completes

@@ -4,8 +4,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from statistics import median
 
-from swing_edge.application.ports.repositories import PriceRepository, UniverseRepository
+from swing_edge.application.ports.repositories import (
+    PriceRepository,
+    SymbolRepository,
+    UniverseRepository,
+)
 from swing_edge.core.log import get_logger
+from swing_edge.domain.market.models import is_equity_isin
 from swing_edge.domain.market.universe import TURNOVER_WINDOW_DAYS, eligible_universe
 
 # Calendar days of history loaded before each chunk so the rolling window is full.
@@ -25,12 +30,22 @@ class UniverseReport:
 
 
 def build_universe(
-    prices: PriceRepository, universe: UniverseRepository, start: date, end: date
+    prices: PriceRepository,
+    universe: UniverseRepository,
+    symbols: SymbolRepository,
+    start: date,
+    end: date,
 ) -> UniverseReport:
-    """Rebuild universe members for every market day in [start, end]."""
+    """Rebuild universe members for every market day in [start, end].
+
+    Only company shares: symbols whose known ISIN is not an equity ISIN (ETFs, fund units)
+    are excluded. Symbols with no stored ISIN are kept.
+    """
+    excluded = {t for t, isin in symbols.isins().items() if isin and not is_equity_isin(isin)}
     rows = 0
     for chunk_start, chunk_end in _year_chunks(start, end):
         frame = prices.load_frame(chunk_start - WARM_UP, chunk_end)
+        frame = frame[~frame["symbol"].isin(excluded)]
         members = eligible_universe(frame)
         in_chunk = members[
             (members["trade_date"] >= chunk_start) & (members["trade_date"] <= chunk_end)

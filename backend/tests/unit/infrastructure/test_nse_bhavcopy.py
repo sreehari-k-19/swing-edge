@@ -6,9 +6,11 @@ import pytest
 from swing_edge.core.clock import FixedClock
 from swing_edge.core.errors import DataSourceError
 from swing_edge.infrastructure.market_data.nse_bhavcopy import (
+    CachedBhavcopySymbols,
     NseBhavcopySource,
     bhavcopy_url,
     parse_bhavcopy,
+    parse_bhavcopy_isins,
 )
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
 from tests.conftest import FIXTURES, zip_text
@@ -110,3 +112,15 @@ def test_garbage_numbers_become_source_error(tmp_path: Path) -> None:
     source = _source(tmp_path, fetcher, date(2026, 12, 12))
     with pytest.raises(DataSourceError, match="cannot parse"):
         source.candles_for(DAY)
+
+
+def test_isins_and_cached_symbols(
+    tmp_path: Path, old_bhavcopy_zip: bytes, udiff_bhavcopy_zip: bytes
+) -> None:
+    assert parse_bhavcopy_isins(old_bhavcopy_zip)["RELIANCE"] == "INE002A01018"
+    assert parse_bhavcopy_isins(udiff_bhavcopy_zip)["INFY"] == "INE009A01021"
+    cache = RawCache(tmp_path)
+    cache.write("bhavcopy", DAY, ".csv.zip", old_bhavcopy_zip)
+    cache.write("bhavcopy", date(2024, 7, 8), ".csv.zip", b"not a zip")  # skipped
+    symbols = {s.ticker: s.isin for s in CachedBhavcopySymbols(tmp_path).symbols()}
+    assert symbols == {"BADCO": "INE000000000", "INFY": "INE009A01021", "RELIANCE": "INE002A01018"}

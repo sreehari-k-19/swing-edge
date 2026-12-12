@@ -28,7 +28,7 @@ from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import get_settings
 from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.journal.stats import PerformanceStats
-from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50
+from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -36,7 +36,10 @@ from swing_edge.infrastructure.market_data.manual_actions import (
     write_manual_template,
     write_suspects,
 )
-from swing_edge.infrastructure.market_data.nse_bhavcopy import NseBhavcopySource
+from swing_edge.infrastructure.market_data.nse_bhavcopy import (
+    CachedBhavcopySymbols,
+    NseBhavcopySource,
+)
 from swing_edge.infrastructure.market_data.nse_corp_actions import NseCorporateActionSource
 from swing_edge.infrastructure.market_data.nse_delivery import NseDeliverySource
 from swing_edge.infrastructure.market_data.nse_events import NseEventSource
@@ -59,6 +62,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlIndexRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
+    SqlSymbolRepository,
     SqlUniverseRepository,
 )
 from swing_edge.infrastructure.reports import write_equity, write_issues, write_trades
@@ -173,8 +177,10 @@ def adjust(
     )
     write_suspects(review_csv, report.unexplained)
     typer.echo(
-        f"{report.symbols} symbols, {report.actions} actions applied, "
-        f"{len(report.unexplained)} gaps to review in {review_csv}, "
+        f"{report.symbols} symbols, {report.actions} actions applied "
+        f"({report.auto_adjusted} auto from split-like gaps), "
+        f"{report.crashes} crash-like gaps kept, "
+        f"{len(report.unexplained)} unclear gaps to review in {review_csv}, "
         f"{len(report.source_failures)} source failures."
     )
 
@@ -191,7 +197,11 @@ def universe(
     sessions = make_session_factory(make_engine(settings.database_url))
     last = end.date() if end else market_date(SystemClock().now())
     report = build_universe(
-        SqlPriceRepository(sessions), SqlUniverseRepository(sessions), start.date(), last
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlSymbolRepository(sessions),
+        start.date(),
+        last,
     )
     typer.echo(
         f"{report.days} days, members per day: min {report.min_members}, "
@@ -396,3 +406,14 @@ def _echo_stats(label: str, s: PerformanceStats) -> None:
         f"{label:>8}: trades {s.trades:4d}  win {s.win_rate:5.1%}  exp {s.expectancy_r:+.2f}R  "
         f"PF {s.profit_factor:4.2f}  maxDD {s.max_drawdown:5.1%}"
     )
+
+
+@data_app.command("symbols")
+def symbols_cmd() -> None:
+    """Store every symbol's ISIN from cached bhavcopy files (used to drop ETFs). No network."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    found = CachedBhavcopySymbols(settings.data_dir / "raw").symbols()
+    saved = SqlSymbolRepository(sessions).upsert_symbols(found)
+    non_equity = sum(1 for s in found if not is_equity_isin(s.isin))
+    typer.echo(f"{saved} symbols saved, {non_equity} are not company shares (ETF/fund units).")

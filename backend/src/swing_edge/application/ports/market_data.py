@@ -6,7 +6,7 @@ from typing import Protocol
 from swing_edge.domain.market.adjustment import CorporateAction
 from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
-from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 
 
@@ -92,4 +92,10 @@ class BanSource(Protocol):
 class SurveillanceSource(Protocol):
     def entries_on(self, as_of: date) -> list[SurveillanceEntry]:
         """Today's ASM/GSM lists. Raises `DataSourceError`."""
+        ...
+
+
+class SymbolSource(Protocol):
+    def symbols(self) -> list[Symbol]:
+        """Every known listed symbol with its ISIN."""
         ...

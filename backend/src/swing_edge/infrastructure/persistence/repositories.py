@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
-from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     Base,
@@ -27,6 +27,7 @@ from swing_edge.infrastructure.persistence.orm import (
     PriceDailyRow,
     SurveillanceRow,
     SurveillanceSnapshotRow,
+    SymbolRow,
     UniverseRow,
 )
 
@@ -515,3 +516,20 @@ class SqlSurveillanceRepository:
             if snapshot is None:
                 return None
             return set(session.scalars(select(t.symbol).where(t.as_of == snapshot)))
+
+
+class SqlSymbolRepository:
+    """`SymbolRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def upsert_symbols(self, symbols: Sequence[Symbol]) -> int:
+        rows = ({"ticker": s.ticker, "isin": s.isin} for s in symbols)
+        with self._sessions.begin() as session:
+            return _upsert(session, SymbolRow, rows, ("ticker",), ("isin",))
+
+    def isins(self) -> dict[str, str | None]:
+        with self._sessions() as session:
+            rows = session.execute(select(SymbolRow.ticker, SymbolRow.isin)).all()
+        return {str(ticker): isin for ticker, isin in rows}

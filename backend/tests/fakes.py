@@ -143,3 +143,14 @@ class MemoryEvents:
 
     def events_between(self, start: date, end: date) -> list[object]:
         return list(self.events)
+
+
+class MemorySymbols:
+    def __init__(self, isins: dict[str, str | None] | None = None) -> None:
+        self.map = isins or {}
+
+    def upsert_symbols(self, symbols: Sequence[object]) -> int:
+        raise NotImplementedError
+
+    def isins(self) -> dict[str, str | None]:
+        return dict(self.map)

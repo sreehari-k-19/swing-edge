@@ -97,3 +97,18 @@ def test_unknown_symbol_and_progress() -> None:
         prices, MemoryActions(), [], FakeSplits({}), only=[*prices.symbols(), "GHOST"]
     )
     assert report.symbols == 202
+
+
+def test_split_like_gap_is_auto_adjusted() -> None:
+    prices = MemoryPrices()
+    for i in range(20, 0, -1):
+        prices.upsert_candles(
+            [Candle("AUTO", EX - timedelta(days=i), 100, 100, 100, 100, 1000, 1e5)]
+        )
+    for i in range(0, 21):
+        prices.upsert_candles([Candle("AUTO", EX + timedelta(days=i), 50, 50, 50, 50, 2000, 1e5)])
+    actions = MemoryActions()
+    report = adjust_prices(prices, actions, [], FakeSplits({}), ["AUTO"])
+    assert report.auto_adjusted == 1 and report.unexplained == ()
+    [action] = actions.actions_for("AUTO")
+    assert (action.ex_date, action.ratio, action.source) == (EX, 2.0, "auto_gap")

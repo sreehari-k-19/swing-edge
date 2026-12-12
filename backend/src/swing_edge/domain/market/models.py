@@ -106,3 +106,11 @@ class DeliveryRecord:
             raise InvalidModelError(f"{self.symbol} {self.trade_date}: bad delivery quantities")
         if not 0 <= self.delivery_pct <= MAX_DELIVERY_PCT:
             raise InvalidModelError(f"{self.symbol} {self.trade_date}: bad delivery %")
+
+
+EQUITY_ISIN_PREFIX = "INE"  # Indian company shares; "INF" = mutual fund / ETF units
+
+
+def is_equity_isin(isin: str | None) -> bool:
+    """True for company shares. ETFs and fund units (INF...) are not tradable stocks here."""
+    return isin is not None and isin.startswith(EQUITY_ISIN_PREFIX)

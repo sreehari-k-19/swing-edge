@@ -4,7 +4,14 @@ from datetime import date
 import pytest
 
 from swing_edge.core.errors import InvalidModelError
-from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Regime, Symbol
+from swing_edge.domain.market.models import (
+    Candle,
+    DeliveryRecord,
+    IndexBar,
+    Regime,
+    Symbol,
+    is_equity_isin,
+)
 
 D = date(2026, 12, 11)
 
@@ -88,3 +95,10 @@ def test_invalid_index_bar(args: tuple[object, ...]) -> None:
 def test_invalid_delivery(args: tuple[object, ...]) -> None:
     with pytest.raises(InvalidModelError):
         DeliveryRecord(*args)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("isin", "ok"), [("INE002A01018", True), ("INF204KB17I5", False), (None, False)]
+)
+def test_is_equity_isin(isin: str | None, ok: bool) -> None:
+    assert is_equity_isin(isin) is ok

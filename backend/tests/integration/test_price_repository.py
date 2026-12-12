@@ -9,7 +9,7 @@ from swing_edge.application.ports.repositories import PriceRepository
 from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
-from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
@@ -21,6 +21,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlIndexRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
+    SqlSymbolRepository,
     SqlUniverseRepository,
 )
 
@@ -256,3 +257,10 @@ def test_members_and_bans_between(db_url: str) -> None:
     assert universe.members_between(D0, D0) == {D0: frozenset({"ABC", "XYZ"})}
     bans.upsert_bans([BanEntry(D0, "ABC")])
     assert bans.bans_between(D0, D0 + timedelta(3)) == {D0: frozenset({"ABC"})}
+
+
+def test_symbol_repository(db_url: str) -> None:
+    repo = SqlSymbolRepository(make_session_factory(make_engine(db_url)))
+    assert repo.upsert_symbols([Symbol("ABC", isin="INE1"), Symbol("GOLDBEES", isin="INF1")]) == 2
+    repo.upsert_symbols([Symbol("ABC", isin="INE2")])
+    assert repo.isins() == {"ABC": "INE2", "GOLDBEES": "INF1"}
