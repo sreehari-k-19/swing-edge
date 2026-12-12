@@ -65,6 +65,7 @@ from swing_edge.domain.signals.breakout import DEFAULT_BREAKOUT
 from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
+from swing_edge.entrypoints.api.app import create_app
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
@@ -852,3 +853,11 @@ def paper_report_cmd() -> None:
         typer.echo(
             f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
         )
+
+
+@app.command("api")
+def api(port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8000) -> None:
+    """Start the read-only API on 127.0.0.1 only (docs at /docs)."""
+    import uvicorn  # noqa: PLC0415 - server only needed for this command
+
+    uvicorn.run(create_app(get_settings()), host="127.0.0.1", port=port, log_level="info")

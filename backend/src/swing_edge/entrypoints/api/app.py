@@ -1,0 +1,118 @@
+"""FastAPI app (spec: backend API). Read-only, local only: run with `swing-edge api`.
+
+Routers only translate: they call use cases and repositories, never trading rules.
+"""
+
+from datetime import timedelta
+
+from fastapi import FastAPI, HTTPException
+from sqlalchemy.orm import Session, sessionmaker
+
+from swing_edge.application.use_cases.paper import paper_status
+from swing_edge.application.use_cases.regime_history import regime_history
+from swing_edge.core.config import Settings
+from swing_edge.domain.portfolio.rebalance import CardLine
+from swing_edge.entrypoints.api.schemas import (
+    CardLineOut,
+    CardOut,
+    EquityPoint,
+    FillOut,
+    Health,
+    JobStep,
+    PaperStatusOut,
+    PositionOut,
+    RegimeOut,
+)
+from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
+from swing_edge.infrastructure.persistence.repositories import (
+    SqlIndexRepository,
+    SqlJobLog,
+    SqlJournalRepository,
+    SqlPaperRepository,
+    SqlPriceRepository,
+)
+
+
+def create_app(settings: Settings) -> FastAPI:
+    sessions = make_session_factory(make_engine(settings.database_url))
+    app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs")
+    _routes(app, sessions)
+    return app
+
+
+def _lines(lines: tuple[CardLine, ...]) -> list[CardLineOut]:
+    return [
+        CardLineOut(symbol=c.symbol, quantity=c.quantity, ref_price=str(c.ref_price)) for c in lines
+    ]
+
+
+def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
+    prices, paper = SqlPriceRepository(sessions), SqlPaperRepository(sessions)
+
+    @app.get("/health", response_model=Health)
+    def health() -> Health:
+        jobs = [
+            JobStep(name=n, status=s, started_at=t)
+            for n, s, t in SqlJobLog(sessions, "daily").recent(20)
+        ]
+        return Health(latest_data=prices.latest_trade_date(), jobs=jobs)
+
+    @app.get("/regime", response_model=RegimeOut)
+    def regime() -> RegimeOut:
+        day = prices.latest_trade_date()
+        if day is None:
+            return RegimeOut(day=None, regime=None)
+        found = regime_history(SqlIndexRepository(sessions), day - timedelta(days=7), day).latest()
+        value = found[1].value if found and found[1] else None
+        return RegimeOut(day=found[0] if found else day, regime=value)
+
+    @app.get("/paper/status", response_model=PaperStatusOut)
+    def status() -> PaperStatusOut:
+        st = paper_status(paper, prices)
+        if st is None:
+            raise HTTPException(404, "no paper account or no price data")
+        return PaperStatusOut(
+            as_of=st.as_of,
+            capital=str(st.capital),
+            cash=str(st.cash),
+            equity=str(st.equity),
+            return_pct=st.return_pct,
+            positions=[
+                PositionOut(symbol=s, quantity=q, last_close=str(p)) for s, q, p in st.positions
+            ],
+        )
+
+    @app.get("/paper/card", response_model=CardOut)
+    def card() -> CardOut:
+        latest = paper.latest_card()
+        if latest is None:
+            raise HTTPException(404, "no rebalance card yet")
+        c, state = latest
+        return CardOut(
+            as_of=c.as_of,
+            status=state,
+            regime=c.regime,
+            sells=_lines(c.sells),
+            buys=_lines(c.buys),
+            keeps=list(c.keeps),
+            notes=list(c.notes),
+        )
+
+    @app.get("/paper/equity", response_model=list[EquityPoint])
+    def equity() -> list[EquityPoint]:
+        return [EquityPoint(day=d, equity=str(e)) for d, e in paper.equity_curve().items()]
+
+    @app.get("/journal/fills", response_model=list[FillOut])
+    def fills() -> list[FillOut]:
+        return [
+            FillOut(
+                fill_date=f.fill_date,
+                symbol=f.symbol,
+                side=f.side,
+                quantity=f.quantity,
+                price=str(f.price),
+                card_date=f.card_date,
+                note=f.note,
+            )
+            for f in SqlJournalRepository(sessions).fills()
+        ]

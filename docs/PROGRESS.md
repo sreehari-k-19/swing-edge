@@ -21,14 +21,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Next steps, in order**
 1. **Paper trading ready (Gate C):** `swing-edge paper init --capital N` opens the paper account; `daily` makes the rebalance card on a month-end close (Telegram), fills it at the next open, `paper status` / `paper card`. Gate C = 2–3 months, then compare paper with the backtest.
-2. Phase 4 remaining: FastAPI (4.4); tradebook CSV import (needs a broker sample); then Phase 5 dashboard. Gate C v2 criteria (≥2 months, paper vs backtest gap ≤ 30% or 2 pts, real-fill slippage ≤ 20 bps) need the user's confirmation.
+2. Phase 4 done except the tradebook CSV import (needs a broker sample). Next: **Phase 5 React dashboard** on the API (`swing-edge api`). Gate C v2 criteria confirmed (≥2 months, gap ≤ 30% or 2 pts, slippage ≤ 20 bps).
 3. Pending: after the background F&O ban download finishes: `db upgrade` (deals + paper tables), finish delivery, then `make schedule-install` (user).
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 456 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 458 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -62,6 +62,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — FastAPI (4.4)
+- User confirmed Gate C v2 criteria. Read-only local API (`swing-edge api`), schemas with money as strings, tests incl. `/docs`.
 
 ### 2026-12-12 — Journal + Gate C report
 - `paper_equity` + `fills` tables, `paper_mark` daily step, `journal add|list`, `paper report` with Gate C v2 checks (assumption to confirm).

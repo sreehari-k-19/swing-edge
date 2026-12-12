@@ -1,6 +1,6 @@
 """Gate C for v2 (paper trading vs backtest). Pure.
 
-ASSUMPTION (proposed 2026-12-12, to confirm): the spec's "paper vs backtest within 30%"
+ASSUMPTION (confirmed by the user 2026-12-13): the spec's "paper vs backtest within 30%"
 applied to portfolio returns over the same days, with a 2-point floor while returns are
 small; real fills may cost at most 20 bps vs the card on average (the model assumes 10).
 """

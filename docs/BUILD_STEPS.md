@@ -193,12 +193,13 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - [x] **Step 4.3 — Journal backend**
 - Log trades (plan + actual), mistake tags, skipped signals with "would have" result.
 - Broker tradebook CSV import.
-  - Note: v2 version done 2026-12-12: `journal add` / `journal list` log real fills against a card (note field for mistakes); daily `paper_mark` saves paper equity; `paper report` = Gate C (paper vs backtest on the same days vs Nifty 200, real-fill slippage vs card). Gate C v2 criteria are an ASSUMPTION to confirm (domain/portfolio/gate_c.py). Tradebook CSV import still to do (needs a sample file from the broker).
+  - Note: v2 version done 2026-12-12: `journal add` / `journal list` log real fills against a card (note field for mistakes); daily `paper_mark` saves paper equity; `paper report` = Gate C (paper vs backtest on the same days vs Nifty 200, real-fill slippage vs card). Gate C v2 criteria confirmed by the user 2026-12-13 (domain/portfolio/gate_c.py). Tradebook CSV import still to do (needs a sample file from the broker).
 
-**Step 4.4 — FastAPI**
+- [x] **Step 4.4 — FastAPI**
 - Endpoints: `/today`, `/regime`, `/portfolio`, `/trades`, `/performance`, `/health`, `/backtest`.
 - Localhost only. `.env` for secrets.
 - Done when: `/docs` OpenAPI page shows all routes, tests pass.
+  - Note: done 2026-12-13 for v2: `swing-edge api` serves `/health`, `/regime`, `/paper/status`, `/paper/card`, `/paper/equity`, `/journal/fills` on 127.0.0.1 only, read-only; money as strings. `/docs` tested.
 
 - [x] **Step 4.5 — Backup**
 - Nightly SQLite copy to cloud storage.
