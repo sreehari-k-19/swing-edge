@@ -20,15 +20,15 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Exit/stop study done: no variant fixes either setup** (best −0.01R after costs). The entry signals carry at most ~0.1R before costs vs ~0.12R costs per trade. Variants logged so far: pullback 15, breakout 14 (guard: >20 raises the bar to 0.4R).
-2. **User decides the direction** (options in the last chat summary): RS-leader setup (last spec setup, momentum-based), a strategy rethink (e.g. weekly momentum ranking / longer holds where costs weigh less), or pause strategy work and build infrastructure.
+1. **All three spec setups fail Gate B** (out-of-sample: pullback −0.08R, breakout −0.23R, RS leader −0.11R); 14 exit/stop variants negative. Nothing goes live.
+2. **User chooses the direction:** (1) strategy rethink: written proposal first, no code until agreed (e.g. monthly momentum ranking, longer holds); (2) build infrastructure (Phase 4: pipeline, journal, Telegram; Phase 5 dashboard); (3) both.
 3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 404 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 412 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -62,6 +62,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — RS leader built and tested: Gate B failed (all 3 setups fail)
+- RS leader (cross-sectional, no sector filter), shared iterative cooldown fix (`e7285db`). Full −0.22R; walk-forward OOS −0.11R; stability −0.03R to −0.25R.
 
 ### 2026-12-12 — Exit/stop study: no fix
 - ATR-only stop switch, PARTIAL_TRAIL exit mode, `backtest study` (`8a9cc48`). All 14 variants negative after costs; exits are not the main problem.

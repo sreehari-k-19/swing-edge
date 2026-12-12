@@ -65,5 +65,6 @@ def rs_leader_panel(
     ranked = returns.where(in_universe).rank(axis=1, pct=True)
     nifty = pd.Series(nifty_ret).reindex(returns.index)
     leader = (ranked > 1 - params.top_pct) & returns.gt(nifty, axis=0)
-    raw = (leader & tight.reindex_like(returns).fillna(False).astype(bool)).fillna(False)
-    return cooldown_frame(raw.astype(bool), params.cooldown)
+    tight_ok = tight.reindex_like(returns).eq(True)  # missing = not tight
+    raw = (leader & tight_ok).eq(True)
+    return cooldown_frame(raw, params.cooldown)
