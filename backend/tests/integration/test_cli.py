@@ -9,6 +9,7 @@ from swing_edge.core.config import get_settings
 from swing_edge.core.errors import DataSourceError
 from swing_edge.entrypoints.cli import main as cli_main
 from swing_edge.entrypoints.cli.main import app
+from swing_edge.entrypoints.jobs import daily as daily_job
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.persistence.db import make_engine
 
@@ -194,3 +195,17 @@ def test_backtest_run_cli(db_url: str, tmp_path: Path, monkeypatch: pytest.Monke
         app, ["backtest", "stability", "--start", "2024-01-01", "--end", "2024-01-31"]
     )
     assert st.exit_code == 0 and "(rsi_low +20%)" in st.output
+
+
+def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    monkeypatch.setattr(daily_job, "ArchiveClient", lambda **kw: FakeArchive(b"", **kw))
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    result = runner.invoke(app, ["daily"])
+    assert result.exit_code == 1  # no price data: validate blocks
+    assert "BLOCKED  validate" in result.output
+    assert "OK       load" in result.output
+    log = runner.invoke(app, ["jobs", "--limit", "3"])
+    assert "daily:validate" in log.output

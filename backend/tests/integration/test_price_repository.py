@@ -1,10 +1,11 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from sqlalchemy import inspect
 
+from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PriceRepository
 from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
@@ -19,6 +20,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlEventRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
+    SqlJobLog,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -264,3 +266,12 @@ def test_symbol_repository(db_url: str) -> None:
     assert repo.upsert_symbols([Symbol("ABC", isin="INE1"), Symbol("GOLDBEES", isin="INF1")]) == 2
     repo.upsert_symbols([Symbol("ABC", isin="INE2")])
     assert repo.isins() == {"ABC": "INE2", "GOLDBEES": "INF1"}
+
+
+def test_job_log(db_url: str) -> None:
+    log = SqlJobLog(make_session_factory(make_engine(db_url)), "daily")
+    at = datetime(2026, 12, 12, 13, tzinfo=UTC)
+    log.record(StepRecord("load", "ok", "loaded 1", at, at))
+    log.record(StepRecord("validate", "blocked", "stale", at, at))
+    rows = log.recent(5)
+    assert [(n, s) for n, s, _ in rows] == [("daily:validate", "blocked"), ("daily:load", "ok")]

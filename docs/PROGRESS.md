@@ -20,15 +20,15 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **All three spec setups fail Gate B** (out-of-sample: pullback −0.08R, breakout −0.23R, RS leader −0.11R); 14 exit/stop variants negative. Nothing goes live.
-2. **User chooses the direction:** (1) strategy rethink: written proposal first, no code until agreed (e.g. monthly momentum ranking, longer holds); (2) build infrastructure (Phase 4: pipeline, journal, Telegram; Phase 5 dashboard); (3) both.
-3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
+1. **Strategy track:** user reviews `docs/strategy-proposal-v2.md` (monthly momentum ranking, v2 Gate B) and answers its 3 decisions. No v2 code until then.
+2. **Infrastructure track (build Phase 4):** Step 4.1 data chain done (`swing-edge daily`, `swing-edge jobs`). Next: FII/DII + bulk/block collectors, weekly fundamentals in the chain, scheduling, then 4.2 Telegram, 4.3 journal, 4.4 FastAPI, 4.5 backup.
+3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery. Do not run `daily` until it finishes (single writer).
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 412 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 417 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -62,6 +62,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Strategy proposal v2 + Step 4.1 data chain
+- `docs/strategy-proposal-v2.md`: monthly momentum ranking with portfolio Gate B (waiting for user).
+- `application/jobs.py` (run_chain, stop on failure/block), `SqlJobLog`, `entrypoints/jobs/daily.py`, CLI `daily` and `jobs`.
 
 ### 2026-12-12 — RS leader built and tested: Gate B failed (all 3 setups fail)
 - RS leader (cross-sectional, no sector filter), shared iterative cooldown fix (`e7285db`). Full −0.22R; walk-forward OOS −0.11R; stability −0.03R to −0.25R.

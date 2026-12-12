@@ -40,6 +40,7 @@ from swing_edge.domain.signals.breakout import DEFAULT_BREAKOUT
 from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
+from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -71,6 +72,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlEventRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
+    SqlJobLog,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -526,3 +528,21 @@ def backtest_study(
             f"{row.expectancy_before_costs:+.3f}R      {s.profit_factor:4.2f}  "
             f"{s.max_drawdown:5.1%}  {row.stop_rate:5.1%}"
         )
+
+
+@app.command("daily")
+def daily() -> None:
+    """Evening data job: load, adjust, universe, events, surveillance, validate. Exit 1 on stop."""
+    result = run_daily(get_settings(), SystemClock())
+    for step in result.steps:
+        typer.echo(f"{step.status.upper():8s} {step.name:13s} {step.summary}")
+    if not result.ok:
+        raise typer.Exit(code=1)
+
+
+@app.command("jobs")
+def jobs(limit: Annotated[int, typer.Option(min=1, help="How many records.")] = 20) -> None:
+    """Show the newest job-log records (system health)."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    for name, status, started in SqlJobLog(sessions, "daily").recent(limit):
+        typer.echo(f"{started}  {status:8s} {name}")

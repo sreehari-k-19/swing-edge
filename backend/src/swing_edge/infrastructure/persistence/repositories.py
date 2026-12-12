@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from swing_edge.application.jobs import StepRecord
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
@@ -24,6 +25,7 @@ from swing_edge.infrastructure.persistence.orm import (
     FnoBanRow,
     FundamentalsRow,
     IndexDailyRow,
+    JobRunRow,
     PriceDailyRow,
     SurveillanceRow,
     SurveillanceSnapshotRow,
@@ -533,3 +535,31 @@ class SqlSymbolRepository:
         with self._sessions() as session:
             rows = session.execute(select(SymbolRow.ticker, SymbolRow.isin)).all()
         return {str(ticker): isin for ticker, isin in rows}
+
+
+class SqlJobLog:
+    """`JobLog` on the job_runs table."""
+
+    def __init__(self, session_factory: sessionmaker[Session], job_name: str) -> None:
+        self._sessions = session_factory
+        self._job = job_name
+
+    def record(self, rec: StepRecord) -> None:
+        with self._sessions.begin() as session:
+            session.add(
+                JobRunRow(
+                    job_name=f"{self._job}:{rec.name}",
+                    started_at=rec.started_at,
+                    finished_at=rec.finished_at,
+                    status=rec.status,
+                    error=None if rec.status in ("ok", "skipped") else rec.summary,
+                    details={"summary": rec.summary},
+                )
+            )
+
+    def recent(self, limit: int = 20) -> list[tuple[str, str, str]]:
+        """(job:step, status, started_at) for the newest records."""
+        t = JobRunRow
+        query = select(t.job_name, t.status, t.started_at).order_by(t.id.desc()).limit(limit)
+        with self._sessions() as session:
+            return [(n, s, str(d)) for n, s, d in session.execute(query).all()]

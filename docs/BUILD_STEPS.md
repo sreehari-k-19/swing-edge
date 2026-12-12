@@ -173,12 +173,13 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 4 — Daily pipeline, API, alerts (Weeks 7–8)
 
-**Step 4.1 — Daily job chain**
+- [ ] **Step 4.1 — Daily job chain**
 - 4:30 PM data → validate → 5:00 PM signals → 5:30 PM risk/cards → 6:00 PM alert.
 - 8:00 AM news recheck, 3:30 PM open-trade update.
 - Daily collectors for FII/DII (`api/fiidiiTradeReact`) and bulk/block deals (`bulk.csv`, `block.csv`): latest day only, so start them early.
 - Weekly fundamentals snapshot job (point-in-time history of our own, ADR 0003).
 - APScheduler (or cron). Every run logged in `job_runs`.
+  - Note: data part done 2026-12-12: `swing-edge daily` runs load → symbols → adjust → universe → events → surveillance → validate, stops at the first failure or blocking check, logs every step (`swing-edge jobs`). Still to do: FII/DII + bulk/block collectors, weekly fundamentals, scheduling (cron/launchd), and the signals → cards → alert steps (only after a strategy passes Gate B).
 
 **Step 4.2 — Telegram bot**
 - Send trade cards, open-trade updates, failure alerts.
