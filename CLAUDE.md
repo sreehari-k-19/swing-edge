@@ -1,0 +1,87 @@
+# CLAUDE.md — Rules for Claude on Swing Edge
+
+Personal NSE swing-trading decision-support tool. The system suggests trades. The human places every order by hand.
+
+Read first, in this order:
+1. `docs/BUILD_STEPS.md`: what to build and in what order. Includes progress.
+2. `docs/ARCHITECTURE.md`: where code goes and the layer rules.
+3. `AI Swing Trading Helper Professional Build Plan.md`: the full spec (rules, numbers, thresholds).
+
+## 1. Working the build steps
+
+- Work on **one step at a time**, in order. Find the first unchecked step in `docs/BUILD_STEPS.md`.
+- At the start of a step, say which step it is and its "Done when" check.
+- A step is done only when its "Done when" check passes **and** `make check` is green. Then tick its box in `docs/BUILD_STEPS.md`.
+- **Gates (A, B, C, D) are hard stops.** Do not start the next phase until the gate passes. Show the gate numbers to the user and wait for them to approve.
+- If a gate fails, report the numbers plainly and propose fixes. Never tweak parameters just to pass a gate. A change counts only if it holds in walk-forward out-of-sample tests and in the ±20% stability test.
+- Do not build ahead (no UI before Gate B, no ML ranker before paper trading passes) unless the user asks.
+- If the spec is unclear or two documents disagree, ask. Do not guess trading rules. The spec is the source of truth for numbers; BUILD_STEPS is the source of truth for order.
+- At the end of a session, tick finished boxes and add a one-line `Note:` under the current step in `docs/BUILD_STEPS.md` with any blocker or next action, so the next session can pick up cold.
+
+## 2. Architecture rules (enforced by import-linter)
+
+- `domain/` is pure: no DB, HTTP, file, env or clock access. Only `core`, std lib, pandas, numpy and pandas-ta. Pass "today" in as an argument; never call `date.today()` or `datetime.now()` in domain code.
+- `application/` talks to the outside world only through Protocols in `application/ports/`.
+- `infrastructure/` implements ports. It contains no trading rules.
+- `entrypoints/` only parses input, wires dependencies, calls a use case and formats output. No business logic in routers, CLI commands or jobs.
+- One copy of every rule. Live run and backtest call the same domain functions.
+- Modules share typed dataclasses, never global state.
+- New dependency or big design change: explain why, ask first, then add an ADR in `docs/adr/`.
+
+## 3. Coding standards
+
+- Python 3.12, full type hints, `mypy --strict` clean. No `Any` unless justified in a comment.
+- `ruff format` + `ruff check`. Max function length about 40 lines; split if longer.
+- Names: `snake_case` for functions and modules, `PascalCase` for classes, `UPPER_CASE` for constants. Name things in trading terms from the spec (`stop_loss`, `risk_per_trade`, `r_multiple`).
+- Domain objects: `@dataclass(frozen=True, slots=True)`. Pydantic only at the edges (API, config, LLM output).
+- Money and quantity: `Decimal`. Never use float for rupees in `risk/` or `journal/`. Quantity rounds **down**.
+- Magic numbers go in a config or a named constant that cites the spec (e.g. `MAX_STOP_PCT = Decimal("0.08")  # spec: risk engine`).
+- Errors: raise typed errors from `core/errors.py`. No bare `except`. No silent fallbacks; log a warning when a fallback runs.
+- Logging: `structlog`, with key-value context (`symbol=`, `date=`, `job=`). No `print` in app code.
+- Docstrings on public functions: one line on what it does and, for trading rules, which spec section.
+- Keep comments short. Explain *why*, not *what*.
+
+## 4. Testing
+
+- Write the test first for domain and risk code.
+- `tests/unit` holds fast tests with no I/O, using fakes for ports. `tests/integration` uses real SQLite and recorded HTTP fixtures; never call live NSE or APIs in tests.
+- `domain/risk` needs 100% coverage plus `hypothesis` property tests.
+- Every bug fix comes with a test that fails before the fix.
+- Run `make check` before saying anything is done. Report real output; if something fails, say so.
+
+## 5. Trading safety (never break these)
+
+- **Never** write code that places, modifies or cancels broker orders. Broker APIs are read-only.
+- **No look-ahead bias:** a signal on day T uses data up to T's close only. Fills happen at T+1 open or later. Gaps past the stop fill at the open price. Fundamentals count as known 60 days after quarter end.
+- Use the point-in-time universe, including delisted stocks.
+- Risk rules override signals. Never loosen a risk limit to get more trades.
+- The AI never sets entry, stop, target or quantity. LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
+- Do not change strategy weights or thresholds without a walk-forward test and the user's approval.
+- No promises of returns in UI text, alerts or docs.
+
+## 6. Secrets and data
+
+- Secrets live only in `.env`, git-ignored. Add every new setting to `.env.example` with a fake value.
+- Never commit `data/`, `.db` files or downloaded raw files.
+- The API binds to `127.0.0.1` only until auth and HTTPS are added.
+- Be polite to data sources: cache every raw download in `data/raw/`, never fetch the same day twice, rate-limit NSE requests, and retry with backoff.
+- Dates: store timestamps in UTC; market dates are `date` objects in IST. Skip NSE holidays using the trading calendar, never weekday maths alone.
+
+## 7. Git
+
+- Commit or push only when the user asks.
+- Small commits, one step or sub-step each. Use Conventional Commits: `feat(risk): position sizing with 20% cap`.
+- Branch per phase: `phase-1-data`, `phase-2-signals` …
+
+## 8. Commands
+
+```
+make setup     # create venv, install deps, pre-commit
+make check     # lint + typecheck + arch + test (must be green)
+make test      # pytest only
+make fmt       # auto-format
+make arch      # import-linter layer check
+```
+
+- Always run Python through `uv run` inside `backend/` (or the make targets). Never use the system `python3`: it is 3.9 and too old.
+- Frontend rules (React, TypeScript strict, feature folders) get added here at the start of Phase 5.
