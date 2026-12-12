@@ -239,3 +239,20 @@ def test_ban_and_surveillance_repositories(db_url: str) -> None:
     assert surv.symbols_on(D0 - timedelta(1)) is None
     surv.replace_day(D0, [])
     assert surv.symbols_on(D0) == set()
+
+
+def test_members_and_bans_between(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    universe, bans = SqlUniverseRepository(sessions), SqlBanRepository(sessions)
+    members = pd.DataFrame(
+        {
+            "trade_date": [D0, D0],
+            "symbol": ["ABC", "XYZ"],
+            "avg_turnover": [3e8, 3e8],
+            "close": [100.0, 100.0],
+        }
+    )
+    universe.replace_range(D0, D0, members)
+    assert universe.members_between(D0, D0) == {D0: frozenset({"ABC", "XYZ"})}
+    bans.upsert_bans([BanEntry(D0, "ABC")])
+    assert bans.bans_between(D0, D0 + timedelta(3)) == {D0: frozenset({"ABC"})}

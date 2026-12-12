@@ -1,5 +1,6 @@
 """SQL implementations of the storage ports."""
 
+from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from itertools import batched
@@ -140,6 +141,15 @@ def _upsert(
         session.execute(stmt)
         written += len(batch)
     return written
+
+
+def _group_by_day(sessions: sessionmaker[Session], query: Any) -> dict[date, frozenset[str]]:
+    # Any: a two-column (date, symbol) SQLAlchemy select.
+    grouped: dict[date, set[str]] = defaultdict(set)
+    with sessions() as session:
+        for day, symbol in session.execute(query):
+            grouped[day].add(symbol)
+    return {day: frozenset(symbols) for day, symbols in grouped.items()}
 
 
 def _trade_dates(session: Session, column: Any, start: date, end: date) -> set[date]:
@@ -339,6 +349,11 @@ class SqlUniverseRepository:
         with self._sessions() as session:
             return list(session.scalars(query))
 
+    def members_between(self, start: date, end: date) -> dict[date, frozenset[str]]:
+        t = UniverseRow
+        query = select(t.trade_date, t.symbol).where(t.trade_date.between(start, end))
+        return _group_by_day(self._sessions, query)
+
     def daily_counts(self, start: date, end: date) -> dict[date, int]:
         t = UniverseRow
         query = (
@@ -458,6 +473,11 @@ class SqlBanRepository:
                 session.execute(stmt)
                 written += len(batch)
             return written
+
+    def bans_between(self, start: date, end: date) -> dict[date, frozenset[str]]:
+        t = FnoBanRow
+        query = select(t.trade_date, t.symbol).where(t.trade_date.between(start, end))
+        return _group_by_day(self._sessions, query)
 
     def banned_on(self, day: date) -> set[str]:
         with self._sessions() as session:

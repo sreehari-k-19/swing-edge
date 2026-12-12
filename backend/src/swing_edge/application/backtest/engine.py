@@ -5,7 +5,7 @@ Signal on day T's close, orders act on T+1. See ADR 0004 for the day order.
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -65,6 +65,13 @@ class BacktestResult:
     def stats(self) -> PerformanceStats:
         rs = [float(t.trade.r_multiple or 0) for t in self.trades]
         return r_stats(rs, self.equity)
+
+    def stats_by(self, key: Callable[[ClosedTrade], str]) -> dict[str, PerformanceStats]:
+        """Stats per group (e.g. by year or regime); drawdown is not split by group."""
+        groups: dict[str, list[float]] = defaultdict(list)
+        for t in self.trades:
+            groups[key(t)].append(float(t.trade.r_multiple or 0))
+        return {k: r_stats(v) for k, v in sorted(groups.items())}
 
 
 @dataclass(slots=True)

@@ -1,11 +1,14 @@
 """`swing-edge` command line. Commands parse input, call one function, report the result."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
 
 import typer
 
+from swing_edge.application.backtest.engine import BacktestConfig, run_backtest
+from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
@@ -24,6 +27,7 @@ from swing_edge.application.use_cases.validate_data import validate_day, validat
 from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import get_settings
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.journal.stats import PerformanceStats
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
@@ -57,7 +61,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlSurveillanceRepository,
     SqlUniverseRepository,
 )
-from swing_edge.infrastructure.reports import write_issues
+from swing_edge.infrastructure.reports import write_equity, write_issues, write_trades
 
 app = typer.Typer(help="Swing Edge command line.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
@@ -66,6 +70,8 @@ app.add_typer(db_app, name="db")
 signals_app = typer.Typer(help="Signal and strategy commands.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
 app.add_typer(signals_app, name="signals")
+backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
+app.add_typer(backtest_app, name="backtest")
 
 DATE_FMT = "%Y-%m-%d"
 
@@ -351,3 +357,42 @@ def surveillance() -> None:
             market_date(SystemClock().now()),
         )
     typer.echo(f"{saved} surveillance entries saved.")
+
+
+@backtest_app.command("run")
+def backtest_run(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    capital: Annotated[
+        int, typer.Option(min=10_000, help="Starting capital in rupees.")
+    ] = 1_000_000,
+) -> None:
+    """Run the backtest. Results are not trusted until Gate A (data check) has passed."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    stores = Stores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlBanRepository(sessions),
+    )
+    data = prepare_backtest_data(stores, start.date(), end.date())
+    result = run_backtest(data, BacktestConfig(capital=Decimal(capital)))
+    review = settings.data_dir / "review"
+    write_trades(review / "backtest_trades.csv", result.trades)
+    write_equity(review / "backtest_equity.csv", result.equity)
+    _echo_stats("ALL", result.stats())
+    for label, stats in result.stats_by(lambda t: str(t.trade.entry_date.year)).items():
+        _echo_stats(label, stats)
+    for label, stats in result.stats_by(lambda t: t.regime.value).items():
+        _echo_stats(label, stats)
+    top = sorted(result.rejections.items(), key=lambda kv: -kv[1])[:8]
+    typer.echo(f"Rejections: {dict(top)}. CSVs in {review}")
+
+
+def _echo_stats(label: str, s: PerformanceStats) -> None:
+    typer.echo(
+        f"{label:>8}: trades {s.trades:4d}  win {s.win_rate:5.1%}  exp {s.expectancy_r:+.2f}R  "
+        f"PF {s.profit_factor:4.2f}  maxDD {s.max_drawdown:5.1%}"
+    )

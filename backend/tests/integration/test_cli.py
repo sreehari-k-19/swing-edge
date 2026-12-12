@@ -168,3 +168,16 @@ def test_backfill_indices_cli(db_url: str, tmp_path: Path, monkeypatch: pytest.M
     )
     assert empty.exit_code == 0, empty.output
     assert "NIFTY 50: filled 0, still missing 0" in empty.output
+
+
+def test_backtest_run_cli(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    result = runner.invoke(app, ["backtest", "run", "--start", "2024-01-01", "--end", "2024-01-31"])
+    assert result.exit_code == 0, result.output
+    assert "ALL: trades    0" in result.output
+    review = tmp_path / "data" / "review"
+    assert (review / "backtest_trades.csv").read_text().startswith("symbol,signal_date")
+    assert (review / "backtest_equity.csv").exists()
