@@ -20,15 +20,15 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Strategy track:** v2 monthly momentum **accepted** (ADR 0005). Build the portfolio backtester, portfolio stats and v2 Gate B; then walk-forward and stability.
-2. **Infrastructure track (build Phase 4):** Step 4.1 data chain done (`swing-edge daily`, `swing-edge jobs`). Next: FII/DII + bulk/block collectors, weekly fundamentals in the chain, scheduling, then 4.2 Telegram, 4.3 journal, 4.4 FastAPI, 4.5 backup.
-3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery. Do not run `daily` until it finishes (single writer).
+1. **Momentum v2 Gate B: 3 of 4 pass out-of-sample** (CAGR 16.6% vs Nifty 12.6%, Sharpe 0.89 vs 0.79, max DD 29.5%); only the Monte Carlo drawdown fails (33.9% vs < 30%). Stability holds. **User decides** the drawdown control to test: (1) enforce the brake with a re-entry rule, (2) volatility targeting, (3) longer lookback. Each counts toward the guard (7 variants so far).
+2. **Phase 4:** flows collectors done (`data flows`, daily "flows" step). Next: weekly fundamentals step, scheduling (launchd/cron), then 4.2 Telegram, 4.3 journal, 4.4 FastAPI, 4.5 backup. Pending: apply the `deals` migration with `db upgrade` once the background F&O ban download finishes.
+3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 417 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 431 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -62,6 +62,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Momentum v2 results + flow collectors
+- Momentum backtest (`2e23697`): in-sample CAGR 22% / Sharpe 1.03; walk-forward OOS CAGR 16.6% / Sharpe 0.89 / DD 29.5%; MC DD 33.9% fails. Stability holds.
+- FII/DII + bulk/block collectors and `deals` table (`51e6ea9`).
 
 ### 2026-12-12 — Strategy proposal v2 + Step 4.1 data chain
 - `docs/strategy-proposal-v2.md`: monthly momentum ranking with portfolio Gate B (waiting for user).

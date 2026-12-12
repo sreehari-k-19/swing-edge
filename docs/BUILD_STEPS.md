@@ -166,6 +166,8 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 >
 > **Summary: all three spec setups fail Gate B** (pullback −0.08R, breakout −0.23R, RS leader −0.11R out-of-sample), and 14 exit/stop variants are negative. Short holds with tight stops leave ≤ ~0.1R before costs vs ~0.12R costs. Next direction is the user's decision (strategy rethink, infrastructure, or both).
 >
+> **GATE B v2, monthly momentum (ADR 0005), 2026-12-12: 3 of 4 checks pass, drawdown fails.** In-sample 2016 → 2026-11: CAGR 22.0% vs Nifty 200 12.2%, Sharpe 1.03 vs 0.80, max DD 44.1%, MC 95% DD 38.5%, turnover 7.4×/yr. **Walk-forward OOS 2019–2026: CAGR 16.6% vs 12.6%, Sharpe 0.89 vs 0.79, max DD 29.5% vs 38.2%, profitable 7/8 years; MC 95% DD 33.9% (needs < 30%) → FAIL.** Stability ±20%: all variants CAGR 16–22%, Sharpe 0.81–1.03 (no cliff); lookback +20% has the lowest DD (30.5%). Variants logged: 7. Next: a drawdown-control variant (user decision).
+>
 > **GATE B — Backtest pass:** OOS expectancy > +0.3R, PF > 1.4, > 200 trades, MC 95% DD < 20%, profitable in 2 of 3 regimes.
 > Fail → revise setup and retest. Do not build UI or AI on a setup with no edge.
 
