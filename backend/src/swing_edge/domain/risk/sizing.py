@@ -34,9 +34,11 @@ def compute_stop(entry: Decimal, swing_low: Decimal, atr: Decimal, s: RiskSettin
     """
     if entry <= 0 or atr <= 0:
         raise InvalidModelError("entry and ATR must be positive")
-    swing_stop = swing_low - s.swing_buffer
     atr_stop = entry - s.atr_stop_mult * atr
-    stop = max(swing_stop, atr_stop, entry * (1 - s.max_stop_pct))
+    candidates = [atr_stop, entry * (1 - s.max_stop_pct)]
+    if s.use_swing_low:
+        candidates.append(swing_low - s.swing_buffer)
+    stop = max(candidates)
     stop = to_tick(stop, up=False)
     if stop >= entry or stop <= 0:
         raise InvalidModelError(f"no valid stop below entry {entry} (got {stop})")

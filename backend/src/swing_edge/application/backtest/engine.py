@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 
 import pandas as pd
 
@@ -30,9 +31,14 @@ from swing_edge.domain.signals.scoring import ScoreInputs, ScoreSettings, rank_s
 from swing_edge.domain.signals.setups import HOLD_DAYS, setup_allowed
 from swing_edge.domain.signals.trend_pullback import features_at
 
-# ASSUMPTION (confirmed by the user 2026-12-12): without the trailing exit (later variant),
+# ASSUMPTION (confirmed by the user 2026-12-12): without the trailing exit,
 # close any trade still open after 15 trading days at that day's close.
 MAX_HOLD_DAYS = 15
+
+
+class ExitMode(StrEnum):
+    FULL_AT_TARGET = "full_at_target"  # v1: whole position at 2R
+    PARTIAL_TRAIL = "partial_trail"  # spec: book part at 2R, trail the rest
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +93,9 @@ class _Open:
     days_held: int = 0
     best_close: Decimal = Decimal(0)
     last_close: Decimal = Decimal(0)
+    remaining: int = 0  # shares still held
+    partial_value: Decimal = Decimal(0)  # proceeds of the part sold at the target
+    trail: Decimal | None = None  # trailing stop, set once the partial is booked
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +108,10 @@ class BacktestConfig:
     # so the pause would never lift (user decision 2026-12-12). By default the backtest keeps
     # trading and records each date the pause would have fired. The 10% half-size brake stays.
     pause_on_drawdown: bool = False
+    exit_mode: ExitMode = ExitMode.FULL_AT_TARGET
+    partial_fraction: Decimal = Decimal("0.5")  # share sold at the target in PARTIAL_TRAIL
+    trail_atr_mult: Decimal = Decimal(2)  # spec: 2x ATR trailing stop
+    max_hold_days: int = MAX_HOLD_DAYS
 
     def trading_risk(self) -> RiskSettings:
         """Risk settings used for orders: the pause level is disabled unless pausing."""
@@ -177,7 +190,14 @@ class _Simulation:
                 self.rejections["opened_below_stop"] += 1
             else:
                 self.open[card.symbol] = _Open(
-                    card, card.as_of, regime, day, open_, best_close=open_, last_close=open_
+                    card,
+                    card.as_of,
+                    regime,
+                    day,
+                    open_,
+                    best_close=open_,
+                    last_close=open_,
+                    remaining=card.quantity,
                 )
                 self.cash -= open_ * card.quantity
 
@@ -189,31 +209,73 @@ class _Simulation:
                 continue
             high = self._value(symbol, day, "high") or close
             low = self._value(symbol, day, "low") or close
-            open_ = (
-                o.entry_price
-                if day == o.entry_date
-                else (self._value(symbol, day, "open") or close)
-            )
+            first_day = day == o.entry_date
+            open_ = o.entry_price if first_day else (self._value(symbol, day, "open") or close)
             o.days_held += 1
             o.best_close = max(o.best_close, close)
-            best_r = (o.best_close - o.entry_price) / (o.entry_price - o.card.stop_loss)
-            hit = exit_fill(open_, high, low, o.card.stop_loss, o.card.target)
-            if hit is not None:
-                kind, price = hit
-                reason = ExitReason.STOP if kind is ExitKind.STOP else ExitReason.TARGET
-            elif o.days_held >= self.config.risk.time_stop_days and best_r < 1:
-                reason, price = ExitReason.TIME_STOP, close
-            elif o.days_held >= MAX_HOLD_DAYS:
-                reason, price = ExitReason.MANUAL, close
-            else:
+            done = (
+                self._trail_exit(o, day, open_, low, close)
+                if o.trail is not None
+                else self._first_exit(o, day, open_, high=high, low=low, close=close)
+            )
+            if done is None:
                 o.last_close = close
                 continue
-            self.cash += price * o.card.quantity
+            price, reason = done
+            self.cash += price * o.remaining
             self.closed.append(_close(o, day, price, reason, self.config))
             del self.open[symbol]
 
+    def _first_exit(
+        self, o: _Open, day: date, open_: Decimal, *, high: Decimal, low: Decimal, close: Decimal
+    ) -> tuple[Decimal, ExitReason] | None:
+        """Before any partial: stop, target, time stop or max hold. None = keep holding."""
+        hit = exit_fill(open_, high, low, o.card.stop_loss, o.card.target)
+        if hit is not None and hit[0] is ExitKind.STOP:
+            return hit[1], ExitReason.STOP
+        if hit is not None:
+            if self.config.exit_mode is ExitMode.FULL_AT_TARGET or not self._book_partial(
+                o, hit[1]
+            ):
+                return hit[1], ExitReason.TARGET
+            o.trail = max(o.card.stop_loss, close - self.config.trail_atr_mult * self._atr(o, day))
+            return None
+        best_r = (o.best_close - o.entry_price) / (o.entry_price - o.card.stop_loss)
+        if o.days_held >= self.config.risk.time_stop_days and best_r < 1:
+            return close, ExitReason.TIME_STOP
+        if o.days_held >= self.config.max_hold_days:
+            return close, ExitReason.MANUAL
+        return None
+
+    def _trail_exit(
+        self, o: _Open, day: date, open_: Decimal, low: Decimal, close: Decimal
+    ) -> tuple[Decimal, ExitReason] | None:
+        """After the partial: trailing stop (gap fills at the open) or max hold."""
+        trail = o.trail or o.card.stop_loss
+        if open_ <= trail:
+            return open_, ExitReason.TRAIL_STOP
+        if low <= trail:
+            return trail, ExitReason.TRAIL_STOP
+        if o.days_held >= self.config.max_hold_days:
+            return close, ExitReason.MANUAL
+        o.trail = max(trail, close - self.config.trail_atr_mult * self._atr(o, day))
+        return None
+
+    def _book_partial(self, o: _Open, price: Decimal) -> bool:
+        """Sell `partial_fraction` at the target; False if the position is too small to split."""
+        part = int(o.remaining * self.config.partial_fraction)
+        if part < 1 or part >= o.remaining:
+            return False
+        o.partial_value = price * part
+        o.remaining -= part
+        self.cash += price * part
+        return True
+
+    def _atr(self, o: _Open, day: date) -> Decimal:
+        return self._value(o.card.symbol, day, "atr_14") or (o.entry_price - o.card.stop_loss)
+
     def _open_value(self) -> Decimal:
-        return sum((o.last_close * o.card.quantity for o in self.open.values()), Decimal(0))
+        return sum((o.last_close * o.remaining for o in self.open.values()), Decimal(0))
 
     def _orders(self, day: date, state: PortfolioState) -> list[tuple[TradeCard, Regime]]:
         regime = self.data.regime.get(day)
@@ -286,17 +348,22 @@ class _Simulation:
 def _close(
     o: _Open, day: date, price: Decimal, reason: ExitReason, config: BacktestConfig
 ) -> ClosedTrade:
-    costs = round_trip_costs(o.entry_price, price, o.card.quantity, config.costs).total
+    """One record per position; a partial exit shows as the average exit price."""
+    qty = o.card.quantity
+    exit_price = (o.partial_value + price * o.remaining) / qty
+    costs = round_trip_costs(o.entry_price, exit_price, qty, config.costs).total
+    if o.partial_value:  # the second sale pays its own depository charge
+        costs += to_rupees(config.costs.dp_charge_per_sell * (1 + config.costs.gst_rate))
     trade = Trade(
         symbol=o.card.symbol,
         setup=o.card.setup,
         entry_date=o.entry_date,
         entry_price=o.entry_price,
-        quantity=o.card.quantity,
+        quantity=qty,
         stop_loss=o.card.stop_loss,
         target=o.card.target,
         exit_date=day,
-        exit_price=to_rupees(price),
+        exit_price=to_rupees(exit_price),
         exit_reason=reason,
         costs=costs,
     )

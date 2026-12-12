@@ -35,6 +35,8 @@ class RiskSettings:
     drawdown_pause_pct: Decimal = Decimal("0.15")  # pause at 15% drawdown
     # ASSUMPTION: "below recent swing low" = one NSE tick below it.
     swing_buffer: Decimal = NSE_TICK
+    # Research switch (exit/stop study): False = stop from ATR only, ignoring the swing low.
+    use_swing_low: bool = True
     # ASSUMPTION: entry zone = [signal close, close + 0.25 ATR]; skip above close + 0.5 ATR.
     entry_zone_atr: Decimal = Decimal("0.25")
     skip_above_atr: Decimal = Decimal("0.5")

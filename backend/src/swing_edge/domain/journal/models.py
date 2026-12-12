@@ -17,6 +17,7 @@ class ExitReason(StrEnum):
     TARGET = "target"
     STOP = "stop"
     TIME_STOP = "time_stop"
+    TRAIL_STOP = "trail_stop"  # rest of a position closed by its trailing stop
     MANUAL = "manual"
 
 

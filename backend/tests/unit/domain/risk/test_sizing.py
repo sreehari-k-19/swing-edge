@@ -105,3 +105,8 @@ def test_risk_invariants(entry: D, atr_pct: D, swing_pct: D, capital: D) -> None
     assert target - entry >= S.reward_r * (entry - stop)
     assert qty * (entry - stop) <= budget  # never risk more than the budget
     assert qty * entry <= capital * S.max_position_pct  # never more than 20% in one stock
+
+
+def test_atr_only_stop_ignores_swing_low() -> None:
+    wide = RiskSettings(use_swing_low=False, atr_stop_mult=D("2.5"))
+    assert compute_stop(D(506), D(490), D(16), wide) == D(466)  # 506 - 40; swing 489.95 ignored

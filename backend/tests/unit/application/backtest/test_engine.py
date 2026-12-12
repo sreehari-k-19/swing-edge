@@ -8,6 +8,7 @@ from swing_edge.application.backtest.engine import (
     MAX_HOLD_DAYS,
     BacktestConfig,
     BacktestData,
+    ExitMode,
     run_backtest,
 )
 from swing_edge.domain.journal.models import ExitReason
@@ -144,3 +145,41 @@ def test_drawdown_pause_recorded_but_trading_continues() -> None:
     paused = run_backtest(d, BacktestConfig(pause_on_drawdown=True))
     assert len(paused.trades) == 1
     assert paused.rejections.get("drawdown_pause", 0) >= 1
+
+
+def test_partial_at_target_then_trailing_stop() -> None:
+    path = {
+        1: (100.5, 101.0, 100.0, 100.8),
+        3: (104.0, 110.0, 103.0, 109.0),  # target 109.10 hit: sell half; trail = 109 - 8 = 101
+        4: (110.0, 121.0, 109.5, 120.0),  # trail -> 120 - 8 = 112
+        5: (119.0, 119.5, 111.0, 112.5),  # low 111 <= 112: rest exits at 112
+    }
+    config = BacktestConfig(exit_mode=ExitMode.PARTIAL_TRAIL)
+    result = run_backtest(data(path), config)
+    [ct] = result.trades
+    t = ct.trade
+    assert t.exit_reason is ExitReason.TRAIL_STOP and t.exit_date == DAYS[5]
+    assert t.exit_price == D("110.55")  # (109.10 x 990 + 112 x 990) / 1980
+    assert t.r_multiple is not None and t.r_multiple > D(2)
+
+
+def test_partial_mode_small_position_exits_fully_at_target() -> None:
+    path = {1: (100.5, 101.0, 100.0, 100.8), 3: (104.0, 110.0, 103.0, 109.0)}
+    config = BacktestConfig(
+        capital=D(10_000), exit_mode=ExitMode.PARTIAL_TRAIL, partial_fraction=D("0.01")
+    )
+    result = run_backtest(data(path), config)
+    assert all(t.trade.exit_reason is not ExitReason.TRAIL_STOP for t in result.trades)
+
+
+def test_trailing_rest_gap_and_max_hold() -> None:
+    base = {1: (100.5, 101.0, 100.0, 100.8), 3: (104.0, 110.0, 103.0, 109.0)}
+    gap = run_backtest(
+        data(base | {4: (95.0, 96.0, 94.0, 95.0)}), BacktestConfig(exit_mode=ExitMode.PARTIAL_TRAIL)
+    )
+    assert gap.trades[0].trade.exit_reason is ExitReason.TRAIL_STOP  # gap below trail: fill at open
+    hold = dict.fromkeys(range(4, 30), (109.5, 110.0, 109.2, 109.6))
+    held = run_backtest(
+        data(base | hold), BacktestConfig(exit_mode=ExitMode.PARTIAL_TRAIL, max_hold_days=6)
+    )
+    assert held.trades[0].trade.exit_reason is ExitReason.MANUAL

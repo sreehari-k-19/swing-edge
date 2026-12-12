@@ -9,6 +9,7 @@ import typer
 
 from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
 from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
+from swing_edge.application.backtest.study import run_study
 from swing_edge.application.backtest.walk_forward import (
     stability,
     stability_variants,
@@ -501,3 +502,21 @@ def backtest_stability(
     for name, stats in stability(data, BacktestConfig(), variants).items():
         _echo_stats(name[:8], stats)
         typer.echo(f"          ({name})")
+
+
+@backtest_app.command("study")
+def backtest_study(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
+) -> None:
+    """Exit/stop study: 7 logged research variants (full period, in-sample)."""
+    data = _backtest_data(start, end, setup)
+    typer.echo(f"{'variant':20s} trades  win    exp(after)  exp(before)  PF    maxDD  stopped")
+    for row in run_study(data, BacktestConfig()):
+        s = row.stats
+        typer.echo(
+            f"{row.name:20s} {s.trades:5d}  {s.win_rate:5.1%}  {s.expectancy_r:+.3f}R    "
+            f"{row.expectancy_before_costs:+.3f}R      {s.profit_factor:4.2f}  "
+            f"{s.max_drawdown:5.1%}  {row.stop_rate:5.1%}"
+        )
