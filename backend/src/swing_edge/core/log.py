@@ -28,11 +28,16 @@ def configure_logging(level: str = "INFO", *, json: bool = True) -> None:
         wrapper_class=structlog.make_filtering_bound_logger(
             logging.getLevelNamesMapping()[level.upper()]
         ),
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
+        logger_factory=_stderr_logger,
         cache_logger_on_first_use=False,
     )
 
 
+def _stderr_logger(*_args: object) -> structlog.PrintLogger:
+    # Look up sys.stderr on each call, so redirected streams (tests, daemons) are respected.
+    return structlog.PrintLogger(sys.stderr)
+
+
 def get_logger(name: str) -> FilteringBoundLogger:
-    """Logger bound with the module name; add context as key-value pairs."""
-    return cast(FilteringBoundLogger, structlog.get_logger(name).bind(logger=name))
+    """Logger tagged with the module name. Safe at module level: config is read lazily."""
+    return cast(FilteringBoundLogger, structlog.get_logger(module=name))

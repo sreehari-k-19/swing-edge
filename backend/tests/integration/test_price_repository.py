@@ -1,14 +1,25 @@
 from datetime import date, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from sqlalchemy import inspect
 
 from swing_edge.application.ports.repositories import PriceRepository
-from swing_edge.domain.market.models import Candle
+from swing_edge.domain.market.adjustment import FactorSegment
+from swing_edge.domain.market.events import CorporateEvent, EventKind
+from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
-from swing_edge.infrastructure.persistence.repositories import SqlPriceRepository
+from swing_edge.infrastructure.persistence.repositories import (
+    SqlDeliveryRepository,
+    SqlEventRepository,
+    SqlFundamentalsRepository,
+    SqlIndexRepository,
+    SqlPriceRepository,
+    SqlUniverseRepository,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -27,6 +38,7 @@ EXPECTED_TABLES = {
     "trade_cards",
     "trades",
     "job_runs",
+    "universe_daily",
 }
 
 
@@ -80,3 +92,129 @@ def test_large_batch_crosses_chunk_size(repo: PriceRepository) -> None:
     rows = [candle(f"S{i}", D0) for i in range(2500)]
     assert repo.upsert_candles(rows) == 2500
     assert repo.upsert_candles([]) == 0
+
+
+def test_trade_dates_in_range(repo: PriceRepository) -> None:
+    days = [D0 + timedelta(days=i) for i in range(4)]
+    repo.upsert_candles([candle("ABC", d) for d in days] + [candle("XYZ", days[1])])
+    assert repo.trade_dates(days[1], days[2]) == {days[1], days[2]}
+
+
+def test_adjustment_segments_applied_and_reset(repo: PriceRepository) -> None:
+    days = [D0 + timedelta(days=i) for i in range(4)]
+    repo.upsert_candles([candle("ABC", d, close=100.0) for d in days])
+    ex = days[2]
+    repo.apply_adjustment(
+        "ABC", [FactorSegment(days[1], ex, 0.5), FactorSegment(None, days[1], 0.25)]
+    )
+    adjusted = repo.get_candles("ABC", days[0], days[3], adjusted=True)
+    assert [c.close for c in adjusted] == [25.0, 50.0, 100.0, 100.0]
+    assert [c.volume for c in adjusted] == [4000, 2000, 1000, 1000]
+    assert repo.get_candles("ABC", days[0], days[0])[0].close == 100.0  # raw kept
+    repo.apply_adjustment("ABC", [])
+    assert [c.close for c in repo.get_candles("ABC", days[0], days[3], adjusted=True)] == [
+        100.0
+    ] * 4
+
+
+def test_symbols_and_liquid_symbols(repo: PriceRepository) -> None:
+    def c(symbol: str, day: date, turnover: float) -> Candle:
+        return Candle(symbol, day, 10.0, 10.0, 10.0, 10.0, 1, turnover)
+
+    repo.upsert_candles(
+        [
+            c("LIQ", D0, 30e7),
+            c("LIQ", D0 + timedelta(1), 10e7),
+            c("THIN", D0, 1e7),
+            c("THIN", D0 + timedelta(1), 39e7),
+            c("DRY", D0, 1e7),
+        ]
+    )
+    assert repo.symbols() == ["DRY", "LIQ", "THIN"]
+    assert repo.liquid_symbols(20e7, window_days=2) == ["LIQ", "THIN"]  # THIN: (1+39)/2 = 20
+    assert repo.liquid_symbols(25e7, window_days=2) == ["LIQ"]
+
+
+def test_index_and_delivery_repositories(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    indices, delivery = SqlIndexRepository(sessions), SqlDeliveryRepository(sessions)
+    bar = IndexBar("NIFTY 50", D0, 100.0, 110.0, 90.0, 105.0)
+    assert indices.upsert_bars([bar, IndexBar("INDIA VIX", D0, 15.0, 15.0, 13.0, 14.0)]) == 2
+    assert indices.upsert_bars([IndexBar("NIFTY 50", D0, 100.0, 120.0, 90.0, 115.0)]) == 1
+    [stored] = indices.get_bars("NIFTY 50", D0, D0)
+    assert stored.close == 115.0
+    assert indices.trade_dates(D0, D0) == {D0}
+
+    rec = DeliveryRecord("ABC", D0, 1000, 600, 60.0)
+    assert delivery.upsert_delivery([rec]) == 1
+    assert delivery.get_delivery("ABC", D0, D0) == [rec]
+    assert delivery.trade_dates(D0, D0 + timedelta(1)) == {D0}
+
+
+def test_load_frame_and_universe_repository(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    prices, universe = SqlPriceRepository(sessions), SqlUniverseRepository(sessions)
+    prices.upsert_candles([candle("ABC", D0), candle("XYZ", D0 + timedelta(1))])
+    frame = prices.load_frame(D0, D0)
+    assert list(frame.columns) == ["symbol", "trade_date", "close", "turnover"]
+    assert frame["symbol"].tolist() == ["ABC"]
+
+    members = pd.DataFrame(
+        {
+            "trade_date": [D0, D0, D0 + timedelta(1)],
+            "symbol": ["ABC", "XYZ", "ABC"],
+            "avg_turnover": [3e8, 2e8, 3e8],
+            "close": [100.0, 60.0, 101.0],
+        }
+    )
+    assert universe.replace_range(D0, D0 + timedelta(1), members) == 3
+    assert universe.members_on(D0) == ["ABC", "XYZ"]
+    assert universe.daily_counts(D0, D0 + timedelta(1)) == {D0: 2, D0 + timedelta(1): 1}
+    universe.replace_range(D0, D0, members.iloc[:1])
+    assert universe.members_on(D0) == ["ABC"]
+    assert universe.members_on(D0 + timedelta(1)) == ["ABC"]  # outside replaced range
+
+
+def test_closes_previous_date_and_index_names(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    prices, indices = SqlPriceRepository(sessions), SqlIndexRepository(sessions)
+    d1, d2 = D0, D0 + timedelta(3)
+    prices.upsert_candles([candle("ABC", d1, close=100.0), candle("ABC", d2, close=50.0)])
+    prices.apply_adjustment("ABC", [FactorSegment(None, d2, 0.5)])
+    assert prices.closes_on(d1) == {"ABC": 100.0}
+    assert prices.closes_on(d1, adjusted=True) == {"ABC": 50.0}
+    assert prices.previous_trade_date(d2) == d1
+    assert prices.previous_trade_date(d1) is None
+    indices.upsert_bars([IndexBar("NIFTY 50", d1, 1.0, 1.0, 1.0, 1.0)])
+    assert indices.names_on(d1) == {"NIFTY 50"}
+    assert indices.names_on(d2) == set()
+
+
+def test_event_repository_replace_year(db_url: str) -> None:
+    repo = SqlEventRepository(make_session_factory(make_engine(db_url)))
+    e1 = CorporateEvent(
+        "ABC", date(2024, 7, 19), EventKind.RESULTS, date(2024, 7, 11), "Financial Results"
+    )
+    e2 = CorporateEvent("ABC", date(2024, 7, 19), EventKind.EX_DATE, date(2024, 7, 12))
+    e3 = CorporateEvent("XYZ", date(2025, 1, 5), EventKind.BOARD_MEETING, date(2025, 1, 1))
+    assert repo.replace_year(2024, [e1, e2]) == 2
+    repo.replace_year(2025, [e3])
+    assert repo.events_between(date(2024, 1, 1), date(2025, 12, 31)) == [e2, e1, e3]
+    repo.replace_year(2024, [e1])
+    assert repo.events_between(date(2024, 1, 1), date(2024, 12, 31)) == [e1]
+
+
+def test_fundamentals_repository(db_url: str) -> None:
+    repo = SqlFundamentalsRepository(make_session_factory(make_engine(db_url)))
+    a = FundamentalsSnapshot("ABC", date(2026, 1, 5), "yfinance", roe_pct=10.0, sector="Energy")
+    b = FundamentalsSnapshot("ABC", date(2026, 1, 12), "yfinance", roe_pct=11.0)
+    assert repo.upsert_snapshots([a, b]) == 2
+    assert (
+        repo.upsert_snapshots(
+            [FundamentalsSnapshot("ABC", date(2026, 1, 12), "yfinance", roe_pct=12.0)]
+        )
+        == 1
+    )
+    assert repo.latest_known("ABC", date(2026, 1, 11)) == a
+    assert repo.latest_known("ABC", date(2026, 2, 1)).roe_pct == 12.0  # type: ignore[union-attr]
+    assert repo.latest_known("ABC", date(2026, 1, 1)) is None

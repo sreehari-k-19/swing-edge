@@ -1,14 +1,61 @@
 """`swing-edge` command line. Commands parse input, call one function, report the result."""
 
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Annotated
+
 import typer
 
+from swing_edge.application.use_cases.adjust_prices import adjust_prices
+from swing_edge.application.use_cases.build_universe import build_universe
+from swing_edge.application.use_cases.ingest_prices import (
+    IngestReport,
+    ingest_bhavcopy,
+    ingest_delivery,
+    ingest_indices,
+)
+from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
+from swing_edge.application.use_cases.validate_data import validate_day, validate_range
+from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import get_settings
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
+from swing_edge.infrastructure.market_data.http import ArchiveClient
+from swing_edge.infrastructure.market_data.manual_actions import (
+    read_manual_actions,
+    write_manual_template,
+    write_suspects,
+)
+from swing_edge.infrastructure.market_data.nse_bhavcopy import NseBhavcopySource
+from swing_edge.infrastructure.market_data.nse_corp_actions import NseCorporateActionSource
+from swing_edge.infrastructure.market_data.nse_delivery import NseDeliverySource
+from swing_edge.infrastructure.market_data.nse_events import NseEventSource
+from swing_edge.infrastructure.market_data.nse_indices import NseIndexSource
+from swing_edge.infrastructure.market_data.raw_cache import RawCache
+from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseSource
 from swing_edge.infrastructure.persistence import migrations
+from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
+from swing_edge.infrastructure.persistence.repositories import (
+    SqlCorporateActionRepository,
+    SqlDeliveryRepository,
+    SqlEventRepository,
+    SqlFundamentalsRepository,
+    SqlIndexRepository,
+    SqlPriceRepository,
+    SqlUniverseRepository,
+)
+from swing_edge.infrastructure.reports import write_issues
 
 app = typer.Typer(help="Swing Edge command line.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
+data_app = typer.Typer(help="Market data commands.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
+app.add_typer(data_app, name="data")
+
+DATE_FMT = "%Y-%m-%d"
+
+log = get_logger(__name__)
 
 
 @app.callback()
@@ -18,7 +65,205 @@ def _setup() -> None:
 
 
 @db_app.command("upgrade")
-def db_upgrade(revision: str = typer.Argument("head", help="Target revision.")) -> None:
+def db_upgrade(
+    revision: Annotated[str, typer.Argument(help="Target revision.")] = "head",
+) -> None:
     """Create or update the database schema."""
     migrations.upgrade(get_settings().database_url, revision)
-    get_logger(__name__).info("db_upgraded", revision=revision)
+    log.info("db_upgraded", revision=revision)
+
+
+class Dataset(StrEnum):
+    ALL = "all"
+    PRICES = "prices"
+    INDICES = "indices"
+    DELIVERY = "delivery"
+
+
+@data_app.command("load")
+def load(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Last day (default: today).")
+    ] = None,
+    what: Annotated[Dataset, typer.Option(help="Which dataset to load.")] = Dataset.ALL,
+    min_interval: Annotated[
+        float, typer.Option(min=0.5, help="Seconds between NSE requests.")
+    ] = 1.0,
+) -> None:
+    """Download NSE daily files (bhavcopy, indices, delivery) and store them. Resumable."""
+    settings = get_settings()
+    clock = SystemClock()
+    first, last = start.date(), (end.date() if end else market_date(clock.now()))
+    sessions = make_session_factory(make_engine(settings.database_url))
+    cache = RawCache(settings.data_dir / "raw")
+    reports: list[IngestReport] = []
+    with ArchiveClient(min_interval_s=min_interval) as client:
+        if what in (Dataset.ALL, Dataset.PRICES):
+            source = NseBhavcopySource(client, cache, clock)
+            reports.append(ingest_bhavcopy(source, SqlPriceRepository(sessions), first, last))
+        if what in (Dataset.ALL, Dataset.INDICES):
+            indices = NseIndexSource(client, cache, clock)
+            reports.append(ingest_indices(indices, SqlIndexRepository(sessions), first, last))
+        if what in (Dataset.ALL, Dataset.DELIVERY):
+            delivery = NseDeliverySource(client, cache, clock)
+            reports.append(ingest_delivery(delivery, SqlDeliveryRepository(sessions), first, last))
+    failed = [r for r in reports if not r.ok]
+    for report in failed:
+        typer.echo(f"{report.dataset}: {len(report.failed)} day(s) failed; run again.", err=True)
+    if failed:
+        raise typer.Exit(code=1)
+
+
+@data_app.command("adjust")
+def adjust(
+    symbol: Annotated[
+        list[str] | None, typer.Option(help="Only these symbols (repeatable).")
+    ] = None,
+    from_year: Annotated[int, typer.Option(help="First year of NSE actions to load.")] = 2015,
+) -> None:
+    """Load splits/bonuses (manual CSV > NSE > yfinance for unexplained gaps); write factors."""
+    settings = get_settings()
+    clock = SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    manual_csv = settings.data_dir / "manual" / "corp_actions.csv"
+    review_csv = settings.data_dir / "review" / "corp_action_suspects.csv"
+    write_manual_template(manual_csv)
+    today = market_date(clock.now())
+    with ArchiveClient() as client:
+        exchange = NseCorporateActionSource(client, RawCache(settings.data_dir / "raw"), clock)
+        known = read_manual_actions(manual_csv) + exchange.actions_between(
+            date(from_year, 1, 1), today
+        )
+    fallback = yfinance_splits.YFinanceSplitSource(
+        settings.data_dir / "raw" / "yfinance_splits",
+        clock,
+        fetch=yfinance_splits.fetch_yfinance_splits,
+    )
+    report = adjust_prices(
+        SqlPriceRepository(sessions),
+        SqlCorporateActionRepository(sessions),
+        known,
+        fallback,
+        only=symbol,
+    )
+    write_suspects(review_csv, report.unexplained)
+    typer.echo(
+        f"{report.symbols} symbols, {report.actions} actions applied, "
+        f"{len(report.unexplained)} gaps to review in {review_csv}, "
+        f"{len(report.source_failures)} source failures."
+    )
+
+
+@data_app.command("universe")
+def universe(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Last day (default: today).")
+    ] = None,
+) -> None:
+    """Build the point-in-time universe (turnover >= ₹20 cr, close >= ₹50) per day."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    last = end.date() if end else market_date(SystemClock().now())
+    report = build_universe(
+        SqlPriceRepository(sessions), SqlUniverseRepository(sessions), start.date(), last
+    )
+    typer.echo(
+        f"{report.days} days, members per day: min {report.min_members}, "
+        f"median {report.median_members:.0f}, max {report.max_members}."
+    )
+
+
+@data_app.command("validate")
+def validate(
+    day: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="One day (default: latest).")
+    ] = None,
+    start: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Range start: summary mode.")
+    ] = None,
+    end: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Range end (default: today).")
+    ] = None,
+    backup: Annotated[bool, typer.Option(help="Compare a sample with yfinance.")] = True,
+) -> None:
+    """Check data quality. Exit code 1 if anything blocks signals."""
+    settings = get_settings()
+    clock = SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    prices, universe = SqlPriceRepository(sessions), SqlUniverseRepository(sessions)
+    indices = SqlIndexRepository(sessions)
+    review = settings.data_dir / "review"
+    if start is not None:
+        last = end.date() if end else market_date(clock.now())
+        summary = validate_range(start.date(), last, prices, universe, indices)
+        write_issues(review / f"validation_{start:%Y%m%d}_{last:%Y%m%d}.csv", summary.issues)
+        typer.echo(
+            f"{summary.days} days; missing universe candles {summary.missing_share:.3%} "
+            f"({summary.missing_pairs}/{summary.expected_pairs}); "
+            f"{len(summary.blocking_days)} blocking days."
+        )
+        blocking = bool(summary.blocking_days)
+    else:
+        target = day.date() if day else prices.latest_trade_date()
+        if target is None:
+            typer.echo("No price data.", err=True)
+            raise typer.Exit(code=1)
+        source = YFinanceCloseSource() if backup else None
+        report = validate_day(target, prices, universe, indices, source, now=clock.now())
+        write_issues(review / f"validation_{target:%Y%m%d}.csv", report.issues)
+        errors = [i for i in report.issues if i.severity.value == "error"]
+        typer.echo(f"{target}: {len(report.issues)} issues, {len(errors)} blocking.")
+        for issue in errors:
+            typer.echo(f"  BLOCKING {issue.kind.value}: {issue.detail}")
+        blocking = report.blocking
+    if blocking:
+        raise typer.Exit(code=1)
+
+
+@data_app.command("events")
+def events(
+    from_year: Annotated[int, typer.Option(help="First year to load.")] = 2015,
+) -> None:
+    """Load results dates, board meetings and ex-dates from NSE (point-in-time)."""
+    settings = get_settings()
+    clock = SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    cache = RawCache(settings.data_dir / "raw")
+    with ArchiveClient() as client:
+        corp_actions = NseCorporateActionSource(client, cache, clock)
+        source = NseEventSource(client, cache, clock, corp_actions.raw_year)
+        report = load_events(
+            source, SqlEventRepository(sessions), from_year, market_date(clock.now()).year
+        )
+    typer.echo(f"{report.events} events for {len(report.years)} years.")
+    if not report.ok:
+        typer.echo(f"Failed years: {list(report.failed_years)}; run again.", err=True)
+        raise typer.Exit(code=1)
+
+
+@data_app.command("fundamentals")
+def fundamentals(
+    symbol: Annotated[
+        list[str] | None, typer.Option(help="Only these symbols (default: latest universe).")
+    ] = None,
+) -> None:
+    """Save today's fundamentals snapshot (yfinance) for the universe. Run weekly."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    prices = SqlPriceRepository(sessions)
+    latest = prices.latest_trade_date()
+    symbols = symbol or (SqlUniverseRepository(sessions).members_on(latest) if latest else [])
+    if not symbols:
+        typer.echo("No symbols: build the universe first or pass --symbol.", err=True)
+        raise typer.Exit(code=1)
+    report = snapshot_fundamentals(
+        yfinance_fundamentals.YFinanceFundamentalsSource(yfinance_fundamentals.fetch_yfinance_info),
+        SqlFundamentalsRepository(sessions),
+        symbols,
+        market_date(SystemClock().now()),
+    )
+    typer.echo(
+        f"{report.saved} snapshots saved, {len(report.empty)} empty, {len(report.failed)} failed."
+    )

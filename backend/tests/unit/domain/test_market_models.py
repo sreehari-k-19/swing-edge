@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from swing_edge.core.errors import InvalidModelError
-from swing_edge.domain.market.models import Candle, Regime, Symbol
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Regime, Symbol
 
 D = date(2026, 12, 11)
 
@@ -65,3 +65,26 @@ def test_invalid_tickers(ticker: str) -> None:
 
 def test_regime_values() -> None:
     assert Regime("bullish") is Regime.BULLISH
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("nifty 50", D, 1.0, 2.0, 0.5, 1.5),
+        ("NIFTY 50", D, 0.0, 2.0, 0.5, 1.5),
+        ("NIFTY 50", D, 1.0, 1.2, 0.5, 1.5),  # high below close
+        ("NIFTY 50", D, 1.0, 2.0, 1.1, 1.5),  # low above open
+    ],
+)
+def test_invalid_index_bar(args: tuple[object, ...]) -> None:
+    with pytest.raises(InvalidModelError):
+        IndexBar(*args)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [("ABC", D, 100, 101, 50.0), ("ABC", D, 100, -1, 50.0), ("ABC", D, 100, 50, 100.5)],
+)
+def test_invalid_delivery(args: tuple[object, ...]) -> None:
+    with pytest.raises(InvalidModelError):
+        DeliveryRecord(*args)  # type: ignore[arg-type]

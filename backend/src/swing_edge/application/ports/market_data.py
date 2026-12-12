@@ -1,0 +1,74 @@
+"""Market-data source ports."""
+
+from datetime import date
+from typing import Protocol
+
+from swing_edge.domain.market.adjustment import CorporateAction
+from swing_edge.domain.market.events import CorporateEvent
+from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+
+
+class BhavcopySource(Protocol):
+    """Daily end-of-day candles for every listed stock (survivorship-free)."""
+
+    def candles_for(self, day: date) -> list[Candle] | None:
+        """Candles for `day`, or None if the exchange published no file (non-trading day).
+
+        Raises `DataSourceError` when the source fails, so a failure is never read as a holiday.
+        """
+        ...
+
+
+class ExchangeActionSource(Protocol):
+    """Splits and bonuses published by the exchange, for all symbols at once."""
+
+    def actions_between(self, start: date, end: date) -> list[CorporateAction]:
+        """Actions with ex-date in [start, end]. Raises `DataSourceError`."""
+        ...
+
+
+class SplitSource(Protocol):
+    """Splits and bonuses for one symbol, from an outside source."""
+
+    def splits_for(self, symbol: str) -> list[CorporateAction]:
+        """All known actions (empty if none or unknown symbol). Raises `DataSourceError`."""
+        ...
+
+
+class IndexSource(Protocol):
+    """Daily closes of every NSE index, including India VIX."""
+
+    def bars_for(self, day: date) -> list[IndexBar] | None:
+        """Bars for `day`, or None on a non-trading day. Raises `DataSourceError`."""
+        ...
+
+
+class DeliverySource(Protocol):
+    """Daily security-wise delivery position."""
+
+    def delivery_for(self, day: date) -> list[DeliveryRecord] | None:
+        """Records for `day`, or None on a non-trading day. Raises `DataSourceError`."""
+        ...
+
+
+class BackupCloseSource(Protocol):
+    """A second, independent source of daily closes (split-adjusted), used for validation."""
+
+    def closes_for(self, symbols: list[str], day: date) -> dict[str, float]:
+        """Closes on `day` for the symbols it knows. Raises `DataSourceError`."""
+        ...
+
+
+class EventSource(Protocol):
+    """Results dates, board meetings and ex-dates, with announcement dates."""
+
+    def events_for_year(self, year: int) -> list[CorporateEvent]:
+        """All events dated in `year`. Raises `DataSourceError`."""
+        ...
+
+
+class FundamentalsSource(Protocol):
+    def snapshot(self, symbol: str, as_of: date) -> FundamentalsSnapshot | None:
+        """What the source shows today, or None if it has nothing. Raises `DataSourceError`."""
+        ...

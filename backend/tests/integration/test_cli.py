@@ -6,7 +6,10 @@ from sqlalchemy import inspect
 from typer.testing import CliRunner
 
 from swing_edge.core.config import get_settings
+from swing_edge.core.errors import DataSourceError
+from swing_edge.entrypoints.cli import main as cli_main
 from swing_edge.entrypoints.cli.main import app
+from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.persistence.db import make_engine
 
 pytestmark = pytest.mark.integration
@@ -30,3 +33,100 @@ def test_db_upgrade_creates_schema(db_url: str) -> None:
 def test_no_args_shows_help() -> None:
     result = CliRunner().invoke(app, [])
     assert "db" in result.output
+
+
+class FakeArchive:
+    def __init__(self, payload: bytes, **_kwargs: object) -> None:
+        self.payload = payload
+
+    def __enter__(self) -> "FakeArchive":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+    def get(self, url: str) -> bytes | None:
+        if "corporateActions" in url or "board-meetings" in url:
+            return b"[]"
+        return self.payload if "cm05JUL2024" in url else None
+
+
+def test_load_prices_then_adjust(
+    db_url: str,
+    tmp_path: Path,
+    old_bhavcopy_zip: bytes,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    monkeypatch.setattr(cli_main, "ArchiveClient", lambda **kw: FakeArchive(old_bhavcopy_zip, **kw))
+    monkeypatch.setattr(yfinance_splits, "fetch_yfinance_splits", lambda _symbol: {})
+    runner = CliRunner()
+    assert runner.invoke(app, ["db", "upgrade"]).exit_code == 0
+
+    loaded = runner.invoke(
+        app, ["data", "load", "--what", "prices", "--start", "2024-07-04", "--end", "2024-07-06"]
+    )
+    assert loaded.exit_code == 0, loaded.output
+
+    built = runner.invoke(app, ["data", "universe", "--start", "2024-07-01", "--end", "2024-07-06"])
+    assert built.exit_code == 0, built.output
+    assert "1 days" not in built.output  # only one market day: warm-up never completes
+    assert "0 days" in built.output
+
+    summary = runner.invoke(
+        app, ["data", "validate", "--start", "2024-07-01", "--end", "2024-07-06"]
+    )
+    assert "1 days" in summary.output
+    assert (tmp_path / "data" / "review" / "validation_20240701_20240706.csv").exists()
+    one = runner.invoke(app, ["data", "validate", "--day", "2024-07-05", "--no-backup"])
+    assert one.exit_code == 1  # no index data and stale -> blocking
+    assert "BLOCKING missing_index" in one.output
+
+    loaded_events = runner.invoke(app, ["data", "events", "--from-year", "2026"])
+    assert loaded_events.exit_code == 0, loaded_events.output
+    assert "0 events for 1 years" in loaded_events.output
+
+    monkeypatch.setattr(
+        yfinance_fundamentals, "fetch_yfinance_info", lambda _s: {"returnOnEquity": 0.2}
+    )
+    funda = runner.invoke(app, ["data", "fundamentals", "--symbol", "INFY"])
+    assert "1 snapshots saved" in funda.output
+    none = runner.invoke(app, ["data", "fundamentals"])  # universe empty for the latest day
+    assert none.exit_code == 1
+
+    adjusted = runner.invoke(app, ["data", "adjust"])
+    assert adjusted.exit_code == 0, adjusted.output
+    assert "2 symbols, 0 actions applied" in adjusted.output
+    assert (tmp_path / "data" / "manual" / "corp_actions.csv").exists()
+    assert (tmp_path / "data" / "review" / "corp_action_suspects.csv").exists()
+
+
+def test_load_prices_reports_failures(
+    db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Failing(FakeArchive):
+        def get(self, url: str) -> bytes | None:
+            raise DataSourceError("HTTP 403")
+
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    monkeypatch.setattr(cli_main, "ArchiveClient", lambda **kw: Failing(b"", **kw))
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    result = runner.invoke(app, ["data", "load", "--start", "2024-07-04", "--end", "2024-07-04"])
+    assert result.exit_code == 1
+    assert "prices: 1 day(s) failed" in result.output
+    assert "delivery: 1 day(s) failed" in result.output
+
+
+def test_validate_without_data(
+    db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    result = runner.invoke(app, ["data", "validate"])
+    assert result.exit_code == 1
+    assert "No price data" in result.output
