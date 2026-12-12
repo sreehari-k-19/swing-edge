@@ -20,10 +20,9 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Gate B failed for the trend pullback** (see BUILD_STEPS Gate B note). User chose: build and test the **breakout** setup (spec Gate 3) on its own, then possibly the RS leader.
-2. Breakout: `domain/signals/breakout.py` + per-setup support in prepare/engine/walk-forward/CLI (`--setup breakout`); breakouts only in bullish regime (spec: neutral = pullback only).
-3. Then run backtest, walk-forward and stability for breakout → Gate B.
-4. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
+1. **Gate B failed for both trend pullback and breakout.** Common pattern: ~45–49% of trades stop out at about −1.13R, costs ≈ 0.12R/trade (median stop ~4%), edge before costs ≈ 0 to +0.10R. The shared risk/exit framework (tight ATR stops, full exit at 2R, 7-day time stop) looks like the common cause.
+2. **User decides the next experiment** (options in the last chat summary): exit/stop framework study as logged research variants (wider stops, the spec's "book 2R + trail", longer time stop), or the RS-leader setup, or rethink.
+3. Background still running: F&O ban download (`data/pipeline4.log`), then delivery.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
@@ -63,6 +62,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Breakout setup built and tested: Gate B failed
+- Breakout + setup registry + `--setup` flag (`3574ce1`). Full −0.10R / PF 0.83; walk-forward OOS −0.23R / PF 0.65; stability negative. Before costs +0.02R.
 
 ### 2026-12-12 — Gate B failed for trend pullback
 - Pause fix (`1483927`): backtests keep trading at 15% DD and list would-be pauses (23, from Aug 2021).
