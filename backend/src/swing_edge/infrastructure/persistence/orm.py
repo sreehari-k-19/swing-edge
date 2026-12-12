@@ -80,6 +80,34 @@ class UniverseRow(Base):
     close: Mapped[float] = mapped_column(Float)
 
 
+class FnoBanRow(Base):
+    """Stocks in the F&O ban period per trade date."""
+
+    __tablename__ = "fno_ban"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+
+
+class SurveillanceRow(Base):
+    """ASM/GSM lists as seen on `as_of` (collected daily; no history exists)."""
+
+    __tablename__ = "surveillance"
+
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    measure: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class SurveillanceSnapshotRow(Base):
+    """Days a surveillance snapshot was taken (an empty list is still a snapshot)."""
+
+    __tablename__ = "surveillance_snapshots"
+
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    entries: Mapped[int] = mapped_column(Integer)
+
+
 class CorpActionRow(Base):
     __tablename__ = "corp_actions"
     __table_args__ = (UniqueConstraint("symbol", "ex_date"),)

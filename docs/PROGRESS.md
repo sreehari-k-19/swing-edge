@@ -7,12 +7,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ## Current state (updated 2026-12-12)
 
-**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **Steps 2.7 (risk engine), 2.1 (indicators) and 2.2 (regime) done**.
+**Where we are:** Roadmap Phase 1. Build Phase 1 (data): Steps 1.1–1.6 coded and tested, **not ticked** (need the real data runs below). Build Phase 2 started in parallel (user decision: code may run ahead of a gate; results may not): **Steps 2.7 (risk engine), 2.1 (indicators), 2.2 (regime) and 2.3 (quality filter) done**.
 
 **Running / pending data work**
 1. A background job (started 2026-12-12 ~11:00 IST) runs, in order: `data load --start 2015-01-01` (prices resume from 2020-07-13, then indices, then delivery) → `data adjust` → `data universe --start 2015-01-01`. Log: `data/pipeline.log` (lines with `exit=` show each command's result).
 2. **After that job finishes** (check `data/pipeline.log` for three `exit=` lines):
-   - `cd backend && uv run swing-edge db upgrade` (two migrations are pending: events, fundamentals)
+   - `cd backend && uv run swing-edge db upgrade` (three migrations pending: events, fundamentals, fno_ban + surveillance)
+   - `uv run swing-edge data load --what fno-ban --start 2015-01-01` (~40 min) and `uv run swing-edge data surveillance` (then daily)
+   - `uv run swing-edge data backfill-indices --start 2024-06-30` (index days after the earlier backfill)
    - `uv run swing-edge data events --from-year 2015`
    - `uv run swing-edge data fundamentals`
    - `uv run swing-edge data validate --start 2015-01-01` gives the **Gate A** numbers
@@ -20,14 +22,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
    - The user reviews `data/review/corp_action_suspects.csv`
 3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
 
-**Next step to build:** Step 2.3 (liquidity + quality filter), then 2.4–2.6. Optional data fix: yfinance backfill of missing index days (54 in 2015). Gate A still has to pass before any backtest result is trusted.
+**Next step to build:** Step 2.4 (trend pullback setup), then 2.5 (event filter), 2.6 (score). Gate A still has to pass before any backtest result is trusted.
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
 - Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
 - Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
 
-**Health:** `make check` green, 308 tests, coverage 99.8%; `domain/risk/` 100%.
+**Health:** `make check` green, 327 tests, coverage 99.8%; `domain/risk/` 100%.
 
 ---
 
@@ -45,6 +47,9 @@ Other agreed points:
 
 ## Data facts learned (save re-discovery)
 
+- F&O ban: `nsearchives…/archives/fo/sec_ban/fo_secban_DDMMYYYY.csv` from 2015 ("NIL" when none; weekends 404). ASM `api/reportASM` (longterm/shortterm) and GSM `api/reportGSM`: current lists only, no session needed.
+- yfinance index backfill (2026-12-12, to 2024-06-30): NIFTY 50 filled 57/58 (2015-04-15 missing everywhere), VIX 60/60. Regime available from 2015-10-21.
+
 - NSE's index archive (`ind_close_all`) has no files for 54 trading days in Mar–Jun 2015, plus NIFTY 50 missing 2016 (1) and 2023 (3), VIX missing 2016 (1), 2021 (2: 2021-02-12, 2021-03-30), 2023 (3). Regime starts Jan 2016.
 - Price download complete 2015-01-01 → 2026-12: 3.03M rows, 0 failed days.
 
@@ -58,6 +63,12 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-12 — Index backfill + Step 2.3 quality filter (done)
+- `data backfill-indices` (yfinance ^NSEI/^INDIAVIX, only missing days, never overwrites NSE); ran to 2024-06-30.
+- Gate 2: `quality_reasons` (universe, F&O ban, ASM/GSM, fundamentals with live-only switch); ban archive ingest (`--what fno-ban`); daily surveillance snapshot with a snapshots table so an empty list is distinguishable from "never checked".
+- User decision: "Financial Services" exempt from the D/E < 1 rule.
+- Step 2.2 committed and pushed as `4e43bee`.
 
 ### 2026-12-12 — Step 2.2 regime (done)
 - `classify_regime` / `regime_series` (spec rules, missing input = no trades), `regime_history` use case, `signals regime` CLI. Checked on real data: 2020 crash bearish Mar–Jul; 2022 mixed. Found the 2015 index-file gap.

@@ -46,8 +46,10 @@ class FakeArchive:
         return None
 
     def get(self, url: str) -> bytes | None:
-        if "corporateActions" in url or "board-meetings" in url:
+        if "corporateActions" in url or "board-meetings" in url or "reportGSM" in url:
             return b"[]"
+        if "reportASM" in url:
+            return b"{}"
         return self.payload if "cm05JUL2024" in url else None
 
 
@@ -83,6 +85,9 @@ def test_load_prices_then_adjust(
     assert one.exit_code == 1  # no index data and stale -> blocking
     assert "BLOCKING missing_index" in one.output
 
+    surv = runner.invoke(app, ["data", "surveillance"])
+    assert "0 surveillance entries saved" in surv.output
+
     loaded_events = runner.invoke(app, ["data", "events", "--from-year", "2026"])
     assert loaded_events.exit_code == 0, loaded_events.output
     assert "0 events for 1 years" in loaded_events.output
@@ -117,6 +122,7 @@ def test_load_prices_reports_failures(
     result = runner.invoke(app, ["data", "load", "--start", "2024-07-04", "--end", "2024-07-04"])
     assert result.exit_code == 1
     assert "prices: 1 day(s) failed" in result.output
+    assert "fno_ban: 1 day(s) failed" in result.output
     assert "delivery: 1 day(s) failed" in result.output
 
 
@@ -145,3 +151,20 @@ def test_signals_regime_without_data(
     assert result.exit_code == 0, result.output
     assert "Latest no data" in result.output
     assert (tmp_path / "data" / "review" / "regime_history.csv").read_text() == "date,regime\n"
+
+
+def test_backfill_indices_cli(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Source:
+        def bars_between(self, index_name: str, start: object, end: object) -> list[object]:
+            raise DataSourceError("yahoo down")
+
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    monkeypatch.setattr(cli_main, "YFinanceIndexSource", Source)
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    empty = runner.invoke(
+        app, ["data", "backfill-indices", "--start", "2015-01-01", "--end", "2015-01-31"]
+    )
+    assert empty.exit_code == 0, empty.output
+    assert "NIFTY 50: filled 0, still missing 0" in empty.output

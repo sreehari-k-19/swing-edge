@@ -10,6 +10,7 @@ from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 
 
 class PriceRepository(Protocol):
@@ -131,4 +132,23 @@ class FundamentalsRepository(Protocol):
 
     def latest_known(self, symbol: str, day: date) -> FundamentalsSnapshot | None:
         """Newest snapshot taken on or before `day`."""
+        ...
+
+
+class BanRepository(Protocol):
+    def upsert_bans(self, entries: Sequence[BanEntry]) -> int: ...
+
+    def banned_on(self, day: date) -> set[str]: ...
+
+    def trade_dates(self, start: date, end: date) -> set[date]: ...
+
+
+class SurveillanceRepository(Protocol):
+    def replace_day(self, as_of: date, entries: Sequence[SurveillanceEntry]) -> int: ...
+
+    def symbols_on(self, day: date) -> set[str] | None:
+        """Symbols under surveillance per the latest snapshot on or before `day`.
+
+        None if no snapshot exists that early (history unknown).
+        """
         ...

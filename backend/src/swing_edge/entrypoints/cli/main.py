@@ -7,9 +7,11 @@ from typing import Annotated
 import typer
 
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
+from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.ingest_prices import (
     IngestReport,
+    ingest_bans,
     ingest_bhavcopy,
     ingest_delivery,
     ingest_indices,
@@ -17,10 +19,12 @@ from swing_edge.application.use_cases.ingest_prices import (
 from swing_edge.application.use_cases.load_events import load_events
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
+from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
 from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import get_settings
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -33,17 +37,24 @@ from swing_edge.infrastructure.market_data.nse_corp_actions import NseCorporateA
 from swing_edge.infrastructure.market_data.nse_delivery import NseDeliverySource
 from swing_edge.infrastructure.market_data.nse_events import NseEventSource
 from swing_edge.infrastructure.market_data.nse_indices import NseIndexSource
+from swing_edge.infrastructure.market_data.nse_surveillance import (
+    NseBanSource,
+    NseSurveillanceSource,
+)
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
 from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseSource
+from swing_edge.infrastructure.market_data.yfinance_indices import YFinanceIndexSource
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlBanRepository,
     SqlCorporateActionRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlPriceRepository,
+    SqlSurveillanceRepository,
     SqlUniverseRepository,
 )
 from swing_edge.infrastructure.reports import write_issues
@@ -81,6 +92,7 @@ class Dataset(StrEnum):
     PRICES = "prices"
     INDICES = "indices"
     DELIVERY = "delivery"
+    FNO_BAN = "fno-ban"
 
 
 @data_app.command("load")
@@ -111,6 +123,9 @@ def load(
         if what in (Dataset.ALL, Dataset.DELIVERY):
             delivery = NseDeliverySource(client, cache, clock)
             reports.append(ingest_delivery(delivery, SqlDeliveryRepository(sessions), first, last))
+        if what in (Dataset.ALL, Dataset.FNO_BAN):
+            bans = NseBanSource(client, cache, clock)
+            reports.append(ingest_bans(bans, SqlBanRepository(sessions), first, last))
     failed = [r for r in reports if not r.ok]
     for report in failed:
         typer.echo(f"{report.dataset}: {len(report.failed)} day(s) failed; run again.", err=True)
@@ -295,3 +310,44 @@ def regime(
         "no data" if latest is None else f"{latest[0]}: {latest[1].value if latest[1] else 'none'}"
     )
     typer.echo(f"Days per regime: {history.counts()}. Latest {now}. CSV: {out}")
+
+
+@data_app.command("backfill-indices")
+def backfill_indices_cmd(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Last day (default: today).")
+    ] = None,
+) -> None:
+    """Fill NIFTY 50 / INDIA VIX days missing from NSE files, from yfinance. Run after `load`."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    last = end.date() if end else market_date(SystemClock().now())
+    report = backfill_indices(
+        YFinanceIndexSource(),
+        SqlIndexRepository(sessions),
+        SqlPriceRepository(sessions),
+        [NIFTY_50, INDIA_VIX],
+        start=start.date(),
+        end=last,
+    )
+    for name, count in report.filled.items():
+        left = report.still_missing.get(name, ())
+        typer.echo(f"{name}: filled {count}, still missing {len(left)} {list(map(str, left[:10]))}")
+    if report.failed:
+        typer.echo(f"Backup source failed for {list(report.failed)}.", err=True)
+        raise typer.Exit(code=1)
+
+
+@data_app.command("surveillance")
+def surveillance() -> None:
+    """Save today's ASM/GSM surveillance lists. Run daily (no history exists)."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    with ArchiveClient() as client:
+        saved = snapshot_surveillance(
+            NseSurveillanceSource(client),
+            SqlSurveillanceRepository(sessions),
+            market_date(SystemClock().now()),
+        )
+    typer.echo(f"{saved} surveillance entries saved.")

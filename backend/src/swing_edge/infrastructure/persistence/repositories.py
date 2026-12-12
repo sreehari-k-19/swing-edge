@@ -14,14 +14,18 @@ from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, Fac
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     Base,
     CorpActionRow,
     DeliveryRow,
     EventRow,
+    FnoBanRow,
     FundamentalsRow,
     IndexDailyRow,
     PriceDailyRow,
+    SurveillanceRow,
+    SurveillanceSnapshotRow,
     UniverseRow,
 )
 
@@ -437,3 +441,57 @@ class SqlFundamentalsRepository:
             source=row.source,
             **{f: getattr(row, f) for f in _SNAPSHOT_FIELDS},
         )
+
+
+class SqlBanRepository:
+    """`BanRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def upsert_bans(self, entries: Sequence[BanEntry]) -> int:
+        rows = ({"trade_date": e.trade_date, "symbol": e.symbol} for e in entries)
+        with self._sessions.begin() as session:
+            written = 0
+            for batch in batched(rows, _BATCH_ROWS):
+                stmt = sqlite_insert(FnoBanRow).values(list(batch)).on_conflict_do_nothing()
+                session.execute(stmt)
+                written += len(batch)
+            return written
+
+    def banned_on(self, day: date) -> set[str]:
+        with self._sessions() as session:
+            return set(session.scalars(select(FnoBanRow.symbol).where(FnoBanRow.trade_date == day)))
+
+    def trade_dates(self, start: date, end: date) -> set[date]:
+        with self._sessions() as session:
+            return _trade_dates(session, FnoBanRow.trade_date, start, end)
+
+
+class SqlSurveillanceRepository:
+    """`SurveillanceRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def replace_day(self, as_of: date, entries: Sequence[SurveillanceEntry]) -> int:
+        t = SurveillanceRow
+        rows = [{"as_of": e.as_of, "symbol": e.symbol, "measure": e.measure} for e in entries]
+        snap = SurveillanceSnapshotRow
+        with self._sessions.begin() as session:
+            session.execute(delete(t).where(t.as_of == as_of))
+            for batch in batched(rows, _BATCH_ROWS):
+                session.execute(sqlite_insert(t).values(list(batch)))
+            stmt = sqlite_insert(snap).values(as_of=as_of, entries=len(rows))
+            session.execute(
+                stmt.on_conflict_do_update(index_elements=[snap.as_of], set_={"entries": len(rows)})
+            )
+        return len(rows)
+
+    def symbols_on(self, day: date) -> set[str] | None:
+        t, snap = SurveillanceRow, SurveillanceSnapshotRow
+        with self._sessions() as session:
+            snapshot = session.scalar(select(func.max(snap.as_of)).where(snap.as_of <= day))
+            if snapshot is None:
+                return None
+            return set(session.scalars(select(t.symbol).where(t.as_of == snapshot)))

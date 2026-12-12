@@ -4,8 +4,14 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from swing_edge.application.ports.market_data import BhavcopySource, DeliverySource, IndexSource
+from swing_edge.application.ports.market_data import (
+    BanSource,
+    BhavcopySource,
+    DeliverySource,
+    IndexSource,
+)
 from swing_edge.application.ports.repositories import (
+    BanRepository,
     DeliveryRepository,
     IndexRepository,
     PriceRepository,
@@ -109,6 +115,13 @@ def ingest_delivery(
         already_have=have,
         start=start,
         end=end,
+    )
+
+
+def ingest_bans(source: BanSource, bans: BanRepository, start: date, end: date) -> IngestReport:
+    have = bans.trade_dates(start, end)
+    return ingest_daily(
+        "fno_ban", source.bans_for, bans.upsert_bans, already_have=have, start=start, end=end
     )
 
 

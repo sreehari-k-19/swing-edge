@@ -7,6 +7,7 @@ from swing_edge.domain.market.adjustment import CorporateAction
 from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 
 
 class BhavcopySource(Protocol):
@@ -71,4 +72,24 @@ class EventSource(Protocol):
 class FundamentalsSource(Protocol):
     def snapshot(self, symbol: str, as_of: date) -> FundamentalsSnapshot | None:
         """What the source shows today, or None if it has nothing. Raises `DataSourceError`."""
+        ...
+
+
+class IndexBackupSource(Protocol):
+    """Second source of daily index bars, used only to fill days NSE files lack."""
+
+    def bars_between(self, index_name: str, start: date, end: date) -> list[IndexBar]:
+        """Bars for a canonical index name (e.g. NIFTY 50). Raises `DataSourceError`."""
+        ...
+
+
+class BanSource(Protocol):
+    def bans_for(self, day: date) -> list[BanEntry] | None:
+        """F&O ban list for `day` ([] = none banned, None = no file). Raises `DataSourceError`."""
+        ...
+
+
+class SurveillanceSource(Protocol):
+    def entries_on(self, as_of: date) -> list[SurveillanceEntry]:
+        """Today's ASM/GSM lists. Raises `DataSourceError`."""
         ...

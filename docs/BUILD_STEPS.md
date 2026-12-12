@@ -111,8 +111,9 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Done when: regime history plot looks right for 2020 crash and 2022 sideways.
   - Note: done 2026-12-12 on real data to 2024-07: 2020 Mar–Jul bearish (crash, VIX > 24), then neutral; 2022 mixed bearish/neutral. FII/DII not used in v1 (user decision). Data gap: NSE's archive lacks index files for 54 trading days in Mar–Jun 2015 (+4 NIFTY / 6 VIX days later), so the regime starts Jan 2016. Proposed fix: backfill missing index days from yfinance (^NSEI, ^INDIAVIX), the spec's backup source.
 
-**Step 2.3 — Gate 2: Liquidity + quality filter**
-- Turnover, price, F&O ban, ASM/GSM, fundamentals rules.
+- [x] **Step 2.3 — Gate 2: Liquidity + quality filter**
+- Turnover, price, F&O ban, ASM/GSM, fundamentals rules (`domain/signals/quality.py`).
+  - Note: done 2026-12-12. Liquidity = point-in-time universe. F&O ban: daily NSE archive files from 2015 (`data load --what fno-ban`), backtestable. ASM/GSM: current lists only (public API), collected daily by `data surveillance`; unknown history is skipped, not guessed. Fundamentals: live only (`check_fundamentals=False` in backtests). Yahoo growth is latest-quarter YoY, an approximation of "positive over 4 quarters"; pledge % unknown from Yahoo (checked only when known). User decision: sector "Financial Services" (banks/NBFCs) is exempt from the D/E rule (`DEBT_EXEMPT_SECTORS`).
 
 **Step 2.4 — Gate 3: Trend pullback setup (only this one in v1)**
 - Above 50 & 200 DMA, pull back to 20 DMA, RSI 40–50, close above prior day high.

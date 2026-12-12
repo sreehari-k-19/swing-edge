@@ -10,14 +10,17 @@ from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlBanRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlPriceRepository,
+    SqlSurveillanceRepository,
     SqlUniverseRepository,
 )
 
@@ -39,6 +42,8 @@ EXPECTED_TABLES = {
     "trades",
     "job_runs",
     "universe_daily",
+    "fno_ban",
+    "surveillance",
 }
 
 
@@ -218,3 +223,19 @@ def test_fundamentals_repository(db_url: str) -> None:
     assert repo.latest_known("ABC", date(2026, 1, 11)) == a
     assert repo.latest_known("ABC", date(2026, 2, 1)).roe_pct == 12.0  # type: ignore[union-attr]
     assert repo.latest_known("ABC", date(2026, 1, 1)) is None
+
+
+def test_ban_and_surveillance_repositories(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    bans, surv = SqlBanRepository(sessions), SqlSurveillanceRepository(sessions)
+    assert bans.upsert_bans([BanEntry(D0, "ABC"), BanEntry(D0, "XYZ")]) == 2
+    bans.upsert_bans([BanEntry(D0, "ABC")])  # duplicate ignored
+    assert bans.banned_on(D0) == {"ABC", "XYZ"}
+    assert bans.trade_dates(D0, D0) == {D0}
+
+    assert surv.symbols_on(D0) is None  # no snapshot yet
+    surv.replace_day(D0, [SurveillanceEntry(D0, "ABC", "GSM Stage I")])
+    assert surv.symbols_on(D0 + timedelta(5)) == {"ABC"}  # latest snapshot carries forward
+    assert surv.symbols_on(D0 - timedelta(1)) is None
+    surv.replace_day(D0, [])
+    assert surv.symbols_on(D0) == set()
