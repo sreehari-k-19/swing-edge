@@ -28,6 +28,7 @@ from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import get_settings
 from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.journal.stats import PerformanceStats
+from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
@@ -397,6 +398,15 @@ def backtest_run(
         _echo_stats(label, stats)
     for label, stats in result.stats_by(lambda t: t.regime.value).items():
         _echo_stats(label, stats)
+    mc = monte_carlo([float(t.trade.r_multiple or 0) for t in result.trades])
+    typer.echo(
+        f"Monte Carlo (1,000 reshuffles): 95th pct max drawdown {mc.drawdown_p95:.1%}, "
+        f"losing streak {mc.losing_streak_p95}"
+    )
+    typer.echo("Gate B checks (in-sample; walk-forward still to come):")
+    for check in gate_b(result.stats(), result.stats_by(lambda t: t.regime.value), mc):
+        mark = "PASS" if check.passed else "FAIL"
+        typer.echo(f"  {mark} {check.name}: {check.value:.3f} (needs {check.required})")
     top = sorted(result.rejections.items(), key=lambda kv: -kv[1])[:8]
     typer.echo(f"Rejections: {dict(top)}. CSVs in {review}")
 
