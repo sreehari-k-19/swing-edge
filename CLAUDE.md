@@ -81,6 +81,8 @@ make check     # lint + typecheck + arch + test (must be green)
 make test      # pytest only
 make fmt       # auto-format
 make arch      # import-linter layer check
+make db-upgrade  # apply DB migrations
+cd backend && uv run alembic revision --autogenerate -m "msg"  # new migration after ORM change
 ```
 
 - Always run Python through `uv run` inside `backend/` (or the make targets). Never use the system `python3`: it is 3.9 and too old.

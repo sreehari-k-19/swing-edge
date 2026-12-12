@@ -38,9 +38,10 @@ swing-edge/
 │   └── adr/                      # one file per big decision
 ├── backend/
 │   ├── pyproject.toml            # deps + ruff + mypy + pytest + import-linter
-│   ├── migrations/               # Alembic DB migrations
+│   ├── alembic.ini
+│   ├── migrations/               # Alembic DB migrations (versions/)
 │   ├── src/swing_edge/
-│   │   ├── core/                 # config.py, logging.py, errors.py, clock.py
+│   │   ├── core/                 # config.py, log.py, errors.py, clock.py
 │   │   ├── domain/
 │   │   │   ├── market/           # Candle, Symbol, Regime, indicators, regime rules
 │   │   │   ├── signals/          # Signal, gates, setups (trend_pullback.py), scoring

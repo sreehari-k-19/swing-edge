@@ -1,0 +1,212 @@
+"""SQLAlchemy table models. Rows are storage only; convert to domain objects in repositories.
+
+Money columns use Numeric(14, 2). Prices for indicators use Float. Timestamps are UTC.
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+Money = Numeric(14, 2)
+Ticker = String(32)
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {dict[str, Any]: JSON, list[str]: JSON}  # noqa: RUF012
+
+
+class SymbolRow(Base):
+    __tablename__ = "symbols"
+
+    ticker: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    isin: Mapped[str | None] = mapped_column(String(12), index=True)
+    name: Mapped[str | None] = mapped_column(String(200))
+    sector: Mapped[str | None] = mapped_column(String(100))
+    listed_on: Mapped[date | None] = mapped_column(Date)
+    delisted_on: Mapped[date | None] = mapped_column(Date)
+
+
+class PriceDailyRow(Base):
+    """Raw (unadjusted) daily bhavcopy prices. `adj_factor` turns them into adjusted prices."""
+
+    __tablename__ = "prices_daily"
+
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+    volume: Mapped[int] = mapped_column(BigInteger)
+    turnover: Mapped[float | None] = mapped_column(Float)
+    adj_factor: Mapped[float] = mapped_column(Float, default=1.0)
+    source: Mapped[str] = mapped_column(String(16), default="nse")
+
+
+class CorpActionRow(Base):
+    __tablename__ = "corp_actions"
+    __table_args__ = (UniqueConstraint("symbol", "ex_date", "action_type"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, index=True)
+    ex_date: Mapped[date] = mapped_column(Date)
+    action_type: Mapped[str] = mapped_column(String(16))  # split | bonus | dividend
+    ratio: Mapped[float | None] = mapped_column(Float)
+    amount: Mapped[float | None] = mapped_column(Float)
+    raw_text: Mapped[str | None] = mapped_column(Text)
+
+
+class IndexDailyRow(Base):
+    __tablename__ = "index_daily"
+
+    index_name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+
+
+class FiiDiiRow(Base):
+    __tablename__ = "fii_dii"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    category: Mapped[str] = mapped_column(String(8), primary_key=True)  # FII | DII
+    buy_value: Mapped[float] = mapped_column(Float)
+    sell_value: Mapped[float] = mapped_column(Float)
+    net_value: Mapped[float] = mapped_column(Float)
+
+
+class DeliveryRow(Base):
+    __tablename__ = "delivery"
+
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    traded_qty: Mapped[int] = mapped_column(BigInteger)
+    deliverable_qty: Mapped[int] = mapped_column(BigInteger)
+    delivery_pct: Mapped[float] = mapped_column(Float)
+
+
+class EventRow(Base):
+    __tablename__ = "events"
+    __table_args__ = (UniqueConstraint("symbol", "event_date", "event_type"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, index=True)
+    event_date: Mapped[date] = mapped_column(Date, index=True)
+    event_type: Mapped[str] = mapped_column(String(32))  # results | board_meeting | ex_date
+    description: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16))
+
+
+class FundamentalsRow(Base):
+    """Quarterly numbers. `known_from` = period end + 60 days (point-in-time rule)."""
+
+    __tablename__ = "fundamentals"
+
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    period_end: Mapped[date] = mapped_column(Date, primary_key=True)
+    known_from: Mapped[date] = mapped_column(Date, index=True)
+    sales: Mapped[float | None] = mapped_column(Float)
+    net_profit: Mapped[float | None] = mapped_column(Float)
+    debt_to_equity: Mapped[float | None] = mapped_column(Float)
+    roe_pct: Mapped[float | None] = mapped_column(Float)
+    promoter_pledge_pct: Mapped[float | None] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(String(16))
+
+
+class NewsRow(Base):
+    __tablename__ = "news"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    url_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    symbol: Mapped[str | None] = mapped_column(Ticker, index=True)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    url: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(64))
+    sentiment: Mapped[float | None] = mapped_column(Float)
+    risk_flag: Mapped[bool | None]
+    risk_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class SignalRow(Base):
+    __tablename__ = "signals"
+    __table_args__ = (UniqueConstraint("symbol", "as_of", "setup"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker)
+    as_of: Mapped[date] = mapped_column(Date, index=True)
+    setup: Mapped[str] = mapped_column(String(32))
+    regime: Mapped[str] = mapped_column(String(16))
+    close: Mapped[float] = mapped_column(Float)
+    score: Mapped[float] = mapped_column(Float)
+    features: Mapped[dict[str, Any]]
+
+
+class TradeCardRow(Base):
+    __tablename__ = "trade_cards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    signal_id: Mapped[int | None] = mapped_column(ForeignKey("signals.id"))
+    symbol: Mapped[str] = mapped_column(Ticker)
+    as_of: Mapped[date] = mapped_column(Date, index=True)
+    setup: Mapped[str] = mapped_column(String(32))
+    score: Mapped[float] = mapped_column(Float)
+    entry_low: Mapped[Decimal] = mapped_column(Money)
+    entry_high: Mapped[Decimal] = mapped_column(Money)
+    skip_above: Mapped[Decimal] = mapped_column(Money)
+    stop_loss: Mapped[Decimal] = mapped_column(Money)
+    target: Mapped[Decimal] = mapped_column(Money)
+    quantity: Mapped[int] = mapped_column(Integer)
+    hold_min_days: Mapped[int] = mapped_column(Integer)
+    hold_max_days: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    risks: Mapped[list[str]]
+
+
+class TradeRow(Base):
+    __tablename__ = "trades"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trade_card_id: Mapped[int | None] = mapped_column(ForeignKey("trade_cards.id"))
+    symbol: Mapped[str] = mapped_column(Ticker, index=True)
+    setup: Mapped[str] = mapped_column(String(32))
+    entry_date: Mapped[date] = mapped_column(Date)
+    entry_price: Mapped[Decimal] = mapped_column(Money)
+    quantity: Mapped[int] = mapped_column(Integer)
+    stop_loss: Mapped[Decimal] = mapped_column(Money)
+    target: Mapped[Decimal] = mapped_column(Money)
+    exit_date: Mapped[date | None] = mapped_column(Date)
+    exit_price: Mapped[Decimal | None] = mapped_column(Money)
+    exit_reason: Mapped[str | None] = mapped_column(String(16))
+    costs: Mapped[Decimal] = mapped_column(Money, default=Decimal(0))
+    tags: Mapped[list[str]]
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class JobRunRow(Base):
+    __tablename__ = "job_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    job_name: Mapped[str] = mapped_column(String(64), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))  # running | ok | failed
+    error: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict[str, Any]]
