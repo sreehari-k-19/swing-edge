@@ -20,7 +20,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Momentum v2:** drawdown check made relative to the benchmark (user decision, ADR 0005 amendment). Confirmation run in background (`data/momentum_gate.log`); if all 4 checks pass → **Gate B v2 passed** → v2 goes to paper trading (Gate C) once Phase 4 cards exist.
+1. **Momentum v2: all 4 Gate B checks pass out-of-sample** (CAGR 16.5% vs 12.6%, Sharpe 0.89 vs 0.79, MC DD 33.4% vs 40.1%, 7/8 years). **Waiting for the user to approve Gate B.** Then: rebalance cards + journal → paper trading (Gate C).
 2. **Phase 4:** done: data chain, flows, weekly fundamentals, Telegram summary, backup, schedule template. Next: **v2 monthly rebalance cards** in the chain + journal (4.3), then FastAPI (4.4). User may run `make schedule-install` and set the Telegram keys.
 3. Pending: `db upgrade` for the `deals` table once the background F&O ban download finishes.
 
