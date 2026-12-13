@@ -20,6 +20,26 @@ const RESPONSES: Record<string, [number, unknown]> = {
   "/api/paper/status": [404, { detail: "no paper account" }],
   "/api/paper/equity": [200, []],
   "/api/journal/fills": [200, []],
+  "/api/ai/card": [
+    200,
+    {
+      as_of: "2026-11-30",
+      reasons: [{ symbol: "ABC", action: "buy", text: "Buy: momentum rank 1 of 300." }],
+      checks: [
+        {
+          symbol: "ABC",
+          verdict: "risk_flag",
+          red_flags: ["pledge"],
+          evidence_for: [],
+          evidence_against: ["pledge up"],
+          confidence: 0.6,
+          summary: "Promoter pledge rose.",
+          model: "ollama:qwen3:8b",
+        },
+      ],
+    },
+  ],
+  "/api/ai/news/status": [200, { filings: 982712, scored: 220000, latest: "2026-12-13" }],
   "/api/alerts": [
     200,
     [{ day: "2026-12-11", kind: "holding_crash", symbol: "ABC", urgency: "urgent", text: "ABC fell 12%." }],
@@ -47,6 +67,10 @@ test("today page shows regime and the pending card", async () => {
   expect(await screen.findByText(/ABC × 10/)).toBeInTheDocument();
   expect(await screen.findByText("URGENT")).toBeInTheDocument();
   expect(screen.getByText("ABC fell 12%.")).toBeInTheDocument();
+  expect(await screen.findByText("RISK FLAG")).toBeInTheDocument();
+  expect(screen.getByText("Buy: momentum rank 1 of 300.")).toBeInTheDocument();
+  expect(screen.getByText(/shadow mode: changes nothing/)).toBeInTheDocument();
+  expect(await screen.findByText(/9,82,712 NSE filings/)).toBeInTheDocument();
 });
 
 test("a 404 is an empty state, not an error", async () => {

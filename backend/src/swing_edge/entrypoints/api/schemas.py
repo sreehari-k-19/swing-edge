@@ -78,3 +78,32 @@ class AlertOut(BaseModel):
     symbol: str | None
     urgency: str  # info | important | urgent
     text: str
+
+
+class ReasonOut(BaseModel):
+    symbol: str
+    action: str  # sell | buy | keep
+    text: str
+
+
+class NewsCheckOut(BaseModel):
+    symbol: str
+    verdict: str  # confirm | caution | risk_flag
+    red_flags: list[str]
+    evidence_for: list[str]
+    evidence_against: list[str]
+    confidence: float
+    summary: str
+    model: str
+
+
+class AiCardOut(BaseModel):
+    as_of: date
+    reasons: list[ReasonOut]
+    checks: list[NewsCheckOut]  # shadow mode: these never change the card
+
+
+class NewsStatusOut(BaseModel):
+    filings: int
+    scored: int
+    latest: date | None

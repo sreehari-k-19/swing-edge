@@ -874,6 +874,13 @@ class SqlNewsRepository:
                     .values(sentiment_label=s.label.value, sentiment_score=s.score)
                 )
 
+    def counts(self) -> tuple[int, int]:
+        t = NewsRow
+        query = select(func.count(), func.count(t.sentiment_label))
+        with self._sessions() as session:
+            total, scored = session.execute(query).one()
+        return int(total), int(scored)
+
     def _items(self, query: Any) -> list[NewsItem]:
         with self._sessions() as session:
             rows = session.scalars(query).all()

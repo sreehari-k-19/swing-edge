@@ -18,7 +18,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **Next build step:** Phase 2 step 8, dashboard + API for the AI parts (verdicts, reasons, sentiment, Gate AI-1 status). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
+1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
@@ -57,6 +57,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 2 step 8: AI in the API and dashboard
+- `/ai/card` (reasons per line + shadow-mode verdicts, reasons cached per card day), `/ai/news/status` (filings, scored, latest). `NewsRepository.counts()`.
+- Today page: "Why this card · AI news check" panel. Ollama `qwen3:8b` (5.2 GB) installed. 9 web tests, backend tests green locally and in a CI-like env.
 
 ### 2026-12-13 — Phase 2 step 7: card explainer; CI fix
 - CI failed: mypy could not find the optional `ai` libraries. Fixed with mypy overrides (torch, transformers, lightgbm) and `importlib` for google.genai; verified in a clean env without the `ai` group.

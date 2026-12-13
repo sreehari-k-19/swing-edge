@@ -146,10 +146,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/card": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Card
+         * @description Why the latest card holds what it holds, plus the AI news check (shadow mode).
+         */
+        get: operations["ai_card_ai_card_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/news/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** News Status */
+        get: operations["news_status_ai_news_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AiCardOut */
+        AiCardOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Reasons */
+            reasons: components["schemas"]["ReasonOut"][];
+            /** Checks */
+            checks: components["schemas"]["NewsCheckOut"][];
+        };
         /** AlertOut */
         AlertOut: {
             /**
@@ -256,6 +305,34 @@ export interface components {
             /** Started At */
             started_at: string;
         };
+        /** NewsCheckOut */
+        NewsCheckOut: {
+            /** Symbol */
+            symbol: string;
+            /** Verdict */
+            verdict: string;
+            /** Red Flags */
+            red_flags: string[];
+            /** Evidence For */
+            evidence_for: string[];
+            /** Evidence Against */
+            evidence_against: string[];
+            /** Confidence */
+            confidence: number;
+            /** Summary */
+            summary: string;
+            /** Model */
+            model: string;
+        };
+        /** NewsStatusOut */
+        NewsStatusOut: {
+            /** Filings */
+            filings: number;
+            /** Scored */
+            scored: number;
+            /** Latest */
+            latest: string | null;
+        };
         /** PaperStatusOut */
         PaperStatusOut: {
             /**
@@ -282,6 +359,15 @@ export interface components {
             quantity: number;
             /** Last Close */
             last_close: string;
+        };
+        /** ReasonOut */
+        ReasonOut: {
+            /** Symbol */
+            symbol: string;
+            /** Action */
+            action: string;
+            /** Text */
+            text: string;
         };
         /** RegimeOut */
         RegimeOut: {
@@ -493,6 +579,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_card_ai_card_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiCardOut"];
+                };
+            };
+        };
+    };
+    news_status_ai_news_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsStatusOut"];
                 };
             };
         };

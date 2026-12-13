@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   getJson,
+  type AiCard,
   type AlertRow,
+  type NewsStatus,
   type Card,
   type EquityPoint,
   type FillRow,
@@ -19,6 +21,9 @@ export const useCard = () => useQuery({ queryKey: ["paper", "card"], queryFn: ()
 export const useEquity = () =>
   useQuery({ queryKey: ["paper", "equity"], queryFn: () => getJson<EquityPoint[]>("/paper/equity") });
 export const useAlerts = () => useQuery({ queryKey: ["alerts"], queryFn: () => getJson<AlertRow[]>("/alerts") });
+export const useAiCard = () => useQuery({ queryKey: ["ai", "card"], queryFn: () => getJson<AiCard>("/ai/card") });
+export const useNewsStatus = () =>
+  useQuery({ queryKey: ["ai", "news"], queryFn: () => getJson<NewsStatus>("/ai/news/status") });
 export const useFills = () => useQuery({ queryKey: ["fills"], queryFn: () => getJson<FillRow[]>("/journal/fills") });
 
 export function useIndex(name: string, start: string | undefined) {
