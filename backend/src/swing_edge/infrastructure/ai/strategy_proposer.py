@@ -17,7 +17,7 @@ BlockName = Literal[
     "mom_6_1", "mom_12_1", "ret_3m", "dist_high_52w", "dist_dma200",
     "vol_60", "maxdd_6m", "beta_126", "news_mood_30d",
 ]  # fmt: skip
-FilterName = Literal["above_dma200", "vol_below_80pctl", "no_results_10d"]
+FilterName = Literal["above_dma200", "vol_below_80pctl", "no_results_10d", "no_pump"]
 
 
 class BlockOut(BaseModel):
@@ -41,6 +41,7 @@ class SpecOut(BaseModel):
     stop_pct: float | None = None
     hold_months: int = 1
     size_mode: Literal["equal", "inverse_vol"] = "equal"
+    market_guard: Literal["none", "breadth", "vix_rising"] = "none"
 
 
 SCHEMA = SpecOut.model_json_schema()

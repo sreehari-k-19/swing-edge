@@ -47,11 +47,20 @@ class Filter(StrEnum):
     ABOVE_DMA200 = "above_dma200"
     VOL_BELOW_80PCTL = "vol_below_80pctl"  # drop the most volatile 20% of the universe
     NO_RESULTS_10D = "no_results_10d"  # no known results date in the next 10 days
+    NO_PUMP = "no_pump"  # L9: no pump pattern (jump + volume burst + low delivery) in 20 days
 
 
 class SizeMode(StrEnum):
     EQUAL = "equal"
     INVERSE_VOL = "inverse_vol"  # calmer stocks get more money (1 / 60-day volatility)
+
+
+class MarketGuard(StrEnum):
+    """L9: extra no-new-buys days on top of the v2 weak-market rule."""
+
+    NONE = "none"
+    BREADTH = "breadth"  # under half the universe above its 200-day average
+    VIX_RISING = "vix_rising"  # India VIX up more than 20% in 10 trading days
 
 
 class GroupBy(StrEnum):
@@ -94,6 +103,7 @@ class StrategySpec:
     stop_pct: float | None = None  # trailing stop below the high since buying
     hold_months: int = 1  # rebalance every N month-ends
     size_mode: SizeMode = SizeMode.EQUAL
+    market_guard: MarketGuard = MarketGuard.NONE
 
     def __post_init__(self) -> None:
         if not self.name.strip() or len(self.name) > MAX_NAME:
@@ -177,6 +187,8 @@ def _rules_dict(spec: StrategySpec) -> dict[str, Any]:
         out["hold_months"] = spec.hold_months
     if spec.size_mode is not SizeMode.EQUAL:
         out["size_mode"] = spec.size_mode.value
+    if spec.market_guard is not MarketGuard.NONE:
+        out["market_guard"] = spec.market_guard.value
     return out
 
 
@@ -197,6 +209,7 @@ def spec_from_dict(data: dict[str, Any]) -> StrategySpec:
             stop_pct=float(data["stop_pct"]) if data.get("stop_pct") is not None else None,
             hold_months=int(data.get("hold_months", MIN_HOLD_MONTHS)),
             size_mode=SizeMode(data.get("size_mode", SizeMode.EQUAL.value)),
+            market_guard=MarketGuard(data.get("market_guard", MarketGuard.NONE.value)),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise InvalidModelError(f"bad spec: {exc}") from exc

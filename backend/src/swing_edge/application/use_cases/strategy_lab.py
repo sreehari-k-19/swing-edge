@@ -15,12 +15,16 @@ from swing_edge.application.backtest.lab_data import lab_inputs_from
 from swing_edge.application.backtest.lab_validation import LabResult, lab_checks, lab_walk_forward
 from swing_edge.application.backtest.momentum import MomentumConfig
 from swing_edge.application.ports.models import TrialLog
-from swing_edge.application.ports.repositories import EventRepository, NewsRepository
+from swing_edge.application.ports.repositories import (
+    DeliveryRepository,
+    EventRepository,
+    NewsRepository,
+)
 from swing_edge.application.use_cases.lab_trials import trial_counts, trials_used
 from swing_edge.core.errors import MissingDataError
 from swing_edge.domain.journal.stats import max_drawdown
 from swing_edge.domain.lab.report import YearRow, trial_report
-from swing_edge.domain.lab.score import LabInputs
+from swing_edge.domain.lab.score import LabInputs, pump_flags
 from swing_edge.domain.lab.spec import Block, Filter, StrategySpec, spec_hash
 from swing_edge.domain.lab.trials import LabTrial, TrialSource, quarter_start
 from swing_edge.domain.market.events import EventKind
@@ -36,6 +40,7 @@ class LabSources:
     news: NewsRepository
     events: EventRepository
     log: TrialLog
+    delivery: DeliveryRepository | None = None  # needed only for Filter.NO_PUMP
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +87,23 @@ def lab_inputs_for(
             (e.symbol, e.event_date, e.known_from) for e in events if e.kind is EventKind.RESULTS
         ]
         soon = results_soon_panel(results, days, list(base.base.closes.columns))
-    return LabInputs(base.base, news_mood=mood, results_soon=soon)
+    pump = None
+    if Filter.NO_PUMP in spec.filters:
+        if sources.delivery is None:
+            raise MissingDataError("delivery data not connected (NO_PUMP)")
+        pump = _pump_panel(data, base.base.closes, sources.delivery)
+    return LabInputs(base.base, news_mood=mood, results_soon=soon, pump=pump)
+
+
+def _pump_panel(
+    data: BacktestData, closes: pd.DataFrame, delivery: DeliveryRepository
+) -> pd.DataFrame:
+    volumes = pd.DataFrame(
+        {s: f["volume"] for s, f in data.bars.items() if "volume" in f}
+    ).reindex_like(closes)
+    frame = delivery.delivery_frame(closes.index[0], closes.index[-1])
+    pct = frame.pivot_table(index="trade_date", columns="symbol", values="delivery_pct")
+    return pump_flags(closes, volumes, pct)
 
 
 def news_mood_panel(frame: pd.DataFrame, days: pd.Index, symbols: Sequence[str]) -> pd.DataFrame:

@@ -140,3 +140,18 @@ def test_over_budget_refused_before_running(tmp_path: Path) -> None:
         )
     with pytest.raises(TrialBudgetError):  # refused before any data is touched
         run_lab_trial(request(TrialSource.LLM), market(), None, pd.Series(dtype=float), st.log)  # type: ignore[arg-type]
+
+
+def test_pump_filter_needs_delivery(tmp_path: Path) -> None:
+    spec = replace(momentum_v2_spec(), filters=(Filter.NO_PUMP,))
+    empty = pd.Series(dtype=float)
+    with pytest.raises(MissingDataError, match="delivery"):
+        lab_inputs_for(spec, market(), sources(tmp_path), vix=empty, nifty=empty)
+
+    class Delivery:
+        def delivery_frame(self, start: date, end: date) -> pd.DataFrame:
+            return pd.DataFrame({"trade_date": [start], "symbol": ["S00"], "delivery_pct": [10.0]})
+
+    st = replace(sources(tmp_path), delivery=Delivery())  # type: ignore[arg-type]
+    inp = lab_inputs_for(spec, market(), st, vix=empty, nifty=empty)
+    assert inp.pump is not None and inp.pump.shape == inp.base.closes.shape

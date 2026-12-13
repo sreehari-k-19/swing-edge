@@ -15,7 +15,7 @@ from swing_edge.application.backtest.momentum_validation import run_on
 from swing_edge.application.backtest.walk_forward import STABILITY_STEP, _windows
 from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.lab.gate import deflated_sharpe, lab_gate
-from swing_edge.domain.lab.score import LabInputs, composite_scores
+from swing_edge.domain.lab.score import LabInputs, composite_scores, guard_days
 from swing_edge.domain.lab.spec import (
     MAX_BUFFER_RANK,
     MAX_STOP_PCT,
@@ -129,6 +129,7 @@ def lab_walk_forward(
             stop_pct=v.stop_pct,
             rebalance_every=v.hold_months,
             size_mode=v.size_mode.value,
+            extra_weak=guard_days(v.market_guard, inputs),
         )
         for name, v in chosen_from.items()
     }

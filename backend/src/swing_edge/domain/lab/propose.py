@@ -17,6 +17,7 @@ from swing_edge.domain.lab.spec import (
     Block,
     Filter,
     GroupBy,
+    MarketGuard,
     SizeMode,
 )
 
@@ -35,6 +36,12 @@ FILTER_HELP = {
     Filter.ABOVE_DMA200: "only stocks above their 200-day average",
     Filter.VOL_BELOW_80PCTL: "drop the most volatile 20% of the universe",
     Filter.NO_RESULTS_10D: "drop stocks with a known results date in the next 10 days",
+    Filter.NO_PUMP: "drop stocks with a pump day (jump + volume burst + low delivery) in 20 days",
+}
+GUARD_HELP = {
+    MarketGuard.NONE: "only the standard weak-market rule",
+    MarketGuard.BREADTH: "no new buys while under half the stocks are above their 200-day average",
+    MarketGuard.VIX_RISING: "also no new buys while India VIX is up more than 20% in 10 days",
 }
 GROUP_HELP = {
     GroupBy.NONE: "one set of block weights for all stocks (use 'blocks')",
@@ -57,6 +64,8 @@ def build_propose_prompt(idea: str, tried: Sequence[str]) -> str:
         *(f"- {b.value}: {text}" for b, text in BLOCK_HELP.items()),
         "Filters (optional):",
         *(f"- {f.value}: {text}" for f, text in FILTER_HELP.items()),
+        "Market guard (optional, 'market_guard'):",
+        *(f"- {m.value}: {text}" for m, text in GUARD_HELP.items()),
         "Group by (optional):",
         *(f"- {g.value}: {text}" for g, text in GROUP_HELP.items()),
         "",

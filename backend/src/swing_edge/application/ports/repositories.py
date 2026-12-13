@@ -103,6 +103,10 @@ class DeliveryRepository(Protocol):
         """Records in [start, end], oldest first."""
         ...
 
+    def delivery_frame(self, start: date, end: date) -> pd.DataFrame:
+        """All records in [start, end]: columns trade_date, symbol, delivery_pct."""
+        ...
+
     def trade_dates(self, start: date, end: date) -> set[date]:
         """Dates in [start, end] that already have records."""
         ...

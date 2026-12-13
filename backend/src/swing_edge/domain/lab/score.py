@@ -18,6 +18,7 @@ from swing_edge.domain.lab.spec import (
     Block,
     Filter,
     GroupBy,
+    MarketGuard,
     StrategySpec,
     WeightedBlock,
 )
@@ -33,6 +34,7 @@ class LabInputs:
     base: DatasetInputs
     news_mood: pd.DataFrame | None = None  # date x symbol, 30-day mean FinBERT score
     results_soon: pd.DataFrame | None = None  # date x symbol, results known within 10 days
+    pump: pd.DataFrame | None = None  # date x symbol, pump pattern within 20 days (L9)
 
 
 def composite_scores(spec: StrategySpec, inputs: LabInputs, params: MomentumParams) -> pd.DataFrame:
@@ -148,9 +150,58 @@ def _filter_mask(
             keep &= features["dist_dma200"] > 0
         elif f is Filter.VOL_BELOW_80PCTL:
             keep &= features["vol_60"].where(members).rank(axis=1, pct=True) <= VOL_FILTER_PCTL
+        elif f is Filter.NO_PUMP:
+            if inputs.pump is None:
+                raise MissingDataError("pump panel not loaded (NO_PUMP)")
+            keep &= ~inputs.pump.reindex_like(members).fillna(False).astype(bool)
         else:
             if inputs.results_soon is None:
                 raise MissingDataError("results-soon panel not loaded (NO_RESULTS_10D)")
             soon = inputs.results_soon.reindex_like(members).fillna(False).astype(bool)
             keep &= ~soon
     return keep
+
+
+# L9 thresholds (set once in advance, ADR 0009 / user 2026-12-14; never tuned to pass)
+PUMP_JUMP = 0.10  # one-day rise of more than 10%
+PUMP_VOLUME_X = 3.0  # volume above 3x its previous 20-day average
+PUMP_LOW_DELIVERY = 30.0  # delivery below 30% of traded quantity (data is in percent)
+PUMP_LOOKBACK = 20  # trading days a pump day keeps a stock out
+BREADTH_MIN = 0.5  # MarketGuard.BREADTH: under half the universe above its 200-day average
+VIX_RISE = 0.20  # MarketGuard.VIX_RISING: VIX up more than 20%...
+VIX_DAYS = 10  # ...over 10 trading days
+
+
+def pump_flags(
+    closes: pd.DataFrame, volumes: pd.DataFrame, delivery_pct: pd.DataFrame
+) -> pd.DataFrame:
+    """True where a pump day (jump + volume burst + low delivery) fell in the last 20 days.
+
+    A day with no delivery data cannot be confirmed as a pump and is not flagged.
+    """
+    jump = closes.pct_change(fill_method=None) > PUMP_JUMP
+    burst = volumes > PUMP_VOLUME_X * volumes.shift(1).rolling(20).mean()
+    low = delivery_pct.reindex_like(closes) < PUMP_LOW_DELIVERY
+    day = (jump & burst & low).astype(float)
+    return day.rolling(PUMP_LOOKBACK, min_periods=1).max().fillna(0.0) > 0
+
+
+def guard_days(guard: MarketGuard, inputs: LabInputs) -> frozenset[date]:
+    """Extra no-new-buys days for `guard` (data up to each close only)."""
+    base = inputs.base
+    if guard is MarketGuard.NONE:
+        return frozenset()
+    if guard is MarketGuard.BREADTH:
+        members = _member_mask(base)
+        dma = base.closes.rolling(200).mean()
+        known = dma.notna() & members
+        above = (base.closes > dma) & known
+        share = above.sum(axis=1) / known.sum(axis=1).replace(0, np.nan)
+        return frozenset(
+            d for d, v in zip(base.closes.index, share.tolist(), strict=True) if v < BREADTH_MIN
+        )
+    vix = base.vix.reindex(base.closes.index).ffill()
+    rise = vix / vix.shift(VIX_DAYS) - 1
+    return frozenset(
+        d for d, v in zip(base.closes.index, rise.tolist(), strict=True) if v > VIX_RISE
+    )

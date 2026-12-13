@@ -84,3 +84,11 @@ def test_inverse_vol_gives_calm_stocks_more_money() -> None:
     sized = run_momentum(data, MomentumConfig(params=late, size_mode="inverse_vol"))
     equal = run_momentum(data, MomentumConfig(params=late))
     assert not sized.equity.equals(equal.equity)
+
+
+def test_extra_weak_days_block_new_buys() -> None:
+    data = market()
+    base = MomentumConfig(params=replace(P, lookback=60, skip=10, top_n=15, buffer_rank=20))
+    plain = run_momentum(data, base)
+    blocked = run_momentum(data, replace(base, extra_weak=frozenset(data.days)))
+    assert plain.costs_paid > 0 and blocked.costs_paid == 0  # no buys ever: no costs

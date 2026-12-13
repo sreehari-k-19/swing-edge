@@ -53,6 +53,7 @@ class MomentumConfig:
     stop_pct: float | None = None  # trailing stop: close this far below the high since buying
     rebalance_every: int = 1  # rebalance every N month-ends (hold 1-3 months)
     size_mode: str = "equal"  # "equal" | "inverse_vol" (new buys weighted by 1 / 60-day vol)
+    extra_weak: frozenset[date] = frozenset()  # L9 market guard: more no-new-buys days
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +212,8 @@ class _MomentumSim:
             self.data.universe.get(day, frozenset()),
             set(self.held),
             self.config.params,
-            allow_new=not is_weak_market(regime.value if regime else None),
+            allow_new=not is_weak_market(regime.value if regime else None)
+            and day not in self.config.extra_weak,
         )
 
     def _value(self) -> Decimal:

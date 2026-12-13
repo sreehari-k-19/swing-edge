@@ -319,6 +319,15 @@ class SqlDeliveryRepository:
                 ("traded_qty", "deliverable_qty", "delivery_pct"),
             )
 
+    def delivery_frame(self, start: date, end: date) -> pd.DataFrame:
+        t = DeliveryRow
+        query = select(t.trade_date, t.symbol, t.delivery_pct).where(
+            t.trade_date.between(start, end)
+        )
+        with self._sessions() as session:
+            rows = session.execute(query).all()
+        return pd.DataFrame(rows, columns=["trade_date", "symbol", "delivery_pct"])
+
     def get_delivery(self, symbol: str, start: date, end: date) -> list[DeliveryRecord]:
         t = DeliveryRow
         query = (

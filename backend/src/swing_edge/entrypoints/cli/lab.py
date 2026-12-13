@@ -40,6 +40,7 @@ from swing_edge.infrastructure.persistence.db import make_engine, make_session_f
 from swing_edge.infrastructure.persistence.lab_trials import CsvTrialLog
 from swing_edge.infrastructure.persistence.repositories import (
     SqlBanRepository,
+    SqlDeliveryRepository,
     SqlEventRepository,
     SqlIndexRepository,
     SqlNewsRepository,
@@ -158,7 +159,12 @@ def _run(
     if last is None:
         typer.echo("No price data.", err=True)
         raise typer.Exit(code=1)
-    sources = LabSources(SqlNewsRepository(sessions), SqlEventRepository(sessions), _trial_log())
+    sources = LabSources(
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+        _trial_log(),
+        SqlDeliveryRepository(sessions),
+    )
     stores = Stores(
         prices,
         SqlUniverseRepository(sessions),
