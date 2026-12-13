@@ -126,6 +126,11 @@ back would turn the test years into training data.
 | L7 | `StrategyProposer` port, Gemini + Ollama adapters, `lab propose` | Recorded-response tests; bad JSON rejected; LLM down → clear message. |
 | L8 | Markdown report per trial; docs: PROGRESS, ADR 0007 consequences | User has run one idea end to end. |
 
+Planned guard experiments (user, 2026-12-14; step L9): a low-delivery pump filter, a
+one-day-jump filter, breadth or rising-VIX as an extra weak-market signal, and ASM/GSM
+exclusion (live only, not testable without history). First trial result: v2 + 20% trailing
+stop failed (OOS CAGR 13.2% vs 17.2%).
+
 Out of scope: dashboard pages, automatic promotion, paper-trading a candidate (needs its
 own ADR), any change to momentum v2.
 

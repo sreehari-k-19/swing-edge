@@ -8,6 +8,7 @@ import pandas as pd
 
 from swing_edge.domain.ai.news_check import NewsCheck, NewsCheckInput
 from swing_edge.domain.ai.picks import AiPick, AiPickList
+from swing_edge.domain.ai.plan import AiPlan, PlanLine
 from swing_edge.domain.ai.ranker import RankerParams
 from swing_edge.domain.lab.trials import LabTrial
 
@@ -77,5 +78,27 @@ class TrialLog(Protocol):
         ...
 
     def all(self) -> list[LabTrial]:
+        """Oldest first."""
+        ...
+
+
+class TradePlanner(Protocol):
+    """An LLM that makes a full plan inside hard limits (ADR 0009 option C)."""
+
+    name: str
+
+    def plan(self, prompt: str, pool: Sequence[str], n: int) -> tuple[PlanLine, ...]:
+        """Raises `DataSourceError` when the model is down or breaks a limit."""
+        ...
+
+
+class PlanRepository(Protocol):
+    def save(self, plan: AiPlan) -> None:
+        """Store (or replace) the plan for its day."""
+        ...
+
+    def get(self, as_of: date) -> AiPlan | None: ...
+
+    def all(self) -> list[AiPlan]:
         """Oldest first."""
         ...

@@ -261,6 +261,10 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-13. `lab example / run / baseline / trials` (`entrypoints/cli/lab.py`), `strategy_lab.py` (news-mood and results-soon panels, 95% coverage rule, `run_lab_trial`). Real baseline 2019–2026: every year equals plain momentum (CAGR 17.2%, Sharpe 0.91, max DD 34.5%; the Gate B report's 16.5% included lookback-variant selection). Bar for new ideas: beat 17.2%.
 - [ ] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
 - [ ] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end
+- [ ] **Step L9 — Guard ideas (user, 2026-12-14)**, each as lab blocks/filters, judged by the lab gate:
+  - Pump filter: drop stocks whose recent rise came with low delivery % (delivery history from 2015) or a single huge one-day jump
+  - Earlier market-risk signal: breadth (share of the universe above its 200-day average) or a rising VIX added to the weak-market rule
+  - ASM/GSM exclusion at buy time: live only (NSE has no history of the lists), so not testable; decide separately
 
 ---
 
@@ -270,7 +274,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-13. `PickAdvice` (timing now/wait, size normal/smaller, stop idea in words, hold idea), strict parsing, stored in the list JSON, shown in Telegram/CLI/dashboard. Scorecard measures each advice value (`advice_summary`). Plan values untouched.
 - [x] **Step T2 — Lab exit/size rules (B)** — Done when: spec has stop %, hold months, size mode; defaults reproduce v2 exactly; trailing stop gap-fill test
   - Note: done 2026-12-14. `MomentumConfig.stop_pct / rebalance_every / size_mode`; spec `stop_pct` (10–30%), `hold_months` (1–3), `size_mode` (equal | inverse_vol); new fields enter the hash only when not default (baseline hash unchanged). Tests: gap below the stop fills at the open; defaults identical; 2-month hold trades less; inverse-vol falls back to equal until 60 days of history. First real trial: v2 + 20% trailing stop (`data/lab/ideas/v2_stop20.json`).
-- [ ] **Step T3 — AI full plan model + limits (C)** — Done when: out-of-bounds size/stop/hold/entry rejected; totals ≤ 100%
+- [x] **Step T3 — AI full plan model + limits (C)** — Done when: out-of-bounds size/stop/hold/entry rejected; totals ≤ 100%
+  - Note: done 2026-12-14. `domain/ai/plan.py` (PlanLine, AiPlan, Entry next_open | skip, limits, `stop_price` by formula rounded down to 5 paise, prompt, text), strict `parse_plan` / `LlmTradePlanner` (any break rejects the whole answer, never clipped), `TradePlanner` / `PlanRepository` ports.
 - [ ] **Step T4 — Plan simulator + scorecard (C)** — Done when: stop at next open (gap at open), multi-month holds, weights, costs; tested on fixtures
 - [ ] **Step T5 — Wiring + dashboard (C)** — Done when: `ai plan --make/--score`, month-end step, API, dashboard section
 

@@ -105,7 +105,8 @@ def _pct(x: float | None) -> str:
     return "n/a" if x is None or math.isnan(x) else f"{x:+.0%}"
 
 
-def _line(f: PickFacts) -> str:
+def fact_line(f: PickFacts) -> str:
+    """One prompt line of public facts about a pool stock."""
     event = f"{f.next_event[1]} {f.next_event[0].isoformat()}" if f.next_event else "none"
     mood = "n/a" if f.mood_90d is None else f"{f.mood_90d:+.2f}"
     trend = "n/a" if f.turnover_trend is None else f"x{f.turnover_trend:.1f}"
@@ -132,7 +133,7 @@ def build_picks_prompt(
         "",
         f"Stocks ({len(pool)}, momentum rank order):",
     ]
-    lines += [_line(f) for f in sorted(pool, key=lambda f: f.rank)]
+    lines += [fact_line(f) for f in sorted(pool, key=lambda f: f.rank)]
     return "\n".join(lines)
 
 
