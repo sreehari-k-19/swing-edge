@@ -69,7 +69,8 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
   - Note: code done and tested. NSE parser checked on the real 2015, 2023 and 2024 files: every equity split and bonus parsed, no false matches. Real run waits for the full price download. Then review the suspects CSV.
   - Note: the board-meetings endpoint works without a session, so the event filter is backtested (Step 1.6, ADR 0003).
 
-- [ ] **Step 1.3 — Index, VIX, delivery data**
+- [x] **Step 1.3 — Index, VIX, delivery data**
+  - Note: ticked 2026-12-14 (housekeeping). Indices + VIX loaded 2015 → today (gaps backfilled from yfinance); delivery 2015 → 2026-12 (5.1M rows); FII/DII and bulk/block deals collected daily by `daily` (flows step).
 - `ind_close_all` (all indices + India VIX, old "CNX" names mapped to canonical) and MTO delivery files, 2015 → today.
 - FII/DII (public API) and bulk/block deals (archive CSV) give the latest day only: collect them daily from Phase 4 (Step 4.1). No history, so they are not used in the backtest (ADR 0003).
 - Command: `uv run swing-edge data load --what indices --start 2015-01-01` (and `--what delivery`)
@@ -144,12 +145,14 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 3 — Backtest and validation (Weeks 5–7)
 
-- [ ] **Step 3.1 + 3.2 — Event-driven backtester** (merged; no vectorbt, ADR 0004)
+- [x] **Step 3.1 + 3.2 — Event-driven backtester** (merged; no vectorbt, ADR 0004)
+  - Note: ticked 2026-12-14 (housekeeping). Built and run on real data for all three swing setups (all failed Gate B) and for momentum v2 (`run_momentum`, passed Gate B v2).
 - Day-by-day loop that calls the same domain rules as live: gates 1–5, risk engine, gap-aware exits, time stop, costs. Signal on T, fill at T+1 open (skip above `skip_above` or at/below stop).
 - Done when: trade list + expectancy, profit factor, max DD report on real data.
   - Note: engine core done and tested (`application/backtest/engine.py`, `domain/journal/stats.py`). v1 exits fully at 2R (trailing = later variant); ASSUMPTION to confirm: safety exit after 15 trading days. Next: data loader from the DB + `backtest run` command; real run needs adjusted prices + universe from the data job.
 
-- [ ] **Step 3.3 — Validation suite**
+- [x] **Step 3.3 — Validation suite**
+  - Note: ticked 2026-12-14 (housekeeping). Walk-forward, regime split, Monte Carlo and ±20% stability built and used for every Gate B decision; the lab (ADR 0007) adds the deflated Sharpe.
 - Walk-forward (tune 3y, test 1y, roll) → `backtest walk-forward`.
 - Regime split report → printed by `backtest run` and `walk-forward`.
 - Monte Carlo 1,000 reshuffles → 95th pct drawdown and losing streak.
@@ -177,7 +180,8 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 4 — Daily pipeline, API, alerts (Weeks 7–8)
 
-- [ ] **Step 4.1 — Daily job chain**
+- [x] **Step 4.1 — Daily job chain**
+  - Note: ticked 2026-12-14 (housekeeping). `swing-edge daily` runs data → validate → paper → card + reasons → alerts → flows → fundamentals → news → sentiment → news check → AI picks → AI plan, logged in `job_runs`; scheduling by launchd (`make schedule-install`, the user runs it). No 8:00 AM news recheck or 3:30 PM update: v2 is monthly, and the 8:45 AM `morning` reminder covers fill days.
 - 4:30 PM data → validate → 5:00 PM signals → 5:30 PM risk/cards → 6:00 PM alert.
 - 8:00 AM news recheck, 3:30 PM open-trade update.
 - Daily collectors for FII/DII (`api/fiidiiTradeReact`) and bulk/block deals (`bulk.csv`, `block.csv`): latest day only, so start them early.
@@ -266,7 +270,7 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
 - [ ] **Step L9 — Guard ideas (user, 2026-12-14)**, each as lab blocks/filters, judged by the lab gate:
   - Pump filter: drop stocks whose recent rise shows the pump pattern: a big one-day jump, a volume burst (volume many times its 20-day average) and low delivery % (mostly same-day trading); delivery history from 2015
   - Market-fall early warning: breadth (share of the universe above its 200-day average) falling, or VIX rising, added to the weak-market rule; tested on 2019–2026 like any rule (not a crash forecast)
-  - ASM/GSM exclusion at buy time: live only (NSE has no history of the lists), so not testable; decide separately
+  - ASM/GSM exclusion at buy time: live only (NSE has no history of the lists), so not testable. **Added 2026-12-14 as a risk rule (user):** no new buys of stocks on NSE's surveillance lists that day (card, AI picks, AI plan); held stocks are kept and alerted; skips noted on the card and logged; unknown list = nothing skipped (warning).
 
 ---
 
@@ -328,4 +332,4 @@ Moved here from "Later" and from the original v2/v3 plan:
 - [x] Step 0.1 tools + repo (install uv)
 - [x] Step 0.2 core kernel
 - [x] Step 0.3 domain models + Step 0.4 persistence
-- [ ] Step 1.1 full download (running) → 1.2 adjust → 1.3 indices + delivery download
+- [x] Step 1.1 full download → 1.2 adjust → 1.3 indices + delivery download (done; ticked 2026-12-14)

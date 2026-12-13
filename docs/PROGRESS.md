@@ -59,6 +59,10 @@ Other agreed points:
 
 ## Log
 
+### 2026-12-14 — ASM/GSM risk rule + docs housekeeping
+- User approved: no new buys of stocks on NSE's ASM/GSM lists that day, for the monthly card (note "Skipped (NSE ASM/GSM surveillance)"), AI picks and AI plan (pool excludes them); held stocks kept (urgent alert already exists); unknown list → nothing skipped + warning. Live only (no list history), backtests unchanged. Rule added to CLAUDE.md §5.
+- BUILD_STEPS: stale early steps (1.3, 3.1–3.3, 4.1, week-1 checklist) ticked with notes; only L9 open (trial results pending).
+
 ### 2026-12-14 — L9 guards + compressed backups
 - L9: `no_pump` filter (one-day jump > 10% + volume > 3x 20-day average + delivery < 30%, flags last 20 days; no delivery data = not flagged) and `market_guard` breadth (< 50% above 200-day average) / vix_rising (VIX +20% in 10 days) as extra no-new-buys days. Commit `8c8c161`. Three real trials running.
 - Backups now gzip-compressed: real copy 601 MB vs ~1.75 GB database; `swing-edge restore FILE NEW.db`. 7 copies ≈ 4.2 GB instead of ~12 GB. L8 commit `0f72a00`.

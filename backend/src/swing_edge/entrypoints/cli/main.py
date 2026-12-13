@@ -599,6 +599,7 @@ def ai_picks_cmd(
         SqlNewsRepository(sessions),
         SqlEventRepository(sessions),
         SqlPickListRepository(sessions),
+        SqlSurveillanceRepository(sessions),
     )
     if score:
         _echo_scorecard(pick_scorecard(stores, CostModel(), NIFTY_200))
@@ -662,6 +663,7 @@ def ai_plan_cmd(
         SqlNewsRepository(sessions),
         SqlEventRepository(sessions),
         SqlPickListRepository(sessions),
+        SqlSurveillanceRepository(sessions),
     )
     plans = SqlPlanRepository(sessions)
     if score:
@@ -1188,6 +1190,7 @@ def paper_card(
             paper=paper,
             params=DEFAULT_MOMENTUM,
             costs=CostModel(),
+            surveillance=SqlSurveillanceRepository(sessions),
         )
         typer.echo(card.text())
         _echo_reasons(sessions, card)

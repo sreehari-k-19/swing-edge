@@ -13,10 +13,11 @@ from swing_edge.application.ports.repositories import (
     IndexRepository,
     NewsRepository,
     PriceRepository,
+    SurveillanceRepository,
     UniverseRepository,
 )
 from swing_edge.application.use_cases.alerts import momentum_ranks
-from swing_edge.application.use_cases.paper import adjusted_closes
+from swing_edge.application.use_cases.paper import adjusted_closes, restricted_on
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.errors import DataSourceError
 from swing_edge.core.log import get_logger
@@ -52,12 +53,18 @@ class PickStores:
     news: NewsRepository
     events: EventRepository
     lists: PickListRepository
+    surveillance: SurveillanceRepository | None = None  # ASM/GSM: never in the pool
 
 
 def pick_facts(day: date, stores: PickStores, params: MomentumParams) -> list[PickFacts]:
     """Facts for the momentum top 40 on `day`, from data known at that close."""
     ranks = momentum_ranks(stores.prices, stores.universe, day, params)
-    pool = [s for s, r in sorted(ranks.items(), key=lambda kv: kv[1]) if r <= POOL_SIZE]
+    restricted = restricted_on(stores.surveillance, day)
+    ordered = [s for s, _ in sorted(ranks.items(), key=lambda kv: kv[1])]
+    pool = [s for s in ordered if s not in restricted][:POOL_SIZE]
+    skipped = [s for s in ordered[:POOL_SIZE] if s in restricted]
+    if skipped:
+        log.info("pool_skipped_surveillance", day=str(day), symbols=skipped)
     if not pool:
         return []
     closes = adjusted_closes(stores.prices, set(pool), day)

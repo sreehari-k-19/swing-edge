@@ -16,6 +16,7 @@ from swing_edge.application.ports.repositories import (
     PaperPosition,
     PaperRepository,
     PriceRepository,
+    SurveillanceRepository,
     UniverseRepository,
 )
 from swing_edge.application.use_cases.regime_history import regime_history
@@ -64,6 +65,7 @@ def make_card(
     paper: PaperRepository,
     params: MomentumParams,
     costs: CostModel,
+    surveillance: SurveillanceRepository | None = None,
 ) -> RebalanceCard:
     account = paper.account()
     if account is None:
@@ -88,6 +90,7 @@ def make_card(
         params=params,
         costs=costs,
         regime=regime.value if regime else None,
+        restricted=restricted_on(surveillance, day),
     )
     paper.save_card(card)
     log.info("rebalance_card", day=str(day), sells=len(card.sells), buys=len(card.buys))
@@ -231,3 +234,14 @@ def _card_refs(paper: PaperRepository) -> dict[tuple[date | None, str], Decimal]
         for card in paper.cards()
         for c in (*card.sells, *card.buys)
     }
+
+
+def restricted_on(surveillance: SurveillanceRepository | None, day: date) -> frozenset[str]:
+    """Stocks on NSE's ASM/GSM lists on `day`: never newly bought (risk rule, live only)."""
+    if surveillance is None:
+        return frozenset()
+    symbols = surveillance.symbols_on(day)
+    if symbols is None:
+        log.warning("surveillance_unknown", day=str(day), effect="no stocks skipped")
+        return frozenset()
+    return frozenset(symbols)

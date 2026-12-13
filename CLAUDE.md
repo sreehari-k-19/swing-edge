@@ -63,6 +63,7 @@ Read first, in this order:
 - **No look-ahead bias:** a signal on day T uses data up to T's close only. Fills happen at T+1 open or later. Gaps past the stop fill at the open price. Fundamentals count as known 60 days after quarter end.
 - Use the point-in-time universe, including delisted stocks.
 - Risk rules override signals. Never loosen a risk limit to get more trades.
+- No new buys of stocks on NSE's ASM/GSM surveillance lists that day (user, 2026-12-14); held ones are kept and alerted.
 - The AI never sets entry, stop, target or quantity. Scoped exceptions: ADR 0008 (it may choose stocks for the separate, untested AI pick list) and ADR 0009 (in the separate "AI full plan" list only, it may set size 5–30%, stop 10–25% below entry, hold 1–3 months and buy-or-skip, all bounds enforced by code). Never price targets, never orders. LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
 - Do not change strategy weights or thresholds without a walk-forward test and the user's approval.
 - No promises of returns in UI text, alerts or docs.

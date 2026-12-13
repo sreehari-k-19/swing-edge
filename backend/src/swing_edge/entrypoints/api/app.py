@@ -58,6 +58,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlPickListRepository,
     SqlPlanRepository,
     SqlPriceRepository,
+    SqlSurveillanceRepository,
     SqlUniverseRepository,
 )
 
@@ -228,6 +229,7 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
         SqlNewsRepository(sessions),
         SqlEventRepository(sessions),
         SqlPickListRepository(sessions),
+        SqlSurveillanceRepository(sessions),
     )
 
     @app.get("/ai/picks", response_model=AiPickListOut)

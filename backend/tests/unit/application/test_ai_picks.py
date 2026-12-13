@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -86,3 +87,18 @@ def test_scorecard_from_saved_lists() -> None:
     assert 0.002 < round_trip_rate(CostModel()) < 0.006
     empty = pick_scorecard(pick_stores(), CostModel(), NIFTY_50)
     assert empty.periods == () and empty.equity.empty
+
+
+class Surveillance:
+    def __init__(self, symbols: set[str] | None) -> None:
+        self.symbols = symbols
+
+    def symbols_on(self, day: date) -> set[str] | None:
+        return self.symbols
+
+
+def test_pool_skips_surveillance_stocks() -> None:
+    st = replace(pick_stores(), surveillance=Surveillance({"UP"}))
+    assert [f.symbol for f in pick_facts(DAYS[-1], st, P)] == ["MID", "FLAT"]
+    unknown = replace(pick_stores(), surveillance=Surveillance(None))  # no snapshot: skip nothing
+    assert [f.symbol for f in pick_facts(DAYS[-1], unknown, P)] == ["UP", "MID", "FLAT"]
