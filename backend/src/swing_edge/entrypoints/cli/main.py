@@ -42,6 +42,7 @@ from swing_edge.application.use_cases.ingest_prices import (
 from swing_edge.application.use_cases.load_events import load_events
 from swing_edge.application.use_cases.paper import make_card, paper_report, paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
+from swing_edge.application.use_cases.score_news import score_news
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
@@ -69,6 +70,7 @@ from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
 from swing_edge.entrypoints.jobs.daily import run_daily
+from swing_edge.infrastructure.ai.finbert import FinbertScorer
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -125,6 +127,10 @@ app.add_typer(data_app, name="data")
 app.add_typer(signals_app, name="signals")
 backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
 app.add_typer(backtest_app, name="backtest")
+ai_app = typer.Typer(
+    help="Phase 2 AI tools (optional `ai` group: make setup-ai).", no_args_is_help=True
+)
+app.add_typer(ai_app, name="ai")
 paper_app = typer.Typer(help="v2 momentum paper trading (no real orders).", no_args_is_help=True)
 app.add_typer(paper_app, name="paper")
 journal_app = typer.Typer(help="Journal of your real fills (paper or live).", no_args_is_help=True)
@@ -366,6 +372,22 @@ def news(
     if not report.ok:
         typer.echo(f"Failed weeks: {list(report.failed)}; run again.", err=True)
         raise typer.Exit(code=1)
+
+
+@ai_app.command("sentiment")
+def ai_sentiment(
+    limit: Annotated[int | None, typer.Option(min=1, help="Score at most this many.")] = None,
+) -> None:
+    """Score unscored news with FinBERT on this Mac (resumable)."""
+    settings = get_settings()
+    try:
+        scorer = FinbertScorer(settings.finbert_model)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    repo = SqlNewsRepository(make_session_factory(make_engine(settings.database_url)))
+    report = score_news(repo, scorer, limit)
+    typer.echo(f"{report.scored} filings scored.")
 
 
 @data_app.command("fundamentals")

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
 
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
+    finbert_model: str = "ProsusAI/finbert"  # ADR 0006: local sentiment model
 
     llm_provider: Literal["ollama", "gemini", "none"] = "ollama"
     ollama_url: str = "http://127.0.0.1:11434"

@@ -4,7 +4,13 @@ import pytest
 
 from swing_edge.core.clock import IST
 from swing_edge.core.errors import InvalidModelError
-from swing_edge.domain.market.news import NewsItem, known_from_for
+from swing_edge.domain.market.news import (
+    NewsItem,
+    Sentiment,
+    SentimentLabel,
+    known_from_for,
+    sentiment_text,
+)
 
 
 def ist(day: date, hh: int, mm: int) -> datetime:
@@ -53,3 +59,11 @@ def test_item_rejects_naive_time_and_bad_ticker() -> None:
         item(published_at=datetime(2026, 12, 11, 9, 0))  # noqa: DTZ001 - naive on purpose
     with pytest.raises(InvalidModelError):
         item(symbol="bad ticker")
+
+
+def test_sentiment_bounds_and_text() -> None:
+    assert Sentiment(SentimentLabel.POSITIVE, 0.9).score == 0.9
+    with pytest.raises(InvalidModelError):
+        Sentiment(SentimentLabel.NEGATIVE, -1.5)
+    assert sentiment_text(item()) == "Press Release. ABC won an order."
+    assert sentiment_text(item(category="", text="")) == "ABC Ltd: Press Release"

@@ -98,6 +98,8 @@ cd backend && uv run swing-edge data universe --start 2015-01-01  # point-in-tim
 cd backend && uv run swing-edge data events  # results, board meetings, ex-dates
 cd backend && uv run swing-edge data fundamentals  # weekly snapshot
 cd backend && uv run swing-edge data news --start 2016-01-01  # NSE filings as news (resumable)
+make setup-ai   # optional AI libraries (torch, transformers); make check-ai runs real-model tests
+cd backend && uv run --group ai swing-edge ai sentiment  # FinBERT on unscored news (resumable)
 cd backend && uv run swing-edge data validate  # exit 1 if signals must be blocked
 cd backend && uv run alembic revision --autogenerate -m "msg"  # new migration after ORM change
 ```

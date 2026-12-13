@@ -1,5 +1,5 @@
 # `make dev`: API + dashboard together; Ctrl+C stops both.
-.PHONY: dev setup check test lint fmt typecheck arch db-upgrade schedule-install schedule-remove api web-install web-dev web-check web-api-types
+.PHONY: dev setup setup-ai check check-ai test lint fmt typecheck arch db-upgrade schedule-install schedule-remove api web-install web-dev web-check web-api-types
 
 BACKEND := backend
 
@@ -23,6 +23,12 @@ test:
 	cd $(BACKEND) && uv run pytest
 
 check: lint typecheck arch test
+
+setup-ai:  # optional AI libraries (torch, transformers): about 1-2 GB
+	cd $(BACKEND) && uv sync --group ai
+
+check-ai:  # tests that load the real FinBERT model
+	cd $(BACKEND) && uv run --group ai pytest -m ai --no-cov
 
 db-upgrade:
 	cd $(BACKEND) && uv run swing-edge db upgrade

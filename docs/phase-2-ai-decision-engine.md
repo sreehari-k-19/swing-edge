@@ -124,7 +124,7 @@ New settings in `.env.example`: `SWING_GEMINI_API_KEY`, `SWING_GEMINI_MODEL`.
 ## 10. Build order
 1. ✅ **ADR 0006.** Dependency group added at the step that first needs each library.
 2. ✅ **News collector** (2026-12-13): `news` table, NSE announcements source, `news` step in `daily` (last), `data news --start 2016-01-01` backfill.
-3. **FinBERT scoring**: `sentiment` step in `daily`.
+3. ✅ **FinBERT scoring** (2026-12-13): `ai sentiment` command, `sentiment` step in `daily` (not run without the `ai` group), about 400 filings a second on the M4 GPU.
 4. **Dataset builder**: month-end samples, features and labels (pure, tested first).
 5. **LightGBM re-ranker + purged walk-forward + Gate AI-1 report.** Results go to the user, who decides.
 6. **Gemini news check** in shadow mode: verdicts table, shown on the card and in Telegram.

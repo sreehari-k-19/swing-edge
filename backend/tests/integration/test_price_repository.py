@@ -15,7 +15,7 @@ from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, DealKind, DealSide, FiiDiiFlow, FlowCategory
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
-from swing_edge.domain.market.news import NewsItem
+from swing_edge.domain.market.news import NewsItem, Sentiment, SentimentLabel
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence import migrations
@@ -380,3 +380,6 @@ def test_news_repository(db_url: str) -> None:
     assert repo.news_for(None, D0, D0) == [morning]
     assert repo.news_for({"XYZ"}, D0, D0 + timedelta(days=1)) == [evening]
     assert repo.latest_known() == D0 + timedelta(days=1)
+    assert [i.uid for i in repo.unscored(10)] == ["nse:1", "nse:2"]
+    repo.set_sentiment({"nse:1": Sentiment(SentimentLabel.POSITIVE, 0.8)})
+    assert [i.uid for i in repo.unscored(10)] == ["nse:2"]

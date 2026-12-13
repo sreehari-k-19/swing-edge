@@ -1,5 +1,6 @@
 """Market-data source ports."""
 
+from collections.abc import Sequence
 from datetime import date
 from typing import Protocol
 
@@ -8,7 +9,7 @@ from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
-from swing_edge.domain.market.news import NewsItem
+from swing_edge.domain.market.news import NewsItem, Sentiment
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 
 
@@ -124,4 +125,12 @@ class NewsSource(Protocol):
 
     def window(self, start: date, end: date) -> list[NewsItem]:
         """Items announced from `start` to `end` (inclusive). Raises `DataSourceError`."""
+        ...
+
+
+class SentimentScorer(Protocol):
+    """Reads financial text and returns a sentiment per text (e.g. FinBERT)."""
+
+    def score(self, texts: Sequence[str]) -> list[Sentiment]:
+        """One `Sentiment` per text, same order."""
         ...

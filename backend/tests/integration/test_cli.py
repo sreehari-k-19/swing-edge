@@ -215,6 +215,7 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert "SKIPPED  alerts" in result.output
     assert "SKIPPED  fundamentals" in result.output
     assert "SKIPPED  news" in result.output
+    assert "SKIPPED  sentiment" in result.output
     assert "Telegram not configured" in result.output
     assert "Backup: swing_edge_" in result.output
     one = runner.invoke(app, ["backup"])

@@ -18,7 +18,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **Next build step:** Phase 2 step 3, FinBERT sentiment (adds `torch` + `transformers` in the optional `ai` group). News backfill 2016 → today running (`data/news_backfill.log`).
+1. **Next build step:** Phase 2 step 4, the month-end dataset builder (features + labels). Step 3 (FinBERT) built; after the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
@@ -57,6 +57,12 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 2 step 3: FinBERT sentiment
+- `torch` 2.15 + `transformers` 5.27 in the optional `ai` group (`make setup-ai`); M4 GPU (MPS) works, about 400 filings/s.
+- `Sentiment` (label + score = p(pos) − p(neg)), `SentimentScorer` port, `FinbertScorer` (lazy imports), `score_news` (chunks, resumable), `ai sentiment` command, `sentiment` step after `news` in `daily` ("not run" without the `ai` group).
+- Real check: order win 0.88 positive, CFO resignation 0.77 negative, newspaper notice 0.94 neutral. `ai`-marked tests run only with `make check-ai`. 495 tests.
+- User has Ollama installed: an option as a local fallback for the Gemini check (step 6).
 
 ### 2026-12-13 — Phase 2 step 2: news collector
 - User approved the AI plan (all 4 points). ADR 0006. Google News RSS dropped (feed terms allow only a personal reader).

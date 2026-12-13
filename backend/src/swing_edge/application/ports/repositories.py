@@ -1,6 +1,6 @@
 """Storage ports. Use cases depend on these Protocols, never on SQLAlchemy."""
 
-from collections.abc import Iterable, Sequence, Set
+from collections.abc import Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -15,7 +15,7 @@ from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
-from swing_edge.domain.market.news import NewsItem
+from swing_edge.domain.market.news import NewsItem, Sentiment
 from swing_edge.domain.portfolio.rebalance import RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 
@@ -258,3 +258,11 @@ class NewsRepository(Protocol):
         ...
 
     def latest_known(self) -> date | None: ...
+
+    def unscored(self, limit: int) -> list[NewsItem]:
+        """Up to `limit` items without a sentiment yet, oldest first."""
+        ...
+
+    def set_sentiment(self, scores: Mapping[str, Sentiment]) -> None:
+        """Store sentiment by item uid."""
+        ...

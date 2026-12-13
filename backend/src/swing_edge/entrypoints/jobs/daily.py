@@ -5,7 +5,10 @@ validate -> paper fill -> month-end rebalance card -> flows -> weekly fundamenta
 The chain stops at the first failure or blocking check; every step is recorded in the job log.
 """
 
+from dataclasses import dataclass
 from datetime import date, timedelta
+
+from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import ChainResult, Step, StepOutcome, run_chain
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
@@ -21,15 +24,18 @@ from swing_edge.application.use_cases.ingest_prices import (
 )
 from swing_edge.application.use_cases.load_events import load_events
 from swing_edge.application.use_cases.paper import fill_card, make_card, mark_equity
+from swing_edge.application.use_cases.score_news import score_news
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day
 from swing_edge.core.clock import Clock, market_date
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import DataSourceError
+from swing_edge.core.log import get_logger
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import is_month_end
 from swing_edge.domain.risk.costs import CostModel
+from swing_edge.infrastructure.ai.finbert import FinbertScorer, ai_libraries_installed
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -70,6 +76,8 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlSymbolRepository,
     SqlUniverseRepository,
 )
+
+log = get_logger(__name__)
 
 LOOKBACK = timedelta(days=10)  # re-check recent days (late files, holidays)
 UNIVERSE_LOOKBACK = timedelta(days=60)
@@ -159,16 +167,6 @@ def daily_chain(
         report = collect_flows(NseFlowSource(client), SqlFlowRepository(sessions))
         return StepOutcome(f"{report.fii_dii} FII/DII rows, {report.deals} deals")
 
-    def news() -> StepOutcome:
-        keep = news_symbols(universe, paper, today - UNIVERSE_LOOKBACK, today)
-        source = NseAnnouncementSource(client, cache, clock)
-        report = collect_news(
-            source, SqlNewsRepository(sessions), keep, today - NEWS_LOOKBACK, today
-        )
-        if not report.ok:
-            raise DataSourceError(f"news windows failed: {list(report.failed)}")
-        return StepOutcome(f"{report.added} new filings ({report.fetched} seen)")
-
     def fundamentals() -> StepOutcome:
         repo = SqlFundamentalsRepository(sessions)
         last = repo.latest_as_of()
@@ -209,7 +207,11 @@ def daily_chain(
         alerts_step(stores, messages),
         Step("flows", flows),  # optional collectors last: a failure skips no data step
         Step("fundamentals", fundamentals),
-        Step("news", news),  # last: a news outage skips nothing else
+        *news_steps(  # last: a news outage skips nothing else
+            NewsContext(settings, clock, client, cache, sessions, today),
+            universe,
+            paper,
+        ),
     ]
 
 
@@ -288,3 +290,37 @@ def alerts_step(stores: AlertStores, messages: list[str] | None) -> Step:
         return StepOutcome(f"{len(result.sent)} sent, {len(result.urgent)} urgent")
 
     return Step("alerts", alerts)
+
+
+@dataclass(frozen=True, slots=True)
+class NewsContext:
+    settings: Settings
+    clock: Clock
+    client: ArchiveClient
+    cache: RawCache
+    sessions: sessionmaker[Session]
+    today: date
+
+
+def news_steps(
+    ctx: NewsContext, universe: SqlUniverseRepository, paper: SqlPaperRepository
+) -> tuple[Step, Step]:
+    """Phase 2: collect NSE filings, then FinBERT sentiment (skipped without the `ai` group)."""
+    repo = SqlNewsRepository(ctx.sessions)
+
+    def news() -> StepOutcome:
+        keep = news_symbols(universe, paper, ctx.today - UNIVERSE_LOOKBACK, ctx.today)
+        source = NseAnnouncementSource(ctx.client, ctx.cache, ctx.clock)
+        report = collect_news(source, repo, keep, ctx.today - NEWS_LOOKBACK, ctx.today)
+        if not report.ok:
+            raise DataSourceError(f"news windows failed: {list(report.failed)}")
+        return StepOutcome(f"{report.added} new filings ({report.fetched} seen)")
+
+    def sentiment() -> StepOutcome:
+        if not ai_libraries_installed():
+            log.warning("sentiment_skipped", reason="AI libraries not installed")
+            return StepOutcome("not run: AI libraries not installed (make setup-ai)")
+        report = score_news(repo, FinbertScorer(ctx.settings.finbert_model))
+        return StepOutcome(f"{report.scored} filings scored")
+
+    return Step("news", news), Step("sentiment", sentiment)

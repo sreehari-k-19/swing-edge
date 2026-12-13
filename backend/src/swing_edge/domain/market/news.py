@@ -6,6 +6,7 @@ decisions, so it counts as known from the next calendar day.
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from enum import StrEnum
 
 from swing_edge.core.clock import IST
 from swing_edge.core.errors import InvalidModelError
@@ -39,3 +40,27 @@ class NewsItem:
         if self.published_at.tzinfo is None:
             raise InvalidModelError(f"{self.uid}: published_at needs a timezone")
         object.__setattr__(self, "known_from", known_from_for(self.published_at))
+
+
+class SentimentLabel(StrEnum):
+    POSITIVE = "positive"
+    NEGATIVE = "negative"
+    NEUTRAL = "neutral"
+
+
+@dataclass(frozen=True, slots=True)
+class Sentiment:
+    """FinBERT reading of one item. `score` = p(positive) - p(negative), in [-1, 1]."""
+
+    label: SentimentLabel
+    score: float
+
+    def __post_init__(self) -> None:
+        if not -1.0 <= self.score <= 1.0:
+            raise InvalidModelError(f"sentiment score {self.score} outside [-1, 1]")
+
+
+def sentiment_text(item: NewsItem) -> str:
+    """What FinBERT reads: the filing category, then its summary text."""
+    parts = [p for p in (item.category.strip(), item.text.strip()) if p]
+    return ". ".join(parts) or item.title

@@ -24,6 +24,10 @@ dependencies = [
 ]
 
 [dependency-groups]
+ai = [
+    "torch>=2.5",
+    "transformers>=4.46",
+]
 dev = [
     "pytest>=8.3",
     "pytest-cov>=5.0",
@@ -73,7 +77,7 @@ ignore_missing_imports = true
 # ---------- Pytest ----------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --cov=swing_edge --cov-report=term-missing"
+addopts = "-ra --strict-markers -m 'not ai' --cov=swing_edge --cov-report=term-missing"
 filterwarnings = [
     # Third-party: Starlette's test client asks for a newer HTTP client package; not our code.
     "ignore::DeprecationWarning:fastapi.testclient",
@@ -82,6 +86,7 @@ filterwarnings = [
 markers = [
     "integration: uses real SQLite or recorded fixtures",
     "e2e: full pipeline run",
+    "ai: needs the optional `ai` group and a downloaded model (make check-ai)",
 ]
 
 [tool.coverage.report]

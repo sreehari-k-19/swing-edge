@@ -1,7 +1,7 @@
 """SQL implementations of the storage ports."""
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence, Set
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from datetime import UTC, date
 from decimal import Decimal
 from itertools import batched
@@ -21,7 +21,7 @@ from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
-from swing_edge.domain.market.news import NewsItem
+from swing_edge.domain.market.news import NewsItem, Sentiment
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
@@ -855,8 +855,26 @@ class SqlNewsRepository:
         query = select(t).where(t.known_from.between(start, end))
         if symbols is not None:
             query = query.where(t.symbol.in_(sorted(symbols)))
+        return self._items(query.order_by(t.published_at, t.uid))
+
+    def unscored(self, limit: int) -> list[NewsItem]:
+        t = NewsRow
+        query = select(t).where(t.sentiment_label.is_(None)).order_by(t.id).limit(limit)
+        return self._items(query)
+
+    def set_sentiment(self, scores: Mapping[str, Sentiment]) -> None:
+        t = NewsRow
+        with self._sessions.begin() as session:
+            for uid, s in scores.items():
+                session.execute(
+                    update(t)
+                    .where(t.uid == uid)
+                    .values(sentiment_label=s.label.value, sentiment_score=s.score)
+                )
+
+    def _items(self, query: Any) -> list[NewsItem]:
         with self._sessions() as session:
-            rows = session.scalars(query.order_by(t.published_at, t.uid)).all()
+            rows = session.scalars(query).all()
         return [
             NewsItem(
                 uid=r.uid,
