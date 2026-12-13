@@ -1,0 +1,27 @@
+import type { components } from "./schema";
+
+export type Health = components["schemas"]["Health"];
+export type Regime = components["schemas"]["RegimeOut"];
+export type PaperStatus = components["schemas"]["PaperStatusOut"];
+export type Card = components["schemas"]["CardOut"];
+export type EquityPoint = components["schemas"]["EquityPoint"];
+export type IndexPoint = components["schemas"]["IndexPoint"];
+export type FillRow = components["schemas"]["FillOut"];
+
+/** Error carrying the HTTP status, so a 404 ("nothing yet") can be shown as an empty state. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function getJson<T>(path: string): Promise<T> {
+  const response = await fetch(`/api${path}`);
+  if (!response.ok) {
+    throw new ApiError(response.status, `${path}: HTTP ${response.status}`);
+  }
+  return (await response.json()) as T;
+}

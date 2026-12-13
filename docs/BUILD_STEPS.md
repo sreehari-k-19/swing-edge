@@ -209,17 +209,12 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 5 — React dashboard (Weeks 8–10)
 
-**Step 5.1 — Scaffold**
+- [x] **Step 5.1 — Scaffold**
 - Vite + React + TypeScript, Tailwind + shadcn/ui, TanStack Query, generate API types from OpenAPI.
+  - Note: done 2026-12-13 (TypeScript pinned to 5.9 for openapi-typescript; shadcn not added: plain Tailwind components were enough).
 
-**Step 5.2 — Pages (in this order)**
-1. Today: trade cards, regime, data freshness
-2. Portfolio: open trades, open risk, sector exposure
-3. Journal: trade log + filters + log-a-fill form + mistake tags
-4. Performance: equity curve, drawdown, stats by setup (Recharts), before/after tax
-5. System health: last runs, failures, data gaps
-6. Backtest lab: run + compare versions
-- Charts: TradingView Lightweight Charts with entry / stop / target lines.
+- [x] **Step 5.2 — Pages**
+  - Note: done 2026-12-13 for v2: Today (regime, data date, rebalance card), Portfolio (stat tiles + holdings), Performance (paper vs Nifty 200 rebased to 100: one axis, validated palette, legend + end values, tooltip, table view), Journal (fills), System health (job log, status as text + colour). Backtest lab not built (CLI covers it). `make web-dev` + `make api`.
 - Done when: full daily flow works from browser without touching code.
 
 ---

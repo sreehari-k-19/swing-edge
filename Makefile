@@ -1,4 +1,4 @@
-.PHONY: setup check test lint fmt typecheck arch db-upgrade schedule-install schedule-remove
+.PHONY: setup check test lint fmt typecheck arch db-upgrade schedule-install schedule-remove api web-install web-dev web-check web-api-types
 
 BACKEND := backend
 
@@ -37,3 +37,18 @@ schedule-install:
 schedule-remove:
 	-launchctl unload $(PLIST)
 	rm -f $(PLIST)
+
+api:
+	cd $(BACKEND) && uv run swing-edge api
+
+web-install:
+	cd frontend && pnpm install
+
+web-dev:
+	cd frontend && pnpm dev
+
+web-check:
+	cd frontend && pnpm check
+
+web-api-types:
+	cd frontend && pnpm gen:api

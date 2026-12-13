@@ -1,0 +1,71 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { App } from "./App";
+
+const RESPONSES: Record<string, [number, unknown]> = {
+  "/api/regime": [200, { day: "2026-12-11", regime: "bullish" }],
+  "/api/health": [200, { latest_data: "2026-12-11", jobs: [{ name: "daily:load", status: "ok", started_at: "2026-12-11 13:00:00" }] }],
+  "/api/paper/card": [
+    200,
+    {
+      as_of: "2026-11-30",
+      status: "pending",
+      regime: "bullish",
+      sells: [],
+      buys: [{ symbol: "ABC", quantity: 10, ref_price: "100.5" }],
+      keeps: [],
+      notes: [],
+    },
+  ],
+  "/api/paper/status": [404, { detail: "no paper account" }],
+  "/api/paper/equity": [200, []],
+  "/api/journal/fills": [200, []],
+};
+
+function renderApp() {
+  vi.stubGlobal("fetch", async (url: string) => {
+    const [status, body] = RESPONSES[url.split("?")[0] ?? ""] ?? [500, {}];
+    return new Response(JSON.stringify(body), { status });
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <App />
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("today page shows regime and the pending card", async () => {
+  renderApp();
+  expect(await screen.findByText("bullish", { selector: "strong" })).toBeInTheDocument();
+  expect(await screen.findByText(/ABC × 10/)).toBeInTheDocument();
+});
+
+test("a 404 is an empty state, not an error", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "Portfolio" }));
+  expect(await screen.findByText(/No paper account yet/)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("health and performance pages render", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "System health" }));
+  expect(await screen.findByText("OK")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Performance" }));
+  expect(await screen.findByText(/Not enough paper history/)).toBeInTheDocument();
+});
+
+test("API down shows an alert", async () => {
+  vi.stubGlobal("fetch", async () => new Response("{}", { status: 500 }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <App />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Journal" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Is the API running");
+});

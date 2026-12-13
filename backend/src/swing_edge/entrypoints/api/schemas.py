@@ -65,3 +65,8 @@ class FillOut(BaseModel):
     price: str
     card_date: date | None
     note: str
+
+
+class IndexPoint(BaseModel):
+    day: date
+    close: float

@@ -79,3 +79,5 @@ def test_with_data(tmp_path: Path) -> None:
     assert client.get("/paper/equity").json() == [{"day": str(D0), "equity": "100000.00"}]
     assert client.get("/journal/fills").json()[0]["price"] == "100.10"
     assert client.get("/docs").status_code == 200
+    nifty = client.get("/index/nifty 50", params={"start": str(DAYS[-2])}).json()
+    assert [p["day"] for p in nifty] == [str(DAYS[-2]), str(DAYS[-1])]

@@ -3,7 +3,7 @@
 Routers only translate: they call use cases and repositories, never trading rules.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 from fastapi import FastAPI, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
@@ -18,6 +18,7 @@ from swing_edge.entrypoints.api.schemas import (
     EquityPoint,
     FillOut,
     Health,
+    IndexPoint,
     JobStep,
     PaperStatusOut,
     PositionOut,
@@ -101,6 +102,13 @@ def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
     @app.get("/paper/equity", response_model=list[EquityPoint])
     def equity() -> list[EquityPoint]:
         return [EquityPoint(day=d, equity=str(e)) for d, e in paper.equity_curve().items()]
+
+    @app.get("/index/{name}", response_model=list[IndexPoint])
+    def index(name: str, start: date, end: date | None = None) -> list[IndexPoint]:
+        """Daily closes of an index, e.g. NIFTY 200 (benchmark for the equity chart)."""
+        last = end or prices.latest_trade_date() or start
+        bars = SqlIndexRepository(sessions).get_bars(name.upper(), start, last)
+        return [IndexPoint(day=b.trade_date, close=b.close) for b in bars]
 
     @app.get("/journal/fills", response_model=list[FillOut])
     def fills() -> list[FillOut]:

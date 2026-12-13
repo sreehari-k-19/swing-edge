@@ -1,0 +1,28 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  getJson,
+  type Card,
+  type EquityPoint,
+  type FillRow,
+  type Health,
+  type IndexPoint,
+  type PaperStatus,
+  type Regime,
+} from "./client";
+
+export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: () => getJson<Health>("/health") });
+export const useRegime = () => useQuery({ queryKey: ["regime"], queryFn: () => getJson<Regime>("/regime") });
+export const usePaperStatus = () =>
+  useQuery({ queryKey: ["paper", "status"], queryFn: () => getJson<PaperStatus>("/paper/status") });
+export const useCard = () => useQuery({ queryKey: ["paper", "card"], queryFn: () => getJson<Card>("/paper/card") });
+export const useEquity = () =>
+  useQuery({ queryKey: ["paper", "equity"], queryFn: () => getJson<EquityPoint[]>("/paper/equity") });
+export const useFills = () => useQuery({ queryKey: ["fills"], queryFn: () => getJson<FillRow[]>("/journal/fills") });
+
+export function useIndex(name: string, start: string | undefined) {
+  return useQuery({
+    queryKey: ["index", name, start],
+    queryFn: () => getJson<IndexPoint[]>(`/index/${encodeURIComponent(name)}?start=${start}`),
+    enabled: Boolean(start),
+  });
+}

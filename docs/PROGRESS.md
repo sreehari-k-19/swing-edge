@@ -7,7 +7,9 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ## Current state (updated 2026-12-12, end of session)
 
-**Where we are:** Roadmap Phase 1. Build Phase 1 (data) code done; build Phase 2 (signals + risk, Steps 2.1–2.7) done; build Phase 3 backtest engine + loader + `backtest run` done (commit `8e62cc2`, pushed). **First real backtest not run yet.**
+**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). v2 momentum passed Gate B; paper trading (Gate C) is ready to start.
+
+_Older detail:_ Roadmap Phase 1. Build Phase 1 (data) code done; build Phase 2 (signals + risk, Steps 2.1–2.7) done; build Phase 3 backtest engine + loader + `backtest run` done (commit `8e62cc2`, pushed). **First real backtest not run yet.**
 
 **Data status (real DB `data/swing_edge.db`)**
 - Prices 2015-01-01 → 2026-12: complete (3.03M rows, 0 failed days). Indices + VIX complete, gaps backfilled (regime from 2015-10-21).
@@ -20,9 +22,10 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
 
 **Next steps, in order**
-1. **Paper trading ready (Gate C):** `swing-edge paper init --capital N` opens the paper account; `daily` makes the rebalance card on a month-end close (Telegram), fills it at the next open, `paper status` / `paper card`. Gate C = 2–3 months, then compare paper with the backtest.
-2. Phase 4 done except the tradebook CSV import (needs a broker sample). Next: **Phase 5 React dashboard** on the API (`swing-edge api`). Gate C v2 criteria confirmed (≥2 months, gap ≤ 30% or 2 pts, slippage ≤ 20 bps).
-3. Pending: after the background F&O ban download finishes: `db upgrade` (deals + paper tables), finish delivery, then `make schedule-install` (user).
+1. **User:** `cd backend && uv run swing-edge paper init --capital 1000000`, then `make schedule-install` (daily at 18:30), optional Telegram keys in `.env`. First rebalance card at the next month-end close.
+2. **Gate C** after 2–3 months: `swing-edge paper report`.
+3. Dashboard: `make api` + `make web-dev` → http://127.0.0.1:5173.
+4. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 1.5 alerts and Phase 2 AI plans for v2 momentum; optional review of 653 unclear gaps (68 in universe stocks).
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
@@ -62,6 +65,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 5 dashboard + first real daily run
+- Delivery download done (MTO "rade Date" typo fixed); migrations applied; first real `daily`: all steps OK, fundamentals 667 saved.
+- React dashboard (Today, Portfolio, Performance chart, Journal, Health), generated API types, `/index/{name}` endpoint, 9 frontend tests, CI web job, CLAUDE.md frontend rules.
 
 ### 2026-12-13 — FastAPI (4.4)
 - User confirmed Gate C v2 criteria. Read-only local API (`swing-edge api`), schemas with money as strings, tests incl. `/docs`.

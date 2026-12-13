@@ -9,3 +9,15 @@ jobs:
       - uses: astral-sh/setup-uv@v3
       - run: cd backend && uv sync --locked --python 3.12
       - run: make check
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: cd frontend && pnpm install --frozen-lockfile && pnpm check
