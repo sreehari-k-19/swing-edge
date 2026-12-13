@@ -10,6 +10,7 @@ from typing import Annotated
 
 import pandas as pd
 import typer
+from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
 from swing_edge.application.backtest.momentum import MomentumConfig, run_momentum
@@ -40,6 +41,11 @@ from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
 from swing_edge.application.use_cases.collect_news import collect_news, news_symbols
 from swing_edge.application.use_cases.daily_summary import summary_text
+from swing_edge.application.use_cases.explain_card import (
+    ExplainStores,
+    card_reasons,
+    reasons_text,
+)
 from swing_edge.application.use_cases.ingest_prices import (
     IngestReport,
     ingest_bans,
@@ -69,6 +75,7 @@ from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
+from swing_edge.domain.portfolio.rebalance import RebalanceCard
 from swing_edge.domain.portfolio.stats import (
     PortfolioStats,
     gate_b_v2,
@@ -969,6 +976,7 @@ def paper_card(
             costs=CostModel(),
         )
         typer.echo(card.text())
+        _echo_reasons(sessions, card)
         return
     latest = paper.latest_card()
     if latest is None:
@@ -976,6 +984,17 @@ def paper_card(
         return
     card, status = latest
     typer.echo(f"[{status}]\n{card.text()}")
+    _echo_reasons(sessions, card)
+
+
+def _echo_reasons(sessions: sessionmaker[Session], card: RebalanceCard) -> None:
+    stores = ExplainStores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+    )
+    typer.echo(reasons_text(card, card_reasons(card, stores, DEFAULT_MOMENTUM)))
 
 
 @journal_app.command("add")

@@ -18,7 +18,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **Next build step:** Phase 2 step 7, card explainer (template reasons). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
+1. **Next build step:** Phase 2 step 8, dashboard + API for the AI parts (verdicts, reasons, sentiment, Gate AI-1 status). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
@@ -57,6 +57,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 2 step 7: card explainer; CI fix
+- CI failed: mypy could not find the optional `ai` libraries. Fixed with mypy overrides (torch, transformers, lightgbm) and `importlib` for google.genai; verified in a clean env without the `ai` group.
+- `domain/ai/explainer.py` (template reasons from computed facts), `explain_card.py` use case, `card_reasons` step right after `rebalance`, reasons printed by `paper card`. Real test on a DB copy: 20 buys explained (rank of 624, returns, 52-week high, volatility, filings, events). 536 tests.
 
 ### 2026-12-13 — Phase 2 step 6: news check (shadow mode)
 - `domain/ai/news_check.py` (verdict confirm/caution/risk_flag, red flags, prompt from public facts only, prompt hash). Adapters `GeminiAnalyst` (google-genai, JSON mode) and `OllamaAnalyst` (`/api/chat`, schema-constrained, `think: false`), 3 tries with backoff, Pydantic-validated (strict enums, long text cut).

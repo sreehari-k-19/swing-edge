@@ -16,6 +16,11 @@ from swing_edge.application.use_cases.alerts import AlertStores, evening_alerts,
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
 from swing_edge.application.use_cases.collect_news import collect_news, news_symbols
+from swing_edge.application.use_cases.explain_card import (
+    ExplainStores,
+    card_reasons,
+    reasons_text,
+)
 from swing_edge.application.use_cases.ingest_prices import (
     ingest_bans,
     ingest_bhavcopy,
@@ -211,6 +216,11 @@ def daily_chain(
         paper_fill,
         paper_mark,
         rebalance,
+        reasons_step(
+            ExplainStores(prices, universe, SqlNewsRepository(sessions), stores.events),
+            paper,
+            messages,
+        ),
         alerts_step(stores, messages),
         Step("flows", flows),  # optional collectors last: a failure skips no data step
         Step("fundamentals", fundamentals),
@@ -355,3 +365,20 @@ def news_steps(
         )
 
     return Step("news", news), Step("sentiment", sentiment), Step("news_check", news_check)
+
+
+def reasons_step(
+    stores: ExplainStores, paper: SqlPaperRepository, messages: list[str] | None
+) -> Step:
+    """Phase 2 step 7: plain reasons for a card made today (computed facts only)."""
+    outbox = messages if messages is not None else []
+
+    def card_reasons_run() -> StepOutcome:
+        latest = paper.latest_card()
+        if latest is None or latest[0].as_of != stores.prices.latest_trade_date():
+            return StepOutcome("no new card today")
+        reasons = card_reasons(latest[0], stores, DEFAULT_MOMENTUM)
+        outbox.append(reasons_text(latest[0], reasons))
+        return StepOutcome(f"{len(reasons)} lines explained")
+
+    return Step("card_reasons", card_reasons_run)
