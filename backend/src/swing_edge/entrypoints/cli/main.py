@@ -134,7 +134,7 @@ from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseS
 from swing_edge.infrastructure.market_data.yfinance_indices import YFinanceIndexSource
 from swing_edge.infrastructure.notifications.telegram import TelegramNotifier
 from swing_edge.infrastructure.persistence import migrations
-from swing_edge.infrastructure.persistence.backup import backup_sqlite
+from swing_edge.infrastructure.persistence.backup import backup_sqlite, restore_backup
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlBanRepository,
@@ -1118,12 +1118,28 @@ def backtest_momentum_dd(
 
 @app.command("backup")
 def backup() -> None:
-    """Copy the database to data/backups/ (keeps the newest 7)."""
+    """Compressed copy of the database to data/backups/ (keeps the newest 7)."""
     settings = get_settings()
     saved = backup_sqlite(
         settings.database_url, settings.data_dir / "backups", market_date(SystemClock().now())
     )
     typer.echo(f"Backup written: {saved}")
+
+
+@app.command("restore")
+def restore(
+    backup_file: Annotated[
+        Path, typer.Argument(exists=True, dir_okay=False, help="A .db.gz backup.")
+    ],
+    target: Annotated[Path, typer.Argument(help="New database file to write (must not exist).")],
+) -> None:
+    """Unpack a compressed backup into a new database file; swap it in yourself."""
+    try:
+        restore_backup(backup_file, target)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Restored to {target}. Point SWING_DB_URL at it, or replace data/swing_edge.db.")
 
 
 @paper_app.command("init")

@@ -59,6 +59,10 @@ Other agreed points:
 
 ## Log
 
+### 2026-12-14 — L9 guards + compressed backups
+- L9: `no_pump` filter (one-day jump > 10% + volume > 3x 20-day average + delivery < 30%, flags last 20 days; no delivery data = not flagged) and `market_guard` breadth (< 50% above 200-day average) / vix_rising (VIX +20% in 10 days) as extra no-new-buys days. Commit `8c8c161`. Three real trials running.
+- Backups now gzip-compressed: real copy 601 MB vs ~1.75 GB database; `swing-edge restore FILE NEW.db`. 7 copies ≈ 4.2 GB instead of ~12 GB. L8 commit `0f72a00`.
+
 ### 2026-12-14 — Lab L7: the AI proposes specs
 - `lab propose "idea"`: Gemini then Ollama fill the spec form (catalogue names only, limits enforced, never sees results); spec saved with `proposed_by`; `lab run` counts it as an LLM trial. Commit before: `11e3ba6` (T5).
 

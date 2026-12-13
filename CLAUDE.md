@@ -107,7 +107,8 @@ cd backend && uv run --group ai swing-edge ai news INFY   # one stock: latest fi
 cd backend && uv run --group ai swing-edge ai check INFY  # one stock: AI news check (informs only)
 cd backend && uv run --group ai swing-edge ai picks --make   # AI pick list (ADR 0008, untested); --score = paper scorecard
 cd backend && uv run --group ai swing-edge ai plan --make    # AI full plan (ADR 0009 C, untested, hard limits); --score
-cd backend && uv run swing-edge lab example | run FILE | baseline | trials   # AI strategy lab (ADR 0007)
+cd backend && uv run swing-edge lab example | run FILE | baseline | trials | propose "idea"   # AI strategy lab (ADR 0007)
+cd backend && uv run swing-edge backup   # compressed copy (.db.gz, newest 7 kept); restore: swing-edge restore FILE NEW.db
 cd backend && uv run swing-edge ai dataset --start 2016-01-01 --end 2026-11-30  # re-ranker training rows
 cd backend && uv run --group ai swing-edge ai rerank-gate --start 2016-01-01 --end 2026-11-30  # Gate AI-1
 # torch (FinBERT) and LightGBM must never load in the same process on macOS (OpenMP clash).

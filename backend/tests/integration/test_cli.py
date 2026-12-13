@@ -227,7 +227,12 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert "Telegram not configured" in result.output
     assert "Backup: swing_edge_" in result.output
     one = runner.invoke(app, ["backup"])
-    assert one.exit_code == 0 and "Backup written" in one.output
+    assert one.exit_code == 0 and "Backup written" in one.output and ".db.gz" in one.output
+    packed = next((tmp_path / "data" / "backups").glob("*.db.gz"))
+    restored = runner.invoke(app, ["restore", str(packed), str(tmp_path / "back.db")])
+    assert restored.exit_code == 0 and (tmp_path / "back.db").exists()
+    again = runner.invoke(app, ["restore", str(packed), str(tmp_path / "back.db")])
+    assert again.exit_code == 1 and "exists" in again.output
     assert "OK       load" in result.output
     log = runner.invoke(app, ["jobs", "--limit", "20"])
     assert "daily:validate" in log.output
