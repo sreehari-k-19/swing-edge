@@ -253,11 +253,22 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-13. Reuses `stock_feature_panels` (made public in `domain/ai/dataset.py`). A vol group under 50 stocks is z-scored against the whole universe (merge). News and results panels raise `MissingDataError` until loaded. 8 tests.
 - [x] **Step L3 — `scores` hook in `MomentumConfig`** — Done when: v2-as-spec equity = plain v2 equity
   - Note: done 2026-12-13. `MomentumConfig.scores` replaces the momentum panel; `lab_data.lab_inputs_from(BacktestData)` builds lab inputs from the same bars. Test: 30-stock random market, 4 years, equity, costs and exits identical.
-- [ ] **Step L4 — Gate (deflated Sharpe) + walk-forward** — Done when: DSR worked example + gate table tests pass
+- [x] **Step L4 — Gate (deflated Sharpe) + walk-forward** — Done when: DSR worked example + gate table tests pass
+  - Note: done 2026-12-13. `domain/lab/gate.py` (expected max Sharpe by luck, DSR, `lab_gate` = v2 Gate B + beats v2 + DSR ≥ 0.95 + stable). `lab_validation.py`: ±20% variants (clamped, duplicates dropped), walk-forward on the v2 windows with v2 baseline, `lab_checks` builds the gate table. Worked example: monthly Sharpe 0.2 over 96 months = 0.973 alone, 0.648 after 10 trials.
 - [ ] **Step L5 — Trial log + 50/quarter budget** — Done when: 51st counted trial refused
 - [ ] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
 - [ ] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
 - [ ] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end
+
+---
+
+## AI trade plan (ADR 0009)
+
+- [ ] **Step T1 — Advice notes (A)** — Done when: picks carry timing/size/stop/hold notes, stored and shown; formula values unchanged
+- [ ] **Step T2 — Lab exit/size rules (B)** — Done when: spec has stop %, hold months, size mode; defaults reproduce v2 exactly; trailing stop gap-fill test
+- [ ] **Step T3 — AI full plan model + limits (C)** — Done when: out-of-bounds size/stop/hold/entry rejected; totals ≤ 100%
+- [ ] **Step T4 — Plan simulator + scorecard (C)** — Done when: stop at next open (gap at open), multi-month holds, weights, costs; tested on fixtures
+- [ ] **Step T5 — Wiring + dashboard (C)** — Done when: `ai plan --make/--score`, month-end step, API, dashboard section
 
 ---
 
