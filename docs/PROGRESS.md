@@ -21,7 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **Paper trading: deferred by the user** until all features are complete (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). Next: T2–T5 (ADR 0009), then L7–L8. T1 done. Research only; does not delay paper trading.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). Next: T3–T5 (ADR 0009), then L7–L8. T1, T2 done. Research only; does not delay paper trading.
 4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
@@ -58,6 +58,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — T2: lab exit and size rules (ADR 0009 B)
+- Trailing stop (sell at the next open after a close X% below the high since buying; gaps fill at the open), hold 1–3 months (rebalance every N month-ends), inverse-volatility sizing for new buys. Spec fields with limits; defaults reproduce v2 exactly. 614 tests. Commit before: `05a3474` (T1). First counted lab trial started: v2 + 20% trailing stop.
 
 ### 2026-12-13 — T1: AI advice notes (ADR 0009 A)
 - Picks may carry advice (timing now/wait + why, size normal/smaller + why, stop idea in words, hold idea); strict parsing (e.g. "buy at 432" as timing is rejected); stored; shown on the card, CLI and dashboard; the scorecard reports average and worst return per advice value. Commit before: `88454f9` (L6).

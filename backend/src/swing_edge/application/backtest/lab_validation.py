@@ -18,7 +18,9 @@ from swing_edge.domain.lab.gate import deflated_sharpe, lab_gate
 from swing_edge.domain.lab.score import LabInputs, composite_scores
 from swing_edge.domain.lab.spec import (
     MAX_BUFFER_RANK,
+    MAX_STOP_PCT,
     MAX_TOP_N,
+    MIN_STOP_PCT,
     MIN_TOP_N,
     StrategySpec,
     WeightedBlock,
@@ -78,6 +80,9 @@ def _candidates(spec: StrategySpec) -> list[tuple[str, StrategySpec]]:
         )
         buffer = min(MAX_BUFFER_RANK, max(spec.top_n, round(spec.buffer_rank * factor)))
         found.append(_try(f"buffer {label}", spec, buffer_rank=buffer))
+        if spec.stop_pct is not None:
+            stop = min(MAX_STOP_PCT, max(MIN_STOP_PCT, spec.stop_pct * factor))
+            found.append(_try(f"stop {label}", spec, stop_pct=round(stop, 4)))
         for i, b in enumerate(spec.blocks):
             blocks = _scaled(spec.blocks, i, factor)
             found.append(_try(f"weight {b.block.value} {label}", spec, blocks=blocks))
@@ -121,6 +126,9 @@ def lab_walk_forward(
             base,
             params=spec_params(v, base.params),
             scores=composite_scores(v, inputs, spec_params(v, base.params)),
+            stop_pct=v.stop_pct,
+            rebalance_every=v.hold_months,
+            size_mode=v.size_mode.value,
         )
         for name, v in chosen_from.items()
     }

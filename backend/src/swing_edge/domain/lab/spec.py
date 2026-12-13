@@ -22,6 +22,9 @@ MAX_BUFFER_RANK = 40
 MAX_BLOCKS = 4
 MAX_NAME = 60
 MAX_IDEA = 500
+# ADR 0009 option B: fixed-formula exit and size rules
+MIN_STOP_PCT, MAX_STOP_PCT = 0.10, 0.30
+MIN_HOLD_MONTHS, MAX_HOLD_MONTHS = 1, 3
 
 
 class Block(StrEnum):
@@ -44,6 +47,11 @@ class Filter(StrEnum):
     ABOVE_DMA200 = "above_dma200"
     VOL_BELOW_80PCTL = "vol_below_80pctl"  # drop the most volatile 20% of the universe
     NO_RESULTS_10D = "no_results_10d"  # no known results date in the next 10 days
+
+
+class SizeMode(StrEnum):
+    EQUAL = "equal"
+    INVERSE_VOL = "inverse_vol"  # calmer stocks get more money (1 / 60-day volatility)
 
 
 class GroupBy(StrEnum):
@@ -83,6 +91,9 @@ class StrategySpec:
     group_weights: tuple[tuple[str, tuple[WeightedBlock, ...]], ...] = ()
     top_n: int = TOP_N
     buffer_rank: int = BUFFER_RANK
+    stop_pct: float | None = None  # trailing stop below the high since buying
+    hold_months: int = 1  # rebalance every N month-ends
+    size_mode: SizeMode = SizeMode.EQUAL
 
     def __post_init__(self) -> None:
         if not self.name.strip() or len(self.name) > MAX_NAME:
@@ -97,6 +108,12 @@ class StrategySpec:
             )
         if len(set(self.filters)) != len(self.filters):
             raise InvalidModelError("a filter is listed twice")
+        if self.stop_pct is not None and not MIN_STOP_PCT <= self.stop_pct <= MAX_STOP_PCT:
+            raise InvalidModelError(
+                f"stop_pct {self.stop_pct} outside {MIN_STOP_PCT}-{MAX_STOP_PCT}"
+            )
+        if not MIN_HOLD_MONTHS <= self.hold_months <= MAX_HOLD_MONTHS:
+            raise InvalidModelError(f"hold_months {self.hold_months} outside 1-3")
         self._check_scoring()
 
     def _check_scoring(self) -> None:
@@ -148,7 +165,19 @@ def spec_to_dict(spec: StrategySpec) -> dict[str, Any]:
         "group_weights": {g: _blocks_dict(b) for g, b in spec.group_weights},
         "top_n": spec.top_n,
         "buffer_rank": spec.buffer_rank,
-    }
+    } | _rules_dict(spec)
+
+
+def _rules_dict(spec: StrategySpec) -> dict[str, Any]:
+    """Exit/size rules, only when not the default (keeps older spec hashes unchanged)."""
+    out: dict[str, Any] = {}
+    if spec.stop_pct is not None:
+        out["stop_pct"] = spec.stop_pct
+    if spec.hold_months != MIN_HOLD_MONTHS:
+        out["hold_months"] = spec.hold_months
+    if spec.size_mode is not SizeMode.EQUAL:
+        out["size_mode"] = spec.size_mode.value
+    return out
 
 
 def spec_from_dict(data: dict[str, Any]) -> StrategySpec:
@@ -165,6 +194,9 @@ def spec_from_dict(data: dict[str, Any]) -> StrategySpec:
             ),
             top_n=int(data.get("top_n", TOP_N)),
             buffer_rank=int(data.get("buffer_rank", BUFFER_RANK)),
+            stop_pct=float(data["stop_pct"]) if data.get("stop_pct") is not None else None,
+            hold_months=int(data.get("hold_months", MIN_HOLD_MONTHS)),
+            size_mode=SizeMode(data.get("size_mode", SizeMode.EQUAL.value)),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise InvalidModelError(f"bad spec: {exc}") from exc

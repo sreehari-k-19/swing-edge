@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 import pandas as pd
+import pytest
 
 from swing_edge.application.backtest.lab_data import lab_inputs_from
 from swing_edge.application.backtest.lab_validation import (
@@ -85,3 +86,11 @@ def test_gate_table_from_a_fixture_run() -> None:
     by_name = {c.name: c for c in checks}
     assert not by_name["beats_momentum_v2"].passed  # v2 itself never beats v2
     assert 0.0 <= by_name["deflated_sharpe"].value <= 1.0
+
+
+def test_stop_variants() -> None:
+    v = spec_variants(replace(momentum_v2_spec(), stop_pct=0.2))
+    assert v["stop -20%"].stop_pct == pytest.approx(0.16)
+    assert v["stop +20%"].stop_pct == pytest.approx(0.24)
+    low = spec_variants(replace(momentum_v2_spec(), stop_pct=0.1))
+    assert "stop -20%" not in low  # 0.08 clamps to 0.10 = base

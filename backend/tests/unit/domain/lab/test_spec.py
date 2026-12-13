@@ -10,6 +10,7 @@ from swing_edge.domain.lab.spec import (
     Block,
     Filter,
     GroupBy,
+    SizeMode,
     StrategySpec,
     WeightedBlock,
     groups_of,
@@ -106,3 +107,14 @@ def test_dict_round_trip_and_bad_input() -> None:
         spec_from_dict(data)
     with pytest.raises(InvalidModelError):
         spec_from_dict({"name": "x"})
+
+
+def test_exit_and_size_rules() -> None:
+    v2 = momentum_v2_spec()
+    assert spec_hash(v2) == "8e8de0ebcdaa4701"  # unchanged by the new optional fields
+    rules = replace(v2, stop_pct=0.2, hold_months=2, size_mode=SizeMode.INVERSE_VOL)
+    assert spec_hash(rules) != spec_hash(v2)
+    assert spec_from_dict(spec_to_dict(rules)) == rules
+    for bad in ({"stop_pct": 0.05}, {"stop_pct": 0.5}, {"hold_months": 4}, {"hold_months": 0}):
+        with pytest.raises(InvalidModelError):
+            replace(v2, **bad)
