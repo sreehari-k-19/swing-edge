@@ -50,6 +50,7 @@ from swing_edge.infrastructure.ai.finbert import FinbertScorer, ai_libraries_ins
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
+    read_confirmed_gaps,
     read_manual_actions,
     write_suspects,
 )
@@ -143,8 +144,9 @@ def daily_chain(
             manual + exchange.actions_between(ACTIONS_FROM, today),
             fallback,
         )
+        confirmed = read_confirmed_gaps(settings.data_dir / "manual" / "confirmed_gaps.csv")
         write_suspects(
-            settings.data_dir / "review" / "corp_action_suspects.csv", report.unexplained
+            settings.data_dir / "review" / "corp_action_suspects.csv", report.unexplained, confirmed
         )
         return StepOutcome(f"{report.actions} actions, {len(report.unexplained)} unclear gaps")
 

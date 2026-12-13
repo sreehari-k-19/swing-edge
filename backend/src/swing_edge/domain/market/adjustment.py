@@ -43,6 +43,8 @@ class GapClass(StrEnum):
 class ActionKind(StrEnum):
     SPLIT = "split"
     BONUS = "bonus"
+    DEMERGER = "demerger"  # value moved to a new company: the price ratio adjusts
+    SPECIAL_DIVIDEND = "special_dividend"  # large cash payout: the price ratio adjusts
 
 
 @dataclass(frozen=True, slots=True)

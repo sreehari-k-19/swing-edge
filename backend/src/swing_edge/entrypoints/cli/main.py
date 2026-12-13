@@ -57,6 +57,8 @@ from swing_edge.application.use_cases.load_events import load_events
 from swing_edge.application.use_cases.news_checks import (
     NewsCheckStores,
     checks_text,
+    inputs_for,
+    run_checks,
     run_news_checks,
 )
 from swing_edge.application.use_cases.paper import make_card, paper_report, paper_status
@@ -64,6 +66,7 @@ from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.score_news import score_news
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
+from swing_edge.application.use_cases.symbol_news import news_text, symbol_news
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
 from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import Settings, get_settings
@@ -97,6 +100,7 @@ from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
+    read_confirmed_gaps,
     read_manual_actions,
     write_manual_template,
     write_suspects,
@@ -273,7 +277,8 @@ def adjust(
         fallback,
         only=symbol,
     )
-    write_suspects(review_csv, report.unexplained)
+    confirmed = read_confirmed_gaps(settings.data_dir / "manual" / "confirmed_gaps.csv")
+    write_suspects(review_csv, report.unexplained, confirmed)
     typer.echo(
         f"{report.symbols} symbols, {report.actions} actions applied "
         f"({report.auto_adjusted} auto from split-like gaps), "
@@ -502,6 +507,65 @@ def _echo_rerank(results: dict[str, RerankResult], tried: int) -> None:
         typer.echo(
             f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
         )
+
+
+def _scorer_or_none(settings: Settings) -> FinbertScorer | None:
+    try:
+        return FinbertScorer(settings.finbert_model)
+    except ConfigError as exc:
+        typer.echo(f"Sentiment not scored: {exc}", err=True)
+        return None
+
+
+@ai_app.command("news")
+def ai_news(
+    symbol: Annotated[str, typer.Argument(help="NSE symbol, e.g. INFY.")],
+    days: Annotated[int, typer.Option(min=1, max=365, help="Days of filings to show.")] = 30,
+    fetch: Annotated[bool, typer.Option(help="Download the latest NSE filings first.")] = True,
+) -> None:
+    """One stock's latest filings with FinBERT mood (scored on the spot). Informs only."""
+    settings, clock = get_settings(), SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    code = symbol.strip().upper()
+    with ArchiveClient() as client:
+        source = (
+            NseAnnouncementSource(client, RawCache(settings.data_dir / "raw"), clock)
+            if fetch
+            else None
+        )
+        result = symbol_news(
+            code,
+            market_date(clock.now()),
+            SqlNewsRepository(sessions),
+            source=source,
+            scorer=_scorer_or_none(settings),
+            days=days,
+        )
+    typer.echo(news_text(result, days))
+
+
+@ai_app.command("check")
+def ai_check(
+    symbol: Annotated[str, typer.Argument(help="NSE symbol, e.g. INFY.")],
+) -> None:
+    """AI news check (Gemini, then Ollama) for any one stock, on today's filings. Informs only."""
+    settings, clock = get_settings(), SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    analysts = build_analysts(settings)
+    if not analysts:
+        typer.echo("No analyst configured: set SWING_LLM_ORDER and a Gemini key.", err=True)
+        raise typer.Exit(code=1)
+    code, today = symbol.strip().upper(), market_date(clock.now())
+    news = SqlNewsRepository(sessions)
+    with ArchiveClient() as client:
+        source = NseAnnouncementSource(client, RawCache(settings.data_dir / "raw"), clock)
+        symbol_news(code, today, news, source=source, scorer=_scorer_or_none(settings))
+    prices, universe = SqlPriceRepository(sessions), SqlUniverseRepository(sessions)
+    last = prices.latest_trade_date() or today
+    ranks = momentum_ranks(prices, universe, last, DEFAULT_MOMENTUM)
+    stores = NewsCheckStores(news, SqlEventRepository(sessions), SqlNewsCheckRepository(sessions))
+    report = run_checks(inputs_for({code}, today, stores, ranks, live=True), stores, analysts)
+    typer.echo(checks_text(today, report, title=f"AI news check for {code} on {today}"))
 
 
 @ai_app.command("check-card")

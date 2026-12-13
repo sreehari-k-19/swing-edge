@@ -4,7 +4,7 @@ The card is never changed. Analysts are tried in order (Gemini, then Ollama); a 
 already stored for the same facts is reused, so the same question is never sent twice.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -44,9 +44,24 @@ def check_inputs(
     card: RebalanceCard, stores: NewsCheckStores, ranks: Mapping[str, int]
 ) -> list[NewsCheckInput]:
     """Facts for each buy, known by the card's close (point-in-time)."""
-    day = card.as_of
-    symbols = {line.symbol for line in card.buys}
-    news = stores.news.news_for(symbols, day - timedelta(days=NEWS_DAYS), day)
+    return inputs_for({line.symbol for line in card.buys}, card.as_of, stores, ranks)
+
+
+def inputs_for(
+    symbols: Set[str],
+    day: date,
+    stores: NewsCheckStores,
+    ranks: Mapping[str, int],
+    *,
+    live: bool = False,
+) -> list[NewsCheckInput]:
+    """Facts for each symbol, known by `day` (point-in-time).
+
+    `live=True` (a check run now, not a backtest) also includes filings made after
+    today's close, which count as known tomorrow.
+    """
+    last = day + timedelta(days=1) if live else day
+    news = stores.news.news_for(symbols, day - timedelta(days=NEWS_DAYS), last)
     events = stores.events.events_between(day, day + timedelta(days=EVENT_DAYS))
     out = []
     for s in sorted(symbols):
@@ -69,10 +84,17 @@ def run_news_checks(
     analysts: Sequence[NewsAnalyst],
     ranks: Mapping[str, int],
 ) -> NewsCheckReport:
+    return run_checks(check_inputs(card, stores, ranks), stores, analysts)
+
+
+def run_checks(
+    inputs: Sequence[NewsCheckInput], stores: NewsCheckStores, analysts: Sequence[NewsAnalyst]
+) -> NewsCheckReport:
+    """Check each input: reuse a stored answer for the same facts, else ask analysts in order."""
     checks: list[NewsCheck] = []
     failed: list[str] = []
     asked = 0
-    for inp in check_inputs(card, stores, ranks):
+    for inp in inputs:
         cached = stores.checks.get(prompt_hash(build_prompt(inp)))
         if cached is not None:
             checks.append(cached)
@@ -96,9 +118,10 @@ def _ask(inp: NewsCheckInput, analysts: Sequence[NewsAnalyst]) -> NewsCheck | No
     return None
 
 
-def checks_text(as_of: date, report: NewsCheckReport) -> str:
-    """Telegram text. Shadow mode: says plainly that nothing on the card changes."""
-    lines = [f"AI news check for the {as_of} card (shadow mode: changes nothing)"]
+def checks_text(as_of: date, report: NewsCheckReport, title: str | None = None) -> str:
+    """Telegram / CLI text. Shadow mode: says plainly that nothing changes."""
+    head = title or f"AI news check for the {as_of} card"
+    lines = [f"{head} (shadow mode: changes nothing)"]
     order = {"risk_flag": 0, "caution": 1, "confirm": 2}
     for c in sorted(report.checks, key=lambda c: (order[c.verdict.value], c.symbol)):
         flags = f" [{', '.join(f.value for f in c.red_flags)}]" if c.red_flags else ""

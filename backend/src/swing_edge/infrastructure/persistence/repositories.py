@@ -859,10 +859,12 @@ class SqlNewsRepository:
             query = query.where(t.symbol.in_(sorted(symbols)))
         return self._items(query.order_by(t.published_at, t.uid))
 
-    def unscored(self, limit: int) -> list[NewsItem]:
+    def unscored(self, limit: int, symbols: Set[str] | None = None) -> list[NewsItem]:
         t = NewsRow
-        query = select(t).where(t.sentiment_label.is_(None)).order_by(t.id).limit(limit)
-        return self._items(query)
+        query = select(t).where(t.sentiment_label.is_(None))
+        if symbols is not None:
+            query = query.where(t.symbol.in_(sorted(symbols)))
+        return self._items(query.order_by(t.known_from.desc(), t.id.desc()).limit(limit))
 
     def set_sentiment(self, scores: Mapping[str, Sentiment]) -> None:
         t = NewsRow
