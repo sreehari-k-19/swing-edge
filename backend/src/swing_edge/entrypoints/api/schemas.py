@@ -107,3 +107,35 @@ class NewsStatusOut(BaseModel):
     filings: int
     scored: int
     latest: date | None
+
+
+class AiPickOut(BaseModel):
+    symbol: str
+    conviction: float
+    reasons_for: list[str]
+    reasons_against: list[str]
+    risks: list[str]
+    summary: str
+
+
+class AiPickListOut(BaseModel):
+    as_of: date
+    regime: str | None
+    model: str
+    weight: float  # equal weight per pick (fixed formula, ADR 0008)
+    picks: list[AiPickOut]
+
+
+class PickPeriodOut(BaseModel):
+    as_of: date
+    fill_day: date
+    exit_day: date
+    symbols: list[str]
+    ret: float
+    is_open: bool
+
+
+class PickScorecardOut(BaseModel):
+    periods: list[PickPeriodOut]
+    ai_total: float | None
+    benchmark_total: float | None  # Nifty 200 over the same span

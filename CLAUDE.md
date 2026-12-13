@@ -11,6 +11,7 @@ Read first, in this order:
 5. `docs/phase-2-ai-decision-engine.md`: the AI decision engine plan (after Phase 1.5).
 6. `docs/strategy-proposal-v2.md` + ADR 0005: **the live strategy is now monthly momentum (v2)**; the swing setups are research only.
 7. `docs/phase-ai-strategy-lab.md` + ADR 0007: AI strategy lab (research only; the LLM fills a typed spec, never writes code).
+8. ADR 0008: AI pick list. The AI may choose 5 stocks from the momentum top 40 for a separate, "untested" list tracked on paper; sizing, entry and holding stay fixed formulas.
 
 ## 1. Working the build steps
 
@@ -61,7 +62,7 @@ Read first, in this order:
 - **No look-ahead bias:** a signal on day T uses data up to T's close only. Fills happen at T+1 open or later. Gaps past the stop fill at the open price. Fundamentals count as known 60 days after quarter end.
 - Use the point-in-time universe, including delisted stocks.
 - Risk rules override signals. Never loosen a risk limit to get more trades.
-- The AI never sets entry, stop, target or quantity. LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
+- The AI never sets entry, stop, target or quantity. (ADR 0008: it may choose stocks for the separate, untested AI pick list only.) LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
 - Do not change strategy weights or thresholds without a walk-forward test and the user's approval.
 - No promises of returns in UI text, alerts or docs.
 
@@ -103,6 +104,7 @@ make setup-ai   # optional AI libraries (torch, transformers); make check-ai run
 cd backend && uv run --group ai swing-edge ai sentiment  # FinBERT on unscored news, newest first (resumable)
 cd backend && uv run --group ai swing-edge ai news INFY   # one stock: latest filings + mood (informs only)
 cd backend && uv run --group ai swing-edge ai check INFY  # one stock: AI news check (informs only)
+cd backend && uv run --group ai swing-edge ai picks --make   # AI pick list (ADR 0008, untested); --score = paper scorecard
 cd backend && uv run swing-edge ai dataset --start 2016-01-01 --end 2026-11-30  # re-ranker training rows
 cd backend && uv run --group ai swing-edge ai rerank-gate --start 2016-01-01 --end 2026-11-30  # Gate AI-1
 # torch (FinBERT) and LightGBM must never load in the same process on macOS (OpenMP clash).

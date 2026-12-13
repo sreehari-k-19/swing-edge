@@ -40,6 +40,26 @@ const RESPONSES: Record<string, [number, unknown]> = {
     },
   ],
   "/api/ai/news/status": [200, { filings: 982712, scored: 220000, latest: "2026-12-13" }],
+  "/api/ai/picks": [
+    200,
+    {
+      as_of: "2026-11-30",
+      regime: "bullish",
+      model: "ollama:qwen3:8b",
+      weight: 0.2,
+      picks: [
+        { symbol: "XYZ", conviction: 0.8, reasons_for: ["steady trend"], reasons_against: ["high volatility"], risks: ["results soon"], summary: "Strong and steady." },
+      ],
+    },
+  ],
+  "/api/ai/picks/scorecard": [
+    200,
+    {
+      periods: [{ as_of: "2026-10-30", fill_day: "2026-11-02", exit_day: "2026-12-01", symbols: ["XYZ"], ret: 0.031, is_open: false }],
+      ai_total: 0.031,
+      benchmark_total: 0.012,
+    },
+  ],
   "/api/alerts": [
     200,
     [{ day: "2026-12-11", kind: "holding_crash", symbol: "ABC", urgency: "urgent", text: "ABC fell 12%." }],
@@ -86,6 +106,18 @@ test("health and performance pages render", async () => {
   expect(await screen.findByText("OK")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Performance" }));
   expect(await screen.findByText(/Not enough paper history/)).toBeInTheDocument();
+});
+
+test("AI picks page shows the untested banner, picks and scorecard", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "AI picks" }));
+  expect(screen.getByText(/Untested AI stock suggestions/)).toBeInTheDocument();
+  expect(screen.getByText("Untested AI suggestions.")).toBeInTheDocument();
+  expect(await screen.findByText("XYZ", { selector: "h3" })).toBeInTheDocument();
+  expect(screen.getByRole("meter", { name: "Conviction" })).toHaveAttribute("aria-valuenow", "80");
+  expect(screen.getByText("high volatility")).toBeInTheDocument();
+  expect(await screen.findByText("+1.2%")).toBeInTheDocument();
+  expect(screen.getAllByText("+3.1%").length).toBeGreaterThan(0);
 });
 
 test("API down shows an alert", async () => {

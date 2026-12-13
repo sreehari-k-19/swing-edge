@@ -218,6 +218,7 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert "SKIPPED  sentiment" in result.output
     assert "SKIPPED  news_check" in result.output
     assert "SKIPPED  card_reasons" in result.output
+    assert "SKIPPED  ai_picks" in result.output
     assert "Telegram not configured" in result.output
     assert "Backup: swing_edge_" in result.output
     one = runner.invoke(app, ["backup"])
@@ -269,5 +270,7 @@ def test_paper_commands(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert "card 2026-11-30" in runner.invoke(app, ["journal", "list"]).output
     assert runner.invoke(app, ["paper", "report"]).exit_code == 1  # no equity marks yet
     assert "No card yet" in runner.invoke(app, ["ai", "check-card"]).output
+    assert "No AI pick list yet" in runner.invoke(app, ["ai", "picks"]).output
+    assert "No AI pick lists to score" in runner.invoke(app, ["ai", "picks", "--score"]).output
     quiet = runner.invoke(app, ["morning"])
     assert quiet.exit_code == 0 and "No pending card" in quiet.output

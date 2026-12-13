@@ -35,6 +35,12 @@ from swing_edge.application.backtest.walk_forward import (
 )
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.ai_dataset import DatasetStores, momentum_dataset
+from swing_edge.application.use_cases.ai_picks import (
+    PickScorecard,
+    PickStores,
+    make_pick_list,
+    pick_scorecard,
+)
 from swing_edge.application.use_cases.alerts import momentum_ranks, morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
@@ -72,11 +78,12 @@ from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import Settings, get_settings
 from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.ai.picks import pick_list_text
 from swing_edge.domain.ai.ranker import DEFAULT_RANKER, gate_ai1, ranker_variants
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
-from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
+from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, NIFTY_200, is_equity_isin
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import RebalanceCard
 from swing_edge.domain.portfolio.stats import (
@@ -93,7 +100,7 @@ from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
-from swing_edge.entrypoints.jobs.analysts import build_analysts
+from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
 from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
@@ -139,6 +146,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
+    SqlPickListRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -566,6 +574,64 @@ def ai_check(
     stores = NewsCheckStores(news, SqlEventRepository(sessions), SqlNewsCheckRepository(sessions))
     report = run_checks(inputs_for({code}, today, stores, ranks, live=True), stores, analysts)
     typer.echo(checks_text(today, report, title=f"AI news check for {code} on {today}"))
+
+
+@ai_app.command("picks")
+def ai_picks_cmd(
+    make: Annotated[
+        bool, typer.Option(help="Ask the AI for a new list from the latest close.")
+    ] = False,
+    score: Annotated[bool, typer.Option(help="Show the paper scorecard of all lists.")] = False,
+) -> None:
+    """AI pick list (ADR 0008): untested, tracked on paper. You check every pick yourself."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    prices = SqlPriceRepository(sessions)
+    stores = PickStores(
+        prices,
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlPickListRepository(sessions),
+    )
+    if score:
+        _echo_scorecard(pick_scorecard(stores, CostModel(), NIFTY_200))
+        return
+    if make:
+        day = prices.latest_trade_date()
+        pickers = build_pickers(settings)
+        if day is None or not pickers:
+            typer.echo(
+                "Need price data and an AI model (SWING_LLM_ORDER, Ollama or a Gemini key).",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        picks = make_pick_list(day, stores, pickers, DEFAULT_MOMENTUM)
+        if picks is None:
+            typer.echo(
+                "AI not run: no model answered (is Ollama open, or a Gemini key set?).", err=True
+            )
+            raise typer.Exit(code=1)
+        typer.echo(pick_list_text(picks))
+        return
+    lists = stores.lists.all()
+    if not lists:
+        typer.echo("No AI pick list yet. Make one with `swing-edge ai picks --make`.")
+        return
+    typer.echo(pick_list_text(lists[-1]))
+
+
+def _echo_scorecard(card: PickScorecard) -> None:
+    if not card.periods:
+        typer.echo("No AI pick lists to score yet.")
+        return
+    for p in card.periods:
+        state = "open, marked at the last close" if p.is_open else f"sold {p.exit_day}"
+        typer.echo(f"  {p.as_of} picks {', '.join(p.symbols)}: {p.ret:+.1%} ({state})")
+    ai = card.equity.iloc[-1] - 1
+    bench = card.benchmark.iloc[-1] - 1 if not card.benchmark.empty else float("nan")
+    typer.echo(f"AI picks total {ai:+.1%} vs Nifty 200 {bench:+.1%} (after costs; untested).")
 
 
 @ai_app.command("check-card")

@@ -183,6 +183,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Picks
+         * @description The latest AI pick list (ADR 0008): untested; you check every pick yourself.
+         */
+        get: operations["ai_picks_ai_picks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/picks/scorecard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Picks Scorecard
+         * @description Paper scorecard of every AI pick list vs Nifty 200 (after costs).
+         */
+        get: operations["ai_picks_scorecard_ai_picks_scorecard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -198,6 +238,37 @@ export interface components {
             reasons: components["schemas"]["ReasonOut"][];
             /** Checks */
             checks: components["schemas"]["NewsCheckOut"][];
+        };
+        /** AiPickListOut */
+        AiPickListOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Regime */
+            regime: string | null;
+            /** Model */
+            model: string;
+            /** Weight */
+            weight: number;
+            /** Picks */
+            picks: components["schemas"]["AiPickOut"][];
+        };
+        /** AiPickOut */
+        AiPickOut: {
+            /** Symbol */
+            symbol: string;
+            /** Conviction */
+            conviction: number;
+            /** Reasons For */
+            reasons_for: string[];
+            /** Reasons Against */
+            reasons_against: string[];
+            /** Risks */
+            risks: string[];
+            /** Summary */
+            summary: string;
         };
         /** AlertOut */
         AlertOut: {
@@ -350,6 +421,39 @@ export interface components {
             return_pct: number;
             /** Positions */
             positions: components["schemas"]["PositionOut"][];
+        };
+        /** PickPeriodOut */
+        PickPeriodOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Fill Day
+             * Format: date
+             */
+            fill_day: string;
+            /**
+             * Exit Day
+             * Format: date
+             */
+            exit_day: string;
+            /** Symbols */
+            symbols: string[];
+            /** Ret */
+            ret: number;
+            /** Is Open */
+            is_open: boolean;
+        };
+        /** PickScorecardOut */
+        PickScorecardOut: {
+            /** Periods */
+            periods: components["schemas"]["PickPeriodOut"][];
+            /** Ai Total */
+            ai_total: number | null;
+            /** Benchmark Total */
+            benchmark_total: number | null;
         };
         /** PositionOut */
         PositionOut: {
@@ -619,6 +723,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewsStatusOut"];
+                };
+            };
+        };
+    };
+    ai_picks_ai_picks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPickListOut"];
+                };
+            };
+        };
+    };
+    ai_picks_scorecard_ai_picks_scorecard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickScorecardOut"];
                 };
             };
         };

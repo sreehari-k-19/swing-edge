@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import ChainResult, Step, StepOutcome, run_chain
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
+from swing_edge.application.use_cases.ai_picks import PickStores, make_pick_list
 from swing_edge.application.use_cases.alerts import AlertStores, evening_alerts, momentum_ranks
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
@@ -42,10 +43,11 @@ from swing_edge.core.clock import Clock, market_date
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import DataSourceError
 from swing_edge.core.log import get_logger
+from swing_edge.domain.ai.picks import pick_list_text
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import is_month_end
 from swing_edge.domain.risk.costs import CostModel
-from swing_edge.entrypoints.jobs.analysts import build_analysts
+from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers
 from swing_edge.infrastructure.ai.finbert import FinbertScorer, ai_libraries_installed
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
@@ -84,6 +86,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
+    SqlPickListRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -327,8 +330,8 @@ def news_steps(
     universe: SqlUniverseRepository,
     paper: SqlPaperRepository,
     messages: list[str] | None,
-) -> tuple[Step, Step, Step]:
-    """Phase 2: NSE filings, FinBERT sentiment (needs the `ai` group), news check on a new card."""
+) -> tuple[Step, Step, Step, Step]:
+    """Phase 2: filings, FinBERT, news check on a new card, AI pick list (ADR 0008)."""
     repo = SqlNewsRepository(ctx.sessions)
     outbox = messages if messages is not None else []
 
@@ -366,7 +369,31 @@ def news_steps(
             f"{len(report.checks)} checked ({report.asked} asked), {len(report.failed)} not run"
         )
 
-    return Step("news", news), Step("sentiment", sentiment), Step("news_check", news_check)
+    def ai_picks() -> StepOutcome:
+        latest = paper.latest_card()
+        prices = SqlPriceRepository(ctx.sessions)
+        if latest is None or latest[0].as_of != prices.latest_trade_date():
+            return StepOutcome("no new card today")
+        pickers = build_pickers(ctx.settings)
+        if not pickers:
+            return StepOutcome("not run: no analyst configured (SWING_LLM_ORDER)")
+        stores = PickStores(
+            prices, universe, SqlIndexRepository(ctx.sessions), repo,
+            SqlEventRepository(ctx.sessions), SqlPickListRepository(ctx.sessions),
+        )  # fmt: skip
+        picks = make_pick_list(latest[0].as_of, stores, pickers, DEFAULT_MOMENTUM)
+        if picks is None:
+            outbox.append(f"AI picks for {latest[0].as_of}: AI not run (no model answered).")
+            return StepOutcome("AI not run")
+        outbox.append(pick_list_text(picks))
+        return StepOutcome(f"{len(picks.picks)} picks ({picks.model})")
+
+    return (
+        Step("news", news),
+        Step("sentiment", sentiment),
+        Step("news_check", news_check),
+        Step("ai_picks", ai_picks),
+    )
 
 
 def reasons_step(

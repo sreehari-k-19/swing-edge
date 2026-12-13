@@ -1,12 +1,13 @@
 """Model ports for the Phase 2 AI engine."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Protocol
 
 import pandas as pd
 
 from swing_edge.domain.ai.news_check import NewsCheck, NewsCheckInput
+from swing_edge.domain.ai.picks import AiPick, AiPickList
 from swing_edge.domain.ai.ranker import RankerParams
 
 
@@ -41,3 +42,25 @@ class NewsCheckRepository(Protocol):
     def add(self, check: NewsCheck) -> None: ...
 
     def for_day(self, as_of: date) -> list[NewsCheck]: ...
+
+
+class TradePicker(Protocol):
+    """An LLM that chooses stocks from a given pool (ADR 0008). Never sets prices or sizes."""
+
+    name: str
+
+    def pick(self, prompt: str, pool: Sequence[str], n: int) -> tuple[AiPick, ...]:
+        """Raises `DataSourceError` when the model is down or answers badly."""
+        ...
+
+
+class PickListRepository(Protocol):
+    def save(self, picks: AiPickList) -> None:
+        """Store (or replace) the list for its day."""
+        ...
+
+    def get(self, as_of: date) -> AiPickList | None: ...
+
+    def all(self) -> list[AiPickList]:
+        """Oldest first."""
+        ...

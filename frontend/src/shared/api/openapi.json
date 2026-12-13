@@ -273,6 +273,44 @@
           }
         }
       }
+    },
+    "/ai/picks": {
+      "get": {
+        "summary": "Ai Picks",
+        "description": "The latest AI pick list (ADR 0008): untested; you check every pick yourself.",
+        "operationId": "ai_picks_ai_picks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPickListOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/picks/scorecard": {
+      "get": {
+        "summary": "Ai Picks Scorecard",
+        "description": "Paper scorecard of every AI pick list vs Nifty 200 (after costs).",
+        "operationId": "ai_picks_scorecard_ai_picks_scorecard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickScorecardOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -306,6 +344,97 @@
           "checks"
         ],
         "title": "AiCardOut"
+      },
+      "AiPickListOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/AiPickOut"
+            },
+            "type": "array",
+            "title": "Picks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "regime",
+          "model",
+          "weight",
+          "picks"
+        ],
+        "title": "AiPickListOut"
+      },
+      "AiPickOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "conviction": {
+            "type": "number",
+            "title": "Conviction"
+          },
+          "reasons_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons For"
+          },
+          "reasons_against": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons Against"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Risks"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "conviction",
+          "reasons_for",
+          "reasons_against",
+          "risks",
+          "summary"
+        ],
+        "title": "AiPickOut"
       },
       "AlertOut": {
         "properties": {
@@ -718,6 +847,90 @@
           "positions"
         ],
         "title": "PaperStatusOut"
+      },
+      "PickPeriodOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "fill_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Fill Day"
+          },
+          "exit_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Exit Day"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "ret": {
+            "type": "number",
+            "title": "Ret"
+          },
+          "is_open": {
+            "type": "boolean",
+            "title": "Is Open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "fill_day",
+          "exit_day",
+          "symbols",
+          "ret",
+          "is_open"
+        ],
+        "title": "PickPeriodOut"
+      },
+      "PickScorecardOut": {
+        "properties": {
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/PickPeriodOut"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
+          "ai_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Total"
+          },
+          "benchmark_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periods",
+          "ai_total",
+          "benchmark_total"
+        ],
+        "title": "PickScorecardOut"
       },
       "PositionOut": {
         "properties": {

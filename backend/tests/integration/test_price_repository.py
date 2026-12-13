@@ -9,6 +9,7 @@ from sqlalchemy import inspect
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
+from swing_edge.domain.ai.picks import AiPick, AiPickList
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
@@ -34,6 +35,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
+    SqlPickListRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -68,6 +70,7 @@ EXPECTED_TABLES = {
     "fills",
     "alerts_sent",
     "news_checks",
+    "ai_pick_lists",
 }
 
 
@@ -408,3 +411,22 @@ def test_news_check_repository(db_url: str) -> None:
     repo.add(check)  # same hash: ignored
     assert repo.get("h1") == check
     assert repo.for_day(D0) == [check] and repo.for_day(D0 + timedelta(days=1)) == []
+
+
+def test_pick_list_repository(db_url: str) -> None:
+    repo = SqlPickListRepository(make_session_factory(make_engine(db_url)))
+    first = AiPickList(
+        D0,
+        "bullish",
+        (AiPick("ABC", 0.7, ("trend",), ("vol",), ("results",), "ok"),),
+        "ollama:x",
+        "h1",
+    )
+    assert repo.get(D0) is None and repo.all() == []
+    repo.save(first)
+    assert repo.get(D0) == first
+    rerun = AiPickList(D0, "bullish", (), "gemini:y", "h2")
+    repo.save(rerun)  # same day: replaced
+    later = AiPickList(D0 + timedelta(days=30), None, (), "m", "h3")
+    repo.save(later)
+    assert repo.all() == [rerun, later]

@@ -21,7 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L2 done (open points answered, spec, composite scores). Next: L3 (`scores` hook in `MomentumConfig`). Research only; does not delay paper trading.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L3 done (open points, spec, composite scores, backtest hook). Next: L4 (deflated Sharpe gate + walk-forward). Research only; does not delay paper trading.
 4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
@@ -58,6 +58,14 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — ADR 0008: AI pick list (branch `phase-lab`, uncommitted with lab L3)
+- User wants the AI to pick trades and will check each by hand. ADR 0008 (Accepted): AI chooses 5 stocks from the momentum top 40; sizing (equal weight), entry (next open) and holding (to the next list) are fixed; separate "untested" list; tracked on paper vs Nifty 200.
+- Built: `domain/ai/picks.py` (facts, prompt, pick model, scorecard, text), `LlmTradePicker` (strict: only pool stocks, no duplicates, ≤ 5), analysts gained a shared `ask`, `ai_pick_lists` table (migration `134f01c19703`, applied), `ai_picks` use case, `ai_picks` step on card days, `ai picks [--make|--score]`, `/ai/picks` + `/ai/picks/scorecard`, dashboard "AI picks" page; every page now has a one-line description. 585 backend + 10 web tests.
+- FinBERT history done: 982,712 filings (878,981 neutral, 78,250 negative, 25,481 positive). NEWS_MOOD_30D coverage is now 100%.
+
+### 2026-12-13 — Lab L3: backtest hook
+- `MomentumConfig.scores` (rank by a spec's panel; everything else unchanged) and `application/backtest/lab_data.py`. Proof: momentum v2 as a spec gives an identical equity curve, costs and exits on a 30-stock, 4-year fixture.
 
 ### 2026-12-13 — AI strategy lab L0–L2
 - Branch `phase-lab` from main (PRs #8 phase-2-ai and #9 chore-cleanup merged). L0 answers (ADR 0007): no sector groups in v1; limits MAX_BUFFER_RANK 40, MAX_BLOCKS 4, MIN_DSR 0.95, MIN_GROUP_SIZE 50; news block only after 95% FinBERT coverage; baseline = momentum v2.

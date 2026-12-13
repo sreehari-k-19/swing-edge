@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
+from swing_edge.domain.ai.picks import AiPick, AiPickList
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
@@ -26,6 +27,7 @@ from swing_edge.domain.market.news import NewsItem, Sentiment, SentimentLabel
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
+    AiPickListRow,
     AlertSentRow,
     Base,
     CorpActionRow,
@@ -954,6 +956,66 @@ def _check(r: NewsCheckRow) -> NewsCheck:
         evidence_against=tuple(r.evidence_against),
         confidence=r.confidence,
         summary=r.summary,
+        model=r.model,
+        prompt_hash=r.prompt_hash,
+    )
+
+
+class SqlPickListRepository:
+    """`PickListRepository` on SQL: one list per day (a re-run replaces it)."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def save(self, picks: AiPickList) -> None:
+        values = {
+            "as_of": picks.as_of,
+            "regime": picks.regime,
+            "model": picks.model,
+            "prompt_hash": picks.prompt_hash,
+            "picks": [
+                {
+                    "symbol": p.symbol,
+                    "conviction": p.conviction,
+                    "reasons_for": list(p.reasons_for),
+                    "reasons_against": list(p.reasons_against),
+                    "risks": list(p.risks),
+                    "summary": p.summary,
+                }
+                for p in picks.picks
+            ],
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(AiPickListRow).values(values)
+            update_cols = {k: stmt.excluded[k] for k in values if k != "as_of"}
+            session.execute(stmt.on_conflict_do_update(index_elements=["as_of"], set_=update_cols))
+
+    def get(self, as_of: date) -> AiPickList | None:
+        with self._sessions() as session:
+            row = session.scalar(select(AiPickListRow).where(AiPickListRow.as_of == as_of))
+            return _pick_list(row) if row is not None else None
+
+    def all(self) -> list[AiPickList]:
+        with self._sessions() as session:
+            rows = session.scalars(select(AiPickListRow).order_by(AiPickListRow.as_of)).all()
+            return [_pick_list(r) for r in rows]
+
+
+def _pick_list(r: AiPickListRow) -> AiPickList:
+    return AiPickList(
+        as_of=r.as_of,
+        regime=r.regime,
+        picks=tuple(
+            AiPick(
+                p["symbol"],
+                float(p["conviction"]),
+                tuple(p["reasons_for"]),
+                tuple(p["reasons_against"]),
+                tuple(p["risks"]),
+                p["summary"],
+            )
+            for p in r.picks
+        ),
         model=r.model,
         prompt_hash=r.prompt_hash,
     )

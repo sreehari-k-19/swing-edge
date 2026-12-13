@@ -8,14 +8,19 @@ from datetime import date, timedelta
 from fastapi import FastAPI, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
 
+from swing_edge.application.use_cases.ai_picks import PickStores, pick_scorecard
 from swing_edge.application.use_cases.explain_card import ExplainStores, card_reasons
 from swing_edge.application.use_cases.paper import paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.config import Settings
+from swing_edge.domain.market.models import NIFTY_200
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import CardLine
+from swing_edge.domain.risk.costs import CostModel
 from swing_edge.entrypoints.api.schemas import (
     AiCardOut,
+    AiPickListOut,
+    AiPickOut,
     AlertOut,
     CardLineOut,
     CardOut,
@@ -27,6 +32,8 @@ from swing_edge.entrypoints.api.schemas import (
     NewsCheckOut,
     NewsStatusOut,
     PaperStatusOut,
+    PickPeriodOut,
+    PickScorecardOut,
     PositionOut,
     ReasonOut,
     RegimeOut,
@@ -41,6 +48,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
+    SqlPickListRepository,
     SqlPriceRepository,
     SqlUniverseRepository,
 )
@@ -51,6 +59,7 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs")
     _routes(app, sessions)
     _ai_routes(app, sessions)
+    _pick_routes(app, sessions)
     return app
 
 
@@ -201,3 +210,62 @@ def _ai_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
     def news_status() -> NewsStatusOut:
         filings, scored = news.counts()
         return NewsStatusOut(filings=filings, scored=scored, latest=news.latest_known())
+
+
+def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
+    stores = PickStores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlPickListRepository(sessions),
+    )
+
+    @app.get("/ai/picks", response_model=AiPickListOut)
+    def ai_picks() -> AiPickListOut:
+        """The latest AI pick list (ADR 0008): untested; you check every pick yourself."""
+        lists = stores.lists.all()
+        if not lists:
+            raise HTTPException(status_code=404, detail="no AI pick list yet")
+        latest = lists[-1]
+        n = len(latest.picks)
+        return AiPickListOut(
+            as_of=latest.as_of,
+            regime=latest.regime,
+            model=latest.model,
+            weight=1 / n if n else 0.0,
+            picks=[
+                AiPickOut(
+                    symbol=p.symbol,
+                    conviction=p.conviction,
+                    reasons_for=list(p.reasons_for),
+                    reasons_against=list(p.reasons_against),
+                    risks=list(p.risks),
+                    summary=p.summary,
+                )
+                for p in sorted(latest.picks, key=lambda p: -p.conviction)
+            ],
+        )
+
+    @app.get("/ai/picks/scorecard", response_model=PickScorecardOut)
+    def ai_picks_scorecard() -> PickScorecardOut:
+        """Paper scorecard of every AI pick list vs Nifty 200 (after costs)."""
+        card = pick_scorecard(stores, CostModel(), NIFTY_200)
+        return PickScorecardOut(
+            periods=[
+                PickPeriodOut(
+                    as_of=p.as_of,
+                    fill_day=p.fill_day,
+                    exit_day=p.exit_day,
+                    symbols=list(p.symbols),
+                    ret=p.ret,
+                    is_open=p.is_open,
+                )
+                for p in card.periods
+            ],
+            ai_total=float(card.equity.iloc[-1] - 1) if not card.equity.empty else None,
+            benchmark_total=(
+                float(card.benchmark.iloc[-1] - 1) if not card.benchmark.empty else None
+            ),
+        )

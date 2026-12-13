@@ -1,17 +1,27 @@
 """Build the news-check analysts from settings (wiring only)."""
 
-from swing_edge.application.ports.models import NewsAnalyst
+from swing_edge.application.ports.models import NewsAnalyst, TradePicker
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import ConfigError
 from swing_edge.core.log import get_logger
 from swing_edge.infrastructure.ai.news_analysts import GeminiAnalyst, OllamaAnalyst
+from swing_edge.infrastructure.ai.trade_picker import LlmTradePicker
 
 log = get_logger(__name__)
 
 
 def build_analysts(settings: Settings) -> list[NewsAnalyst]:
     """Analysts in `SWING_LLM_ORDER`; Gemini is skipped (with a warning) without a key."""
-    out: list[NewsAnalyst] = []
+    return list(_llms(settings))
+
+
+def build_pickers(settings: Settings) -> list[TradePicker]:
+    """AI stock pickers (ADR 0008) on the same models, same order."""
+    return [LlmTradePicker(llm) for llm in _llms(settings)]
+
+
+def _llms(settings: Settings) -> list[GeminiAnalyst | OllamaAnalyst]:
+    out: list[GeminiAnalyst | OllamaAnalyst] = []
     for name in (n.strip() for n in settings.llm_order.split(",") if n.strip()):
         if name == "gemini":
             key = settings.gemini_api_key
