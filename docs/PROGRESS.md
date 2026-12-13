@@ -25,7 +25,8 @@ _Older detail:_ Roadmap Phase 1. Build Phase 1 (data) code done; build Phase 2 (
 1. **User:** `cd backend && uv run swing-edge paper init --capital 1000000`, then `make schedule-install` (daily at 18:30), optional Telegram keys in `.env`. First rebalance card at the next month-end close.
 2. **Gate C** after 2–3 months: `swing-edge paper report`.
 3. Dashboard: `make api` + `make web-dev` → http://127.0.0.1:5173.
-4. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 1.5 alerts and Phase 2 AI plans for v2 momentum; optional review of 653 unclear gaps (68 in universe stocks).
+4. **Phase 1.5 alerts plan rewritten for v2 momentum** (branch `phase-1-5-alerts`, `docs/phase-1-5-basic-alerts.md`): waiting for the user's approval; no code until then.
+5. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 2 AI plan for v2; optional review of 653 unclear gaps (68 in universe stocks).
 
 **Waiting on the user**
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
@@ -65,6 +66,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — PR #4 merged to main; Phase 1.5 plan rewritten
+- User merged `phase-0-setup` into `main`. New branch `phase-1-5-alerts`: alerts plan rewritten for monthly momentum (9 alerts, end-of-day data, no live feed in v1).
 
 ### 2026-12-13 — Phase 5 dashboard + first real daily run
 - Delivery download done (MTO "rade Date" typo fixed); migrations applied; first real `daily`: all steps OK, fundamentals 667 saved.

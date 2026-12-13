@@ -16,7 +16,7 @@ These roadmap phases (1, 1.5, 2, 3) are not the numbered build phases (0–8) fu
 | Big phase | What | Where |
 |---|---|---|
 | **Phase 1: core system** | Setup, data, signals + risk, backtest (Gates A, B), daily pipeline + Telegram + journal, React dashboard | This file, Phases 0–5 below |
-| **Phase 1.5: basic live alerts** | 60-second polling of trade cards + open trades, Telegram entry/exit alerts, no orders | `docs/phase-1-5-basic-alerts.md` |
+| **Phase 1.5: basic alerts** | Rewritten for v2 momentum: evening digest + morning order reminder, holding crash, regime change, buffer watch, events, drawdown, system problems (end-of-day data, no live feed in v1) | `docs/phase-1-5-basic-alerts.md` |
 | **Phase 2: AI decision engine** | Triple-barrier labels, LightGBM meta-labelling, EV ranking, correlation filter, LLM analyst, SHAP | `docs/phase-2-ai-decision-engine.md` (replaces Phase 6 below) |
 | **Phase 3: full real-time system** | Go live-service with WebSocket ticks, breaking-news alerts, React push notifications, optional intraday module | "Roadmap Phase 3" section near the end of this file |
 
