@@ -157,3 +157,36 @@ class PickScorecardOut(BaseModel):
     ai_total: float | None
     benchmark_total: float | None  # Nifty 200 over the same span
     advice: list[AdviceGroupOut]
+
+
+class PlanLineOut(BaseModel):
+    symbol: str
+    entry: str  # next_open | skip
+    weight: float
+    stop_pct: float | None
+    hold_months: int | None
+    why: str
+
+
+class AiPlanOut(BaseModel):
+    as_of: date
+    regime: str | None
+    model: str
+    cash: float
+    lines: list[PlanLineOut]
+
+
+class PlanTradeOut(BaseModel):
+    symbol: str
+    weight: float
+    entry_day: date
+    exit_day: date
+    reason: str  # hold | stop | open
+    ret: float
+
+
+class PlanScorecardOut(BaseModel):
+    trades: list[PlanTradeOut]
+    total: float | None
+    benchmark_total: float | None
+    stopped: int

@@ -10,6 +10,7 @@ from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
+from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
@@ -36,6 +37,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsRepository,
     SqlPaperRepository,
     SqlPickListRepository,
+    SqlPlanRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -71,6 +73,7 @@ EXPECTED_TABLES = {
     "alerts_sent",
     "news_checks",
     "ai_pick_lists",
+    "ai_plans",
 }
 
 
@@ -434,3 +437,22 @@ def test_pick_list_repository(db_url: str) -> None:
     later = AiPickList(D0 + timedelta(days=30), None, (), "m", "h3")
     repo.save(later)
     assert repo.all() == [rerun, later]
+
+
+def test_plan_repository(db_url: str) -> None:
+    repo = SqlPlanRepository(make_session_factory(make_engine(db_url)))
+    plan = AiPlan(
+        D0,
+        "bullish",
+        (
+            PlanLine("ABC", Entry.NEXT_OPEN, 0.3, 0.15, 2, "trend"),
+            PlanLine("XYZ", Entry.SKIP, 0.0, None, None, "results"),
+        ),
+        "ollama:x",
+        "h1",
+    )
+    assert repo.get(D0) is None and repo.all() == []
+    repo.save(plan)
+    assert repo.get(D0) == plan
+    repo.save(AiPlan(D0, None, (), "gemini:y", "h2"))  # same day: replaced
+    assert repo.all()[0].model == "gemini:y" and len(repo.all()) == 1

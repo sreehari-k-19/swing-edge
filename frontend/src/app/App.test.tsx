@@ -62,6 +62,28 @@ const RESPONSES: Record<string, [number, unknown]> = {
       advice: [{ label: "timing: wait", count: 3, mean_return: -0.02, worst_return: -0.09 }],
     },
   ],
+  "/api/ai/plan": [
+    200,
+    {
+      as_of: "2026-11-30",
+      regime: "bullish",
+      model: "ollama:qwen3:8b",
+      cash: 0.7,
+      lines: [
+        { symbol: "XYZ", entry: "next_open", weight: 0.3, stop_pct: 0.15, hold_months: 2, why: "steady trend" },
+        { symbol: "PQR", entry: "skip", weight: 0, stop_pct: null, hold_months: null, why: "results in 3 days" },
+      ],
+    },
+  ],
+  "/api/ai/plan/scorecard": [
+    200,
+    {
+      trades: [{ symbol: "XYZ", weight: 0.3, entry_day: "2026-11-02", exit_day: "2026-11-20", reason: "stop", ret: -0.16 }],
+      total: -0.05,
+      benchmark_total: 0.01,
+      stopped: 1,
+    },
+  ],
   "/api/alerts": [
     200,
     [{ day: "2026-12-11", kind: "holding_crash", symbol: "ABC", urgency: "urgent", text: "ABC fell 12%." }],
@@ -125,6 +147,11 @@ test("AI picks page shows the untested banner, picks and scorecard", async () =>
   expect(screen.getByText("a close below the 50-day average")).toBeInTheDocument();
   expect(screen.getByText("timing: wait")).toBeInTheDocument();
   expect(screen.getByText("-9.0%")).toBeInTheDocument();
+  expect(await screen.findByText("results in 3 days")).toBeInTheDocument();
+  expect(screen.getByText("Next open")).toBeInTheDocument();
+  expect(screen.getByText("2 mo")).toBeInTheDocument();
+  expect(await screen.findByText("stop hit")).toBeInTheDocument();
+  expect(screen.getByText("-16.0%")).toBeInTheDocument();
 });
 
 test("API down shows an alert", async () => {

@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.use_cases.ai_picks import PickStores, pick_scorecard
+from swing_edge.application.use_cases.ai_plans import plan_scorecard
 from swing_edge.application.use_cases.explain_card import ExplainStores, card_reasons
 from swing_edge.application.use_cases.paper import paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
@@ -22,6 +23,7 @@ from swing_edge.entrypoints.api.schemas import (
     AiCardOut,
     AiPickListOut,
     AiPickOut,
+    AiPlanOut,
     AlertOut,
     CardLineOut,
     CardOut,
@@ -36,6 +38,9 @@ from swing_edge.entrypoints.api.schemas import (
     PickAdviceOut,
     PickPeriodOut,
     PickScorecardOut,
+    PlanLineOut,
+    PlanScorecardOut,
+    PlanTradeOut,
     PositionOut,
     ReasonOut,
     RegimeOut,
@@ -51,6 +56,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsRepository,
     SqlPaperRepository,
     SqlPickListRepository,
+    SqlPlanRepository,
     SqlPriceRepository,
     SqlUniverseRepository,
 )
@@ -260,6 +266,54 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
                 )
                 for p in sorted(latest.picks, key=lambda p: -p.conviction)
             ],
+        )
+
+    plans = SqlPlanRepository(sessions)
+
+    @app.get("/ai/plan", response_model=AiPlanOut)
+    def ai_plan() -> AiPlanOut:
+        """The latest AI full plan (ADR 0009 C): untested; limits enforced by code."""
+        saved = plans.all()
+        if not saved:
+            raise HTTPException(status_code=404, detail="no AI full plan yet")
+        plan = saved[-1]
+        return AiPlanOut(
+            as_of=plan.as_of,
+            regime=plan.regime,
+            model=plan.model,
+            cash=plan.cash,
+            lines=[
+                PlanLineOut(
+                    symbol=x.symbol,
+                    entry=x.entry.value,
+                    weight=x.weight,
+                    stop_pct=x.stop_pct,
+                    hold_months=x.hold_months,
+                    why=x.why,
+                )
+                for x in plan.lines
+            ],
+        )
+
+    @app.get("/ai/plan/scorecard", response_model=PlanScorecardOut)
+    def ai_plan_scorecard() -> PlanScorecardOut:
+        """Paper scorecard of every AI full plan vs Nifty 200 (after costs)."""
+        card = plan_scorecard(stores, plans, CostModel(), NIFTY_200)
+        return PlanScorecardOut(
+            trades=[
+                PlanTradeOut(
+                    symbol=t.symbol,
+                    weight=t.weight,
+                    entry_day=t.entry_day,
+                    exit_day=t.exit_day,
+                    reason=t.reason.value,
+                    ret=t.ret,
+                )
+                for t in card.trades
+            ],
+            total=card.total,
+            benchmark_total=card.benchmark_total,
+            stopped=card.stopped,
         )
 
     @app.get("/ai/picks/scorecard", response_model=PickScorecardOut)

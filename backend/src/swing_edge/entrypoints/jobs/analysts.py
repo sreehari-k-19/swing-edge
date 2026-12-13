@@ -1,11 +1,12 @@
 """Build the news-check analysts from settings (wiring only)."""
 
-from swing_edge.application.ports.models import NewsAnalyst, TradePicker
+from swing_edge.application.ports.models import NewsAnalyst, TradePicker, TradePlanner
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import ConfigError
 from swing_edge.core.log import get_logger
 from swing_edge.infrastructure.ai.news_analysts import GeminiAnalyst, OllamaAnalyst
 from swing_edge.infrastructure.ai.trade_picker import LlmTradePicker
+from swing_edge.infrastructure.ai.trade_planner import LlmTradePlanner
 
 log = get_logger(__name__)
 
@@ -18,6 +19,11 @@ def build_analysts(settings: Settings) -> list[NewsAnalyst]:
 def build_pickers(settings: Settings) -> list[TradePicker]:
     """AI stock pickers (ADR 0008) on the same models, same order."""
     return [LlmTradePicker(llm) for llm in _llms(settings)]
+
+
+def build_planners(settings: Settings) -> list[TradePlanner]:
+    """AI full-plan makers (ADR 0009 option C) on the same models, same order."""
+    return [LlmTradePlanner(llm) for llm in _llms(settings)]
 
 
 def _llms(settings: Settings) -> list[GeminiAnalyst | OllamaAnalyst]:

@@ -321,6 +321,19 @@ class AiPickListRow(Base):
     picks: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
 
 
+class AiPlanRow(Base):
+    """Monthly AI full plans (ADR 0009 option C): untested, tracked on paper."""
+
+    __tablename__ = "ai_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    as_of: Mapped[date] = mapped_column(Date, unique=True)
+    regime: Mapped[str | None] = mapped_column(String(16))
+    model: Mapped[str] = mapped_column(String(64))
+    prompt_hash: Mapped[str] = mapped_column(String(32))
+    lines: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
 class SignalRow(Base):
     __tablename__ = "signals"
     __table_args__ = (UniqueConstraint("symbol", "as_of", "setup"),)

@@ -41,6 +41,7 @@ from swing_edge.application.use_cases.ai_picks import (
     make_pick_list,
     pick_scorecard,
 )
+from swing_edge.application.use_cases.ai_plans import PlanScorecard, make_plan, plan_scorecard
 from swing_edge.application.use_cases.alerts import momentum_ranks, morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
@@ -79,6 +80,7 @@ from swing_edge.core.config import Settings, get_settings
 from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
 from swing_edge.domain.ai.picks import pick_list_text
+from swing_edge.domain.ai.plan import plan_text
 from swing_edge.domain.ai.ranker import DEFAULT_RANKER, gate_ai1, ranker_variants
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
@@ -101,7 +103,7 @@ from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
 from swing_edge.entrypoints.cli.lab import lab_app
-from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers
+from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
 from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
@@ -148,6 +150,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsRepository,
     SqlPaperRepository,
     SqlPickListRepository,
+    SqlPlanRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -639,6 +642,64 @@ def _echo_scorecard(card: PickScorecard) -> None:
             f"  advice {g.label:14s}: {g.count} stocks, mean {g.mean_return:+.1%}, "
             f"worst {g.worst_return:+.1%} (before costs)"
         )
+
+
+@ai_app.command("plan")
+def ai_plan_cmd(
+    make: Annotated[
+        bool, typer.Option(help="Ask the AI for a full plan from the latest close.")
+    ] = False,
+    score: Annotated[bool, typer.Option(help="Show the paper scorecard of all plans.")] = False,
+) -> None:
+    """AI full plan (ADR 0009 C): untested; the AI sets weight, stop, hold within limits."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    prices = SqlPriceRepository(sessions)
+    stores = PickStores(
+        prices,
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlPickListRepository(sessions),
+    )
+    plans = SqlPlanRepository(sessions)
+    if score:
+        _echo_plan_scorecard(plan_scorecard(stores, plans, CostModel(), NIFTY_200))
+        return
+    if make:
+        day = prices.latest_trade_date()
+        planners = build_planners(settings)
+        if day is None or not planners:
+            typer.echo("Need price data and an AI model (Ollama open, or a Gemini key).", err=True)
+            raise typer.Exit(code=1)
+        plan = make_plan(day, stores, plans, planners, DEFAULT_MOMENTUM)
+        if plan is None:
+            typer.echo("AI not run: no model answered within the limits.", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(plan_text(plan))
+        return
+    saved = plans.all()
+    if not saved:
+        typer.echo("No AI full plan yet. Make one with `swing-edge ai plan --make`.")
+        return
+    typer.echo(plan_text(saved[-1]))
+
+
+def _echo_plan_scorecard(card: PlanScorecard) -> None:
+    if not card.trades:
+        typer.echo("No AI full plans to score yet.")
+        return
+    for t in card.trades:
+        typer.echo(
+            f"  {t.symbol:12s} {t.weight:4.0%} bought {t.entry_day} -> {t.reason.value} "
+            f"{t.exit_day}: {t.ret:+.1%}"
+        )
+    bench = "n/a" if card.benchmark_total is None else f"{card.benchmark_total:+.1%}"
+    typer.echo(
+        f"AI full plan total {card.total:+.1%} vs Nifty 200 {bench}; "
+        f"{card.stopped} stop-outs (after costs; untested)."
+    )
 
 
 @ai_app.command("check-card")

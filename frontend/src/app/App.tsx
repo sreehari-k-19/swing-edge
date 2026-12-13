@@ -9,7 +9,7 @@ import { TodayPage } from "../features/today/TodayPage";
 // Each page says in one line what it shows, so the dashboard reads without a manual.
 const TABS = [
   { id: "today", label: "Today", hint: "Market mood, this month's card with reasons, AI news check and alerts.", page: TodayPage },
-  { id: "picks", label: "AI picks", hint: "Untested AI stock suggestions for you to check, and their paper scorecard.", page: AiPicksPage },
+  { id: "picks", label: "AI picks", hint: "Untested AI stock suggestions and the AI full plan, for you to check, with paper scorecards.", page: AiPicksPage },
   { id: "portfolio", label: "Portfolio", hint: "What the paper portfolio holds now, cash and total value.", page: PortfolioPage },
   { id: "performance", label: "Performance", hint: "Paper results against Nifty 200 over time.", page: PerformancePage },
   { id: "journal", label: "Journal", hint: "Trades you logged by hand.", page: JournalPage },

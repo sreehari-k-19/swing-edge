@@ -16,6 +16,7 @@ from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
+from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
@@ -28,6 +29,7 @@ from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     AiPickListRow,
+    AiPlanRow,
     AlertSentRow,
     Base,
     CorpActionRow,
@@ -1055,4 +1057,64 @@ def _advice_from(data: dict[str, str] | None) -> PickAdvice | None:
         data["size_why"],
         data["stop_idea"],
         data["hold_idea"],
+    )
+
+
+class SqlPlanRepository:
+    """`PlanRepository` on SQL: one plan per day (a re-run replaces it)."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def save(self, plan: AiPlan) -> None:
+        values = {
+            "as_of": plan.as_of,
+            "regime": plan.regime,
+            "model": plan.model,
+            "prompt_hash": plan.prompt_hash,
+            "lines": [
+                {
+                    "symbol": line.symbol,
+                    "entry": line.entry.value,
+                    "weight": line.weight,
+                    "stop_pct": line.stop_pct,
+                    "hold_months": line.hold_months,
+                    "why": line.why,
+                }
+                for line in plan.lines
+            ],
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(AiPlanRow).values(values)
+            update_cols = {k: stmt.excluded[k] for k in values if k != "as_of"}
+            session.execute(stmt.on_conflict_do_update(index_elements=["as_of"], set_=update_cols))
+
+    def get(self, as_of: date) -> AiPlan | None:
+        with self._sessions() as session:
+            row = session.scalar(select(AiPlanRow).where(AiPlanRow.as_of == as_of))
+            return _plan(row) if row is not None else None
+
+    def all(self) -> list[AiPlan]:
+        with self._sessions() as session:
+            rows = session.scalars(select(AiPlanRow).order_by(AiPlanRow.as_of)).all()
+            return [_plan(r) for r in rows]
+
+
+def _plan(r: AiPlanRow) -> AiPlan:
+    return AiPlan(
+        as_of=r.as_of,
+        regime=r.regime,
+        lines=tuple(
+            PlanLine(
+                x["symbol"],
+                Entry(x["entry"]),
+                float(x["weight"]),
+                x["stop_pct"],
+                x["hold_months"],
+                x["why"],
+            )
+            for x in r.lines
+        ),
+        model=r.model,
+        prompt_hash=r.prompt_hash,
     )

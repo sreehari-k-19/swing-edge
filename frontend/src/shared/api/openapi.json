@@ -293,6 +293,44 @@
         }
       }
     },
+    "/ai/plan": {
+      "get": {
+        "summary": "Ai Plan",
+        "description": "The latest AI full plan (ADR 0009 C): untested; limits enforced by code.",
+        "operationId": "ai_plan_ai_plan_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPlanOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/plan/scorecard": {
+      "get": {
+        "summary": "Ai Plan Scorecard",
+        "description": "Paper scorecard of every AI full plan vs Nifty 200 (after costs).",
+        "operationId": "ai_plan_scorecard_ai_plan_scorecard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanScorecardOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/picks/scorecard": {
       "get": {
         "summary": "Ai Picks Scorecard",
@@ -474,6 +512,50 @@
           "advice"
         ],
         "title": "AiPickOut"
+      },
+      "AiPlanOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "cash": {
+            "type": "number",
+            "title": "Cash"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "regime",
+          "model",
+          "cash",
+          "lines"
+        ],
+        "title": "AiPlanOut"
       },
       "AlertOut": {
         "properties": {
@@ -1016,6 +1098,143 @@
           "advice"
         ],
         "title": "PickScorecardOut"
+      },
+      "PlanLineOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "entry": {
+            "type": "string",
+            "title": "Entry"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "stop_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Pct"
+          },
+          "hold_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Months"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "entry",
+          "weight",
+          "stop_pct",
+          "hold_months",
+          "why"
+        ],
+        "title": "PlanLineOut"
+      },
+      "PlanScorecardOut": {
+        "properties": {
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/PlanTradeOut"
+            },
+            "type": "array",
+            "title": "Trades"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "benchmark_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Total"
+          },
+          "stopped": {
+            "type": "integer",
+            "title": "Stopped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trades",
+          "total",
+          "benchmark_total",
+          "stopped"
+        ],
+        "title": "PlanScorecardOut"
+      },
+      "PlanTradeOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "entry_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Day"
+          },
+          "exit_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Exit Day"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "ret": {
+            "type": "number",
+            "title": "Ret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "weight",
+          "entry_day",
+          "exit_day",
+          "reason",
+          "ret"
+        ],
+        "title": "PlanTradeOut"
       },
       "PositionOut": {
         "properties": {

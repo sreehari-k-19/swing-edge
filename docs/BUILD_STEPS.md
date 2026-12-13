@@ -278,7 +278,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-14. `domain/ai/plan.py` (PlanLine, AiPlan, Entry next_open | skip, limits, `stop_price` by formula rounded down to 5 paise, prompt, text), strict `parse_plan` / `LlmTradePlanner` (any break rejects the whole answer, never clipped), `TradePlanner` / `PlanRepository` ports.
 - [x] **Step T4 — Plan simulator + scorecard (C)** — Done when: stop at next open (gap at open), multi-month holds, weights, costs; tested on fixtures
   - Note: done 2026-12-14. `domain/ai/plan_sim.py` (fixed stop below the fill, sell at the next open on a close below it; hold to the first plan fill ≥ N months later; weights of current value capped by cash; held stocks not bought twice; open positions marked at the last close) and `application/use_cases/ai_plans.py` (`make_plan`, `plan_scorecard` vs Nifty 200). SQL storage comes in T5.
-- [ ] **Step T5 — Wiring + dashboard (C)** — Done when: `ai plan --make/--score`, month-end step, API, dashboard section
+- [x] **Step T5 — Wiring + dashboard (C)** — Done when: `ai plan --make/--score`, month-end step, API, dashboard section
+  - Note: done 2026-12-14. `ai_plans` table (migration applied), `SqlPlanRepository`, `build_planners`, `ai_plan` step on card days, `ai plan [--make|--score]`, `/ai/plan` + `/ai/plan/scorecard`, "AI full plan (untested)" section on the AI picks page. A real run needs Ollama open or a Gemini key.
 
 ---
 

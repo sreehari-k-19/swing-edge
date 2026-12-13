@@ -12,6 +12,8 @@ export type AiCard = components["schemas"]["AiCardOut"];
 export type NewsStatus = components["schemas"]["NewsStatusOut"];
 export type AiPickList = components["schemas"]["AiPickListOut"];
 export type PickScorecard = components["schemas"]["PickScorecardOut"];
+export type AiPlan = components["schemas"]["AiPlanOut"];
+export type PlanScorecard = components["schemas"]["PlanScorecardOut"];
 
 /** Error carrying the HTTP status, so a 404 ("nothing yet") can be shown as an empty state. */
 export class ApiError extends Error {

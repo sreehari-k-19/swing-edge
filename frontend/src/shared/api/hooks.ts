@@ -3,9 +3,11 @@ import {
   getJson,
   type AiCard,
   type AiPickList,
+  type AiPlan,
   type AlertRow,
   type NewsStatus,
   type PickScorecard,
+  type PlanScorecard,
   type Card,
   type EquityPoint,
   type FillRow,
@@ -29,6 +31,9 @@ export const useNewsStatus = () =>
 export const useAiPicks = () => useQuery({ queryKey: ["ai", "picks"], queryFn: () => getJson<AiPickList>("/ai/picks") });
 export const usePickScorecard = () =>
   useQuery({ queryKey: ["ai", "scorecard"], queryFn: () => getJson<PickScorecard>("/ai/picks/scorecard") });
+export const useAiPlan = () => useQuery({ queryKey: ["ai", "plan"], queryFn: () => getJson<AiPlan>("/ai/plan") });
+export const usePlanScorecard = () =>
+  useQuery({ queryKey: ["ai", "plan-score"], queryFn: () => getJson<PlanScorecard>("/ai/plan/scorecard") });
 export const useFills = () => useQuery({ queryKey: ["fills"], queryFn: () => getJson<FillRow[]>("/journal/fills") });
 
 export function useIndex(name: string, start: string | undefined) {
