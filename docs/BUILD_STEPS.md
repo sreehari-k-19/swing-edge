@@ -259,7 +259,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-13. `domain/lab/trials.py` (quarter, budget rule, `TrialBudgetError`), `CsvTrialLog` at `data/review/lab_trials.csv`, `trial_counts` / `trials_used`. A re-run of a spec already counted this quarter (same hash) and the baseline are not counted.
 - [x] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
   - Note: done 2026-12-13. `lab example / run / baseline / trials` (`entrypoints/cli/lab.py`), `strategy_lab.py` (news-mood and results-soon panels, 95% coverage rule, `run_lab_trial`). Real baseline 2019–2026: every year equals plain momentum (CAGR 17.2%, Sharpe 0.91, max DD 34.5%; the Gate B report's 16.5% included lookback-variant selection). Bar for new ideas: beat 17.2%.
-- [ ] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
+- [x] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
+  - Note: done 2026-12-14. `domain/lab/propose.py` (catalogue, limits, earlier names; never results), strict `parse_spec` / `LlmStrategyProposer`, `propose_spec`, `lab propose "idea"` saves the spec with `proposed_by`; `lab run` logs such specs as LLM trials. No model / model down → clear message with the manual path.
 - [ ] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end
 - [ ] **Step L9 — Guard ideas (user, 2026-12-14)**, each as lab blocks/filters, judged by the lab gate:
   - Pump filter: drop stocks whose recent rise shows the pump pattern: a big one-day jump, a volume burst (volume many times its 20-day average) and low delivery % (mostly same-day trading); delivery history from 2015

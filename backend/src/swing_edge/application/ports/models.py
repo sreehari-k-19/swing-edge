@@ -10,6 +10,7 @@ from swing_edge.domain.ai.news_check import NewsCheck, NewsCheckInput
 from swing_edge.domain.ai.picks import AiPick, AiPickList
 from swing_edge.domain.ai.plan import AiPlan, PlanLine
 from swing_edge.domain.ai.ranker import RankerParams
+from swing_edge.domain.lab.spec import StrategySpec
 from swing_edge.domain.lab.trials import LabTrial
 
 
@@ -101,4 +102,14 @@ class PlanRepository(Protocol):
 
     def all(self) -> list[AiPlan]:
         """Oldest first."""
+        ...
+
+
+class StrategyProposer(Protocol):
+    """An LLM that fills a lab spec form from an idea (ADR 0007). Never sees results."""
+
+    name: str
+
+    def propose(self, prompt: str) -> StrategySpec:
+        """Raises `DataSourceError` when the model is down or the spec is invalid."""
         ...

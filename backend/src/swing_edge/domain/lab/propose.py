@@ -1,0 +1,74 @@
+"""Prompt for an LLM that turns an idea into a lab spec (ADR 0007). Pure.
+
+The model sees the idea, the catalogue, the limits and the names of earlier specs. It
+never sees test results: feeding results back would turn the test years into training.
+"""
+
+from collections.abc import Sequence
+
+from swing_edge.domain.lab.spec import (
+    MAX_BLOCKS,
+    MAX_BUFFER_RANK,
+    MAX_HOLD_MONTHS,
+    MAX_STOP_PCT,
+    MAX_TOP_N,
+    MIN_STOP_PCT,
+    MIN_TOP_N,
+    Block,
+    Filter,
+    GroupBy,
+    SizeMode,
+)
+
+BLOCK_HELP = {
+    Block.MOM_6_1: "6-month return, skipping the last month (momentum v2's score)",
+    Block.MOM_12_1: "12-month return, skipping the last month",
+    Block.RET_3M: "3-month return",
+    Block.DIST_HIGH_52W: "close / 52-week high - 1 (0 = at the high, negative = below)",
+    Block.DIST_DMA200: "close / 200-day average - 1 (trend strength)",
+    Block.VOL_60: "yearly volatility, 60 days (a negative weight prefers calm stocks)",
+    Block.MAXDD_6M: "worst drop from a high within 6 months (negative number)",
+    Block.BETA_126: "beta to Nifty 50 over 6 months",
+    Block.NEWS_MOOD_30D: "mean FinBERT mood of company filings, last 30 days (-1 to +1)",
+}
+FILTER_HELP = {
+    Filter.ABOVE_DMA200: "only stocks above their 200-day average",
+    Filter.VOL_BELOW_80PCTL: "drop the most volatile 20% of the universe",
+    Filter.NO_RESULTS_10D: "drop stocks with a known results date in the next 10 days",
+}
+GROUP_HELP = {
+    GroupBy.NONE: "one set of block weights for all stocks (use 'blocks')",
+    GroupBy.VOL_BUCKET: "separate weights for low / mid / high volatility stocks ('group_weights')",
+    GroupBy.REGIME: "separate weights for bullish / neutral / bearish markets ('group_weights')",
+}
+MAX_TRIED_NAMES = 40
+
+
+def build_propose_prompt(idea: str, tried: Sequence[str]) -> str:
+    """The task, the catalogue and the limits; earlier spec names to avoid repeats."""
+    lines = [
+        "You design monthly long-only stock-ranking rules for NSE (a research lab).",
+        "Turn the user's idea into ONE spec. Use only the blocks, filters and groups below.",
+        "A score = weighted sum of z-scored blocks; the top stocks are held, rebalanced monthly.",
+        "",
+        f"User idea: {idea.strip()}",
+        "",
+        "Blocks (weight from -1 to 1; negative = lower is better):",
+        *(f"- {b.value}: {text}" for b, text in BLOCK_HELP.items()),
+        "Filters (optional):",
+        *(f"- {f.value}: {text}" for f, text in FILTER_HELP.items()),
+        "Group by (optional):",
+        *(f"- {g.value}: {text}" for g, text in GROUP_HELP.items()),
+        "",
+        "Limits:",
+        f"- 1 to {MAX_BLOCKS} blocks (per group when grouped; then leave 'blocks' empty)",
+        f"- top_n {MIN_TOP_N} to {MAX_TOP_N}; buffer_rank from top_n to {MAX_BUFFER_RANK}",
+        f"- stop_pct {MIN_STOP_PCT} to {MAX_STOP_PCT} or null (no stop);"
+        f" hold_months 1 to {MAX_HOLD_MONTHS}",
+        f"- size_mode: {' or '.join(m.value for m in SizeMode)}",
+        "- Give a short 'name' and restate the idea in 'idea'. Answer with JSON only.",
+    ]
+    recent = list(tried)[-MAX_TRIED_NAMES:]
+    if recent:
+        lines += ["", "Already tried (do not repeat these):", *(f"- {n}" for n in recent)]
+    return "\n".join(lines)

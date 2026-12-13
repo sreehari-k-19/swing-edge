@@ -10,6 +10,7 @@ import typer
 
 from swing_edge.application.backtest.engine import BacktestData
 from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
+from swing_edge.application.use_cases.propose_spec import propose_spec
 from swing_edge.application.use_cases.strategy_lab import (
     LabReport,
     LabSources,
@@ -33,6 +34,7 @@ from swing_edge.domain.lab.spec import (
 from swing_edge.domain.lab.trials import TrialSource
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, NIFTY_200
 from swing_edge.domain.portfolio.stats import portfolio_stats
+from swing_edge.entrypoints.jobs.analysts import build_proposers
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.lab_trials import CsvTrialLog
 from swing_edge.infrastructure.persistence.repositories import (
@@ -66,6 +68,30 @@ def lab_example() -> None:
     typer.echo(json.dumps(spec_to_dict(spec), indent=2))
 
 
+@lab_app.command("propose")
+def lab_propose(
+    idea: Annotated[str, typer.Argument(help='The idea in plain words, e.g. "momentum but calm".')],
+) -> None:
+    """Ask the AI (Gemini, then Ollama) to turn an idea into a spec file. Proposes, never runs."""
+    proposers = build_proposers(get_settings())
+    if not proposers:
+        typer.echo("No AI model configured. Write a spec by hand: swing-edge lab example", err=True)
+        raise typer.Exit(code=1)
+    tried = sorted({t.name for t in _trial_log().all()})
+    found = propose_spec(idea, proposers, tried)
+    if found is None:
+        typer.echo(
+            "No model answered with a valid spec (is Ollama open, or a Gemini key set?). "
+            "The manual path still works: swing-edge lab example",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    spec, model = found
+    path = _save_spec(spec, proposed_by=model)
+    typer.echo(json.dumps(spec_to_dict(spec), indent=2))
+    typer.echo(f"Proposed by {model}. Saved: {path}\nTest it: swing-edge lab run {path}")
+
+
 @lab_app.command("run")
 def lab_run(
     spec_file: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="Spec JSON file.")],
@@ -74,12 +100,17 @@ def lab_run(
 ) -> None:
     """Test one spec: budget check, walk-forward vs momentum v2, gate table, trial log."""
     try:
-        spec = spec_from_dict(json.loads(spec_file.read_text()))
+        data = json.loads(spec_file.read_text())
+        spec = spec_from_dict(data)
     except (InvalidModelError, json.JSONDecodeError) as exc:
         typer.echo(f"Bad spec file: {exc}", err=True)
         raise typer.Exit(code=1) from exc
-    _save_spec(spec)
-    _run(spec, TrialSource.MANUAL, "manual", start, end)
+    proposed_by = data.get("proposed_by") if isinstance(data, dict) else None
+    _save_spec(spec, proposed_by=proposed_by)
+    if proposed_by:
+        _run(spec, TrialSource.LLM, f"llm:{proposed_by}", start, end)
+    else:
+        _run(spec, TrialSource.MANUAL, "manual", start, end)
 
 
 @lab_app.command("baseline")
@@ -170,10 +201,13 @@ def _benchmark(
     return _index(indices, NIFTY_200, start, end).reindex(list(data.days)).ffill().dropna()
 
 
-def _save_spec(spec: StrategySpec) -> None:
+def _save_spec(spec: StrategySpec, proposed_by: str | None = None) -> Path:
     folder = get_settings().data_dir / "lab" / "specs"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{spec_hash(spec)}.json").write_text(json.dumps(spec_to_dict(spec), indent=2))
+    data = spec_to_dict(spec) | ({"proposed_by": proposed_by} if proposed_by else {})
+    path = folder / f"{spec_hash(spec)}.json"
+    path.write_text(json.dumps(data, indent=2))
+    return path
 
 
 def _echo_report(report: LabReport) -> None:

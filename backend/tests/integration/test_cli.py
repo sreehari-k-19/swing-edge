@@ -10,9 +10,11 @@ from typer.testing import CliRunner
 from swing_edge.core.config import get_settings
 from swing_edge.core.errors import DataSourceError
 from swing_edge.domain.lab.spec import spec_from_dict
+from swing_edge.entrypoints.cli import lab as lab_cli
 from swing_edge.entrypoints.cli import main as cli_main
 from swing_edge.entrypoints.cli.main import app
 from swing_edge.entrypoints.jobs import daily as daily_job
+from swing_edge.infrastructure.ai.strategy_proposer import LlmStrategyProposer
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.persistence.db import make_engine
 
@@ -298,3 +300,33 @@ def test_lab_commands_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.M
     good.write_text(example.output)
     nodata = runner.invoke(app, ["lab", "run", str(good)])
     assert nodata.exit_code == 1 and "No price data" in nodata.output
+
+
+def test_lab_propose(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    monkeypatch.setattr(lab_cli, "build_proposers", lambda settings: [])
+    none = runner.invoke(app, ["lab", "propose", "calm momentum"])
+    assert none.exit_code == 1 and "No AI model configured" in none.output
+
+    class Down:
+        name = "ollama:x"
+
+        def ask(self, prompt: str, schema: dict) -> str:  # type: ignore[type-arg]
+            raise DataSourceError("connection refused")
+
+    monkeypatch.setattr(lab_cli, "build_proposers", lambda settings: [LlmStrategyProposer(Down())])
+    down = runner.invoke(app, ["lab", "propose", "calm momentum"])
+    assert down.exit_code == 1 and "The manual path still works" in down.output
+
+    class Up(Down):
+        def ask(self, prompt: str, schema: dict) -> str:  # type: ignore[type-arg]
+            return json.dumps({"name": "Calm", "blocks": [{"block": "mom_6_1", "weight": 1.0}]})
+
+    monkeypatch.setattr(lab_cli, "build_proposers", lambda settings: [LlmStrategyProposer(Up())])
+    ok = runner.invoke(app, ["lab", "propose", "calm momentum"])
+    assert ok.exit_code == 0 and "Proposed by ollama:x" in ok.output
+    saved = next((tmp_path / "data" / "lab" / "specs").glob("*.json"))
+    assert json.loads(saved.read_text())["proposed_by"] == "ollama:x"
