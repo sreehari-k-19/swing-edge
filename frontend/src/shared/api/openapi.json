@@ -273,10 +273,114 @@
           }
         }
       }
+    },
+    "/ai/picks": {
+      "get": {
+        "summary": "Ai Picks",
+        "description": "The latest AI pick list (ADR 0008): untested; you check every pick yourself.",
+        "operationId": "ai_picks_ai_picks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPickListOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/plan": {
+      "get": {
+        "summary": "Ai Plan",
+        "description": "The latest AI full plan (ADR 0009 C): untested; limits enforced by code.",
+        "operationId": "ai_plan_ai_plan_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPlanOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/plan/scorecard": {
+      "get": {
+        "summary": "Ai Plan Scorecard",
+        "description": "Paper scorecard of every AI full plan vs Nifty 200 (after costs).",
+        "operationId": "ai_plan_scorecard_ai_plan_scorecard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanScorecardOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/picks/scorecard": {
+      "get": {
+        "summary": "Ai Picks Scorecard",
+        "description": "Paper scorecard of every AI pick list vs Nifty 200 (after costs).",
+        "operationId": "ai_picks_scorecard_ai_picks_scorecard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickScorecardOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdviceGroupOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "mean_return": {
+            "type": "number",
+            "title": "Mean Return"
+          },
+          "worst_return": {
+            "type": "number",
+            "title": "Worst Return"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "count",
+          "mean_return",
+          "worst_return"
+        ],
+        "title": "AdviceGroupOut"
+      },
       "AiCardOut": {
         "properties": {
           "as_of": {
@@ -306,6 +410,152 @@
           "checks"
         ],
         "title": "AiCardOut"
+      },
+      "AiPickListOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "picks": {
+            "items": {
+              "$ref": "#/components/schemas/AiPickOut"
+            },
+            "type": "array",
+            "title": "Picks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "regime",
+          "model",
+          "weight",
+          "picks"
+        ],
+        "title": "AiPickListOut"
+      },
+      "AiPickOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "conviction": {
+            "type": "number",
+            "title": "Conviction"
+          },
+          "reasons_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons For"
+          },
+          "reasons_against": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons Against"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Risks"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "advice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickAdviceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "conviction",
+          "reasons_for",
+          "reasons_against",
+          "risks",
+          "summary",
+          "advice"
+        ],
+        "title": "AiPickOut"
+      },
+      "AiPlanOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "regime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "cash": {
+            "type": "number",
+            "title": "Cash"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PlanLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "regime",
+          "model",
+          "cash",
+          "lines"
+        ],
+        "title": "AiPlanOut"
       },
       "AlertOut": {
         "properties": {
@@ -718,6 +968,273 @@
           "positions"
         ],
         "title": "PaperStatusOut"
+      },
+      "PickAdviceOut": {
+        "properties": {
+          "timing": {
+            "type": "string",
+            "title": "Timing"
+          },
+          "timing_why": {
+            "type": "string",
+            "title": "Timing Why"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "size_why": {
+            "type": "string",
+            "title": "Size Why"
+          },
+          "stop_idea": {
+            "type": "string",
+            "title": "Stop Idea"
+          },
+          "hold_idea": {
+            "type": "string",
+            "title": "Hold Idea"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timing",
+          "timing_why",
+          "size",
+          "size_why",
+          "stop_idea",
+          "hold_idea"
+        ],
+        "title": "PickAdviceOut"
+      },
+      "PickPeriodOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "fill_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Fill Day"
+          },
+          "exit_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Exit Day"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "ret": {
+            "type": "number",
+            "title": "Ret"
+          },
+          "is_open": {
+            "type": "boolean",
+            "title": "Is Open"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "fill_day",
+          "exit_day",
+          "symbols",
+          "ret",
+          "is_open"
+        ],
+        "title": "PickPeriodOut"
+      },
+      "PickScorecardOut": {
+        "properties": {
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/PickPeriodOut"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
+          "ai_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Total"
+          },
+          "benchmark_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Total"
+          },
+          "advice": {
+            "items": {
+              "$ref": "#/components/schemas/AdviceGroupOut"
+            },
+            "type": "array",
+            "title": "Advice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periods",
+          "ai_total",
+          "benchmark_total",
+          "advice"
+        ],
+        "title": "PickScorecardOut"
+      },
+      "PlanLineOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "entry": {
+            "type": "string",
+            "title": "Entry"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "stop_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Pct"
+          },
+          "hold_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Months"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "entry",
+          "weight",
+          "stop_pct",
+          "hold_months",
+          "why"
+        ],
+        "title": "PlanLineOut"
+      },
+      "PlanScorecardOut": {
+        "properties": {
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/PlanTradeOut"
+            },
+            "type": "array",
+            "title": "Trades"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "benchmark_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Total"
+          },
+          "stopped": {
+            "type": "integer",
+            "title": "Stopped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trades",
+          "total",
+          "benchmark_total",
+          "stopped"
+        ],
+        "title": "PlanScorecardOut"
+      },
+      "PlanTradeOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "entry_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Day"
+          },
+          "exit_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Exit Day"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "ret": {
+            "type": "number",
+            "title": "Ret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "weight",
+          "entry_day",
+          "exit_day",
+          "reason",
+          "ret"
+        ],
+        "title": "PlanTradeOut"
       },
       "PositionOut": {
         "properties": {

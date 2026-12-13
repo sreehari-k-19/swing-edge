@@ -183,10 +183,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Picks
+         * @description The latest AI pick list (ADR 0008): untested; you check every pick yourself.
+         */
+        get: operations["ai_picks_ai_picks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Plan
+         * @description The latest AI full plan (ADR 0009 C): untested; limits enforced by code.
+         */
+        get: operations["ai_plan_ai_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/plan/scorecard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Plan Scorecard
+         * @description Paper scorecard of every AI full plan vs Nifty 200 (after costs).
+         */
+        get: operations["ai_plan_scorecard_ai_plan_scorecard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/picks/scorecard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Picks Scorecard
+         * @description Paper scorecard of every AI pick list vs Nifty 200 (after costs).
+         */
+        get: operations["ai_picks_scorecard_ai_picks_scorecard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdviceGroupOut */
+        AdviceGroupOut: {
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /** Mean Return */
+            mean_return: number;
+            /** Worst Return */
+            worst_return: number;
+        };
         /** AiCardOut */
         AiCardOut: {
             /**
@@ -198,6 +289,54 @@ export interface components {
             reasons: components["schemas"]["ReasonOut"][];
             /** Checks */
             checks: components["schemas"]["NewsCheckOut"][];
+        };
+        /** AiPickListOut */
+        AiPickListOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Regime */
+            regime: string | null;
+            /** Model */
+            model: string;
+            /** Weight */
+            weight: number;
+            /** Picks */
+            picks: components["schemas"]["AiPickOut"][];
+        };
+        /** AiPickOut */
+        AiPickOut: {
+            /** Symbol */
+            symbol: string;
+            /** Conviction */
+            conviction: number;
+            /** Reasons For */
+            reasons_for: string[];
+            /** Reasons Against */
+            reasons_against: string[];
+            /** Risks */
+            risks: string[];
+            /** Summary */
+            summary: string;
+            advice: components["schemas"]["PickAdviceOut"] | null;
+        };
+        /** AiPlanOut */
+        AiPlanOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Regime */
+            regime: string | null;
+            /** Model */
+            model: string;
+            /** Cash */
+            cash: number;
+            /** Lines */
+            lines: components["schemas"]["PlanLineOut"][];
         };
         /** AlertOut */
         AlertOut: {
@@ -350,6 +489,103 @@ export interface components {
             return_pct: number;
             /** Positions */
             positions: components["schemas"]["PositionOut"][];
+        };
+        /** PickAdviceOut */
+        PickAdviceOut: {
+            /** Timing */
+            timing: string;
+            /** Timing Why */
+            timing_why: string;
+            /** Size */
+            size: string;
+            /** Size Why */
+            size_why: string;
+            /** Stop Idea */
+            stop_idea: string;
+            /** Hold Idea */
+            hold_idea: string;
+        };
+        /** PickPeriodOut */
+        PickPeriodOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Fill Day
+             * Format: date
+             */
+            fill_day: string;
+            /**
+             * Exit Day
+             * Format: date
+             */
+            exit_day: string;
+            /** Symbols */
+            symbols: string[];
+            /** Ret */
+            ret: number;
+            /** Is Open */
+            is_open: boolean;
+        };
+        /** PickScorecardOut */
+        PickScorecardOut: {
+            /** Periods */
+            periods: components["schemas"]["PickPeriodOut"][];
+            /** Ai Total */
+            ai_total: number | null;
+            /** Benchmark Total */
+            benchmark_total: number | null;
+            /** Advice */
+            advice: components["schemas"]["AdviceGroupOut"][];
+        };
+        /** PlanLineOut */
+        PlanLineOut: {
+            /** Symbol */
+            symbol: string;
+            /** Entry */
+            entry: string;
+            /** Weight */
+            weight: number;
+            /** Stop Pct */
+            stop_pct: number | null;
+            /** Hold Months */
+            hold_months: number | null;
+            /** Why */
+            why: string;
+        };
+        /** PlanScorecardOut */
+        PlanScorecardOut: {
+            /** Trades */
+            trades: components["schemas"]["PlanTradeOut"][];
+            /** Total */
+            total: number | null;
+            /** Benchmark Total */
+            benchmark_total: number | null;
+            /** Stopped */
+            stopped: number;
+        };
+        /** PlanTradeOut */
+        PlanTradeOut: {
+            /** Symbol */
+            symbol: string;
+            /** Weight */
+            weight: number;
+            /**
+             * Entry Day
+             * Format: date
+             */
+            entry_day: string;
+            /**
+             * Exit Day
+             * Format: date
+             */
+            exit_day: string;
+            /** Reason */
+            reason: string;
+            /** Ret */
+            ret: number;
         };
         /** PositionOut */
         PositionOut: {
@@ -619,6 +855,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewsStatusOut"];
+                };
+            };
+        };
+    };
+    ai_picks_ai_picks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPickListOut"];
+                };
+            };
+        };
+    };
+    ai_plan_ai_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPlanOut"];
+                };
+            };
+        };
+    };
+    ai_plan_scorecard_ai_plan_scorecard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanScorecardOut"];
+                };
+            };
+        };
+    };
+    ai_picks_scorecard_ai_picks_scorecard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickScorecardOut"];
                 };
             };
         };

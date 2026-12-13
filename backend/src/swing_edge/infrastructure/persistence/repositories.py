@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
+from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
+from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
@@ -26,6 +28,8 @@ from swing_edge.domain.market.news import NewsItem, Sentiment, SentimentLabel
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
+    AiPickListRow,
+    AiPlanRow,
     AlertSentRow,
     Base,
     CorpActionRow,
@@ -314,6 +318,15 @@ class SqlDeliveryRepository:
                 ("symbol", "trade_date"),
                 ("traded_qty", "deliverable_qty", "delivery_pct"),
             )
+
+    def delivery_frame(self, start: date, end: date) -> pd.DataFrame:
+        t = DeliveryRow
+        query = select(t.trade_date, t.symbol, t.delivery_pct).where(
+            t.trade_date.between(start, end)
+        )
+        with self._sessions() as session:
+            rows = session.execute(query).all()
+        return pd.DataFrame(rows, columns=["trade_date", "symbol", "delivery_pct"])
 
     def get_delivery(self, symbol: str, start: date, end: date) -> list[DeliveryRecord]:
         t = DeliveryRow
@@ -883,6 +896,15 @@ class SqlNewsRepository:
             total, scored = session.execute(query).one()
         return int(total), int(scored)
 
+    def score_frame(self, start: date, end: date) -> pd.DataFrame:
+        t = NewsRow
+        query = select(t.known_from, t.symbol, t.sentiment_score).where(
+            t.known_from.between(start, end), t.sentiment_score.is_not(None)
+        )
+        with self._sessions() as session:
+            rows = session.execute(query).all()
+        return pd.DataFrame(rows, columns=["known_from", "symbol", "score"])
+
     def _items(self, query: Any) -> list[NewsItem]:
         with self._sessions() as session:
             rows = session.scalars(query).all()
@@ -954,6 +976,154 @@ def _check(r: NewsCheckRow) -> NewsCheck:
         evidence_against=tuple(r.evidence_against),
         confidence=r.confidence,
         summary=r.summary,
+        model=r.model,
+        prompt_hash=r.prompt_hash,
+    )
+
+
+class SqlPickListRepository:
+    """`PickListRepository` on SQL: one list per day (a re-run replaces it)."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def save(self, picks: AiPickList) -> None:
+        values = {
+            "as_of": picks.as_of,
+            "regime": picks.regime,
+            "model": picks.model,
+            "prompt_hash": picks.prompt_hash,
+            "picks": [
+                {
+                    "symbol": p.symbol,
+                    "conviction": p.conviction,
+                    "reasons_for": list(p.reasons_for),
+                    "reasons_against": list(p.reasons_against),
+                    "risks": list(p.risks),
+                    "summary": p.summary,
+                    "advice": _advice_dict(p.advice),
+                }
+                for p in picks.picks
+            ],
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(AiPickListRow).values(values)
+            update_cols = {k: stmt.excluded[k] for k in values if k != "as_of"}
+            session.execute(stmt.on_conflict_do_update(index_elements=["as_of"], set_=update_cols))
+
+    def get(self, as_of: date) -> AiPickList | None:
+        with self._sessions() as session:
+            row = session.scalar(select(AiPickListRow).where(AiPickListRow.as_of == as_of))
+            return _pick_list(row) if row is not None else None
+
+    def all(self) -> list[AiPickList]:
+        with self._sessions() as session:
+            rows = session.scalars(select(AiPickListRow).order_by(AiPickListRow.as_of)).all()
+            return [_pick_list(r) for r in rows]
+
+
+def _pick_list(r: AiPickListRow) -> AiPickList:
+    return AiPickList(
+        as_of=r.as_of,
+        regime=r.regime,
+        picks=tuple(
+            AiPick(
+                p["symbol"],
+                float(p["conviction"]),
+                tuple(p["reasons_for"]),
+                tuple(p["reasons_against"]),
+                tuple(p["risks"]),
+                p["summary"],
+                _advice_from(p.get("advice")),
+            )
+            for p in r.picks
+        ),
+        model=r.model,
+        prompt_hash=r.prompt_hash,
+    )
+
+
+def _advice_dict(a: PickAdvice | None) -> dict[str, str] | None:
+    if a is None:
+        return None
+    return {
+        "timing": a.timing.value,
+        "timing_why": a.timing_why,
+        "size": a.size.value,
+        "size_why": a.size_why,
+        "stop_idea": a.stop_idea,
+        "hold_idea": a.hold_idea,
+    }
+
+
+def _advice_from(data: dict[str, str] | None) -> PickAdvice | None:
+    if not data:
+        return None
+    return PickAdvice(
+        TimingHint(data["timing"]),
+        data["timing_why"],
+        SizeHint(data["size"]),
+        data["size_why"],
+        data["stop_idea"],
+        data["hold_idea"],
+    )
+
+
+class SqlPlanRepository:
+    """`PlanRepository` on SQL: one plan per day (a re-run replaces it)."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def save(self, plan: AiPlan) -> None:
+        values = {
+            "as_of": plan.as_of,
+            "regime": plan.regime,
+            "model": plan.model,
+            "prompt_hash": plan.prompt_hash,
+            "lines": [
+                {
+                    "symbol": line.symbol,
+                    "entry": line.entry.value,
+                    "weight": line.weight,
+                    "stop_pct": line.stop_pct,
+                    "hold_months": line.hold_months,
+                    "why": line.why,
+                }
+                for line in plan.lines
+            ],
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(AiPlanRow).values(values)
+            update_cols = {k: stmt.excluded[k] for k in values if k != "as_of"}
+            session.execute(stmt.on_conflict_do_update(index_elements=["as_of"], set_=update_cols))
+
+    def get(self, as_of: date) -> AiPlan | None:
+        with self._sessions() as session:
+            row = session.scalar(select(AiPlanRow).where(AiPlanRow.as_of == as_of))
+            return _plan(row) if row is not None else None
+
+    def all(self) -> list[AiPlan]:
+        with self._sessions() as session:
+            rows = session.scalars(select(AiPlanRow).order_by(AiPlanRow.as_of)).all()
+            return [_plan(r) for r in rows]
+
+
+def _plan(r: AiPlanRow) -> AiPlan:
+    return AiPlan(
+        as_of=r.as_of,
+        regime=r.regime,
+        lines=tuple(
+            PlanLine(
+                x["symbol"],
+                Entry(x["entry"]),
+                float(x["weight"]),
+                x["stop_pct"],
+                x["hold_months"],
+                x["why"],
+            )
+            for x in r.lines
+        ),
         model=r.model,
         prompt_hash=r.prompt_hash,
     )

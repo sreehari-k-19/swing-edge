@@ -129,7 +129,10 @@ class GeminiAnalyst:
         self._sleep = sleep
 
     def analyse(self, inp: NewsCheckInput) -> NewsCheck:
-        prompt = full_prompt(inp)
+        return parse_answer(self.ask(full_prompt(inp), SCHEMA), inp, self.name, check_key(inp))
+
+    def ask(self, prompt: str, schema: dict[str, Any]) -> str:
+        """Raw JSON text for `prompt` (JSON mode; the schema is already in the prompt)."""
 
         def call() -> str:
             resp = self._client.models.generate_content(
@@ -139,9 +142,7 @@ class GeminiAnalyst:
             )
             return str(resp.text)
 
-        return parse_answer(
-            _with_retries(self.name, call, self._sleep), inp, self.name, check_key(inp)
-        )
+        return _with_retries(self.name, call, self._sleep)
 
 
 class OllamaAnalyst:
@@ -161,7 +162,10 @@ class OllamaAnalyst:
         self._sleep = sleep
 
     def analyse(self, inp: NewsCheckInput) -> NewsCheck:
-        prompt = full_prompt(inp)
+        return parse_answer(self.ask(full_prompt(inp), SCHEMA), inp, self.name, check_key(inp))
+
+    def ask(self, prompt: str, schema: dict[str, Any]) -> str:
+        """Raw JSON text for `prompt`, constrained by `schema` (Ollama structured output)."""
 
         def call() -> str:
             resp = self._http.post(
@@ -169,7 +173,7 @@ class OllamaAnalyst:
                 json={
                     "model": self._model,
                     "messages": [{"role": "user", "content": prompt}],
-                    "format": SCHEMA,
+                    "format": schema,
                     "stream": False,
                     "think": False,
                     "options": {"temperature": 0.2},
@@ -178,6 +182,4 @@ class OllamaAnalyst:
             resp.raise_for_status()
             return str(resp.json()["message"]["content"])
 
-        return parse_answer(
-            _with_retries(self.name, call, self._sleep), inp, self.name, check_key(inp)
-        )
+        return _with_retries(self.name, call, self._sleep)

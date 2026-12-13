@@ -241,6 +241,50 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ---
 
+## AI strategy lab (ADR 0007, research only)
+
+Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
+
+- [x] **Step L0 — Branch + open points** answered (sector groups, limits, news block, baseline)
+  - Note: done 2026-12-13 on branch `phase-lab`; answers in ADR 0007 (no sector, limits as proposed, news block after 95% FinBERT coverage, baseline = momentum v2).
+- [x] **Step L1 — `domain/lab/spec.py`** — Done when: invalid specs raise typed errors, hash stable
+  - Note: done 2026-12-13. Grouped specs score per group only (top-level blocks empty); hash ignores name/idea and block/filter order. 16 tests.
+- [x] **Step L2 — `domain/lab/score.py`** — Done when: MOM_6_1-only spec ranks like `momentum_scores`; no look-ahead test
+  - Note: done 2026-12-13. Reuses `stock_feature_panels` (made public in `domain/ai/dataset.py`). A vol group under 50 stocks is z-scored against the whole universe (merge). News and results panels raise `MissingDataError` until loaded. 8 tests.
+- [x] **Step L3 — `scores` hook in `MomentumConfig`** — Done when: v2-as-spec equity = plain v2 equity
+  - Note: done 2026-12-13. `MomentumConfig.scores` replaces the momentum panel; `lab_data.lab_inputs_from(BacktestData)` builds lab inputs from the same bars. Test: 30-stock random market, 4 years, equity, costs and exits identical.
+- [x] **Step L4 — Gate (deflated Sharpe) + walk-forward** — Done when: DSR worked example + gate table tests pass
+  - Note: done 2026-12-13. `domain/lab/gate.py` (expected max Sharpe by luck, DSR, `lab_gate` = v2 Gate B + beats v2 + DSR ≥ 0.95 + stable). `lab_validation.py`: ±20% variants (clamped, duplicates dropped), walk-forward on the v2 windows with v2 baseline, `lab_checks` builds the gate table. Worked example: monthly Sharpe 0.2 over 96 months = 0.973 alone, 0.648 after 10 trials.
+- [x] **Step L5 — Trial log + 50/quarter budget** — Done when: 51st counted trial refused
+  - Note: done 2026-12-13. `domain/lab/trials.py` (quarter, budget rule, `TrialBudgetError`), `CsvTrialLog` at `data/review/lab_trials.csv`, `trial_counts` / `trials_used`. A re-run of a spec already counted this quarter (same hash) and the baseline are not counted.
+- [x] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
+  - Note: done 2026-12-13. `lab example / run / baseline / trials` (`entrypoints/cli/lab.py`), `strategy_lab.py` (news-mood and results-soon panels, 95% coverage rule, `run_lab_trial`). Real baseline 2019–2026: every year equals plain momentum (CAGR 17.2%, Sharpe 0.91, max DD 34.5%; the Gate B report's 16.5% included lookback-variant selection). Bar for new ideas: beat 17.2%.
+- [x] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
+  - Note: done 2026-12-14. `domain/lab/propose.py` (catalogue, limits, earlier names; never results), strict `parse_spec` / `LlmStrategyProposer`, `propose_spec`, `lab propose "idea"` saves the spec with `proposed_by`; `lab run` logs such specs as LLM trials. No model / model down → clear message with the manual path.
+- [x] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end
+  - Note: done 2026-12-14. `domain/lab/report.py` + `report_markdown`; every `lab run` saves `data/lab/reports/<hash>-<time>.md` (verdict, spec vs v2 vs Nifty, year by year, gate table, spec JSON). One idea already ran end to end (v2 + 20% stop: FAIL).
+- [ ] **Step L9 — Guard ideas (user, 2026-12-14)**, each as lab blocks/filters, judged by the lab gate:
+  - Pump filter: drop stocks whose recent rise shows the pump pattern: a big one-day jump, a volume burst (volume many times its 20-day average) and low delivery % (mostly same-day trading); delivery history from 2015
+  - Market-fall early warning: breadth (share of the universe above its 200-day average) falling, or VIX rising, added to the weak-market rule; tested on 2019–2026 like any rule (not a crash forecast)
+  - ASM/GSM exclusion at buy time: live only (NSE has no history of the lists), so not testable; decide separately
+
+---
+
+## AI trade plan (ADR 0009)
+
+- [x] **Step T1 — Advice notes (A)** — Done when: picks carry timing/size/stop/hold notes, stored and shown; formula values unchanged
+  - Note: done 2026-12-13. `PickAdvice` (timing now/wait, size normal/smaller, stop idea in words, hold idea), strict parsing, stored in the list JSON, shown in Telegram/CLI/dashboard. Scorecard measures each advice value (`advice_summary`). Plan values untouched.
+- [x] **Step T2 — Lab exit/size rules (B)** — Done when: spec has stop %, hold months, size mode; defaults reproduce v2 exactly; trailing stop gap-fill test
+  - Note: done 2026-12-14. `MomentumConfig.stop_pct / rebalance_every / size_mode`; spec `stop_pct` (10–30%), `hold_months` (1–3), `size_mode` (equal | inverse_vol); new fields enter the hash only when not default (baseline hash unchanged). Tests: gap below the stop fills at the open; defaults identical; 2-month hold trades less; inverse-vol falls back to equal until 60 days of history. First real trial: v2 + 20% trailing stop (`data/lab/ideas/v2_stop20.json`).
+- [x] **Step T3 — AI full plan model + limits (C)** — Done when: out-of-bounds size/stop/hold/entry rejected; totals ≤ 100%
+  - Note: done 2026-12-14. `domain/ai/plan.py` (PlanLine, AiPlan, Entry next_open | skip, limits, `stop_price` by formula rounded down to 5 paise, prompt, text), strict `parse_plan` / `LlmTradePlanner` (any break rejects the whole answer, never clipped), `TradePlanner` / `PlanRepository` ports.
+- [x] **Step T4 — Plan simulator + scorecard (C)** — Done when: stop at next open (gap at open), multi-month holds, weights, costs; tested on fixtures
+  - Note: done 2026-12-14. `domain/ai/plan_sim.py` (fixed stop below the fill, sell at the next open on a close below it; hold to the first plan fill ≥ N months later; weights of current value capped by cash; held stocks not bought twice; open positions marked at the last close) and `application/use_cases/ai_plans.py` (`make_plan`, `plan_scorecard` vs Nifty 200). SQL storage comes in T5.
+- [x] **Step T5 — Wiring + dashboard (C)** — Done when: `ai plan --make/--score`, month-end step, API, dashboard section
+  - Note: done 2026-12-14. `ai_plans` table (migration applied), `SqlPlanRepository`, `build_planners`, `ai_plan` step on card days, `ai plan [--make|--score]`, `/ai/plan` + `/ai/plan/scorecard`, "AI full plan (untested)" section on the AI picks page. A real run needs Ollama open or a Gemini key.
+
+---
+
 ## Phase 7 — Paper trading (3 months)
 
 - Run full system daily. "Place" trades in journal only (or broker paper account).

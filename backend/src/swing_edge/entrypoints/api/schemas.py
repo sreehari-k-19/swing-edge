@@ -107,3 +107,86 @@ class NewsStatusOut(BaseModel):
     filings: int
     scored: int
     latest: date | None
+
+
+class PickAdviceOut(BaseModel):
+    timing: str  # now | wait
+    timing_why: str
+    size: str  # normal | smaller
+    size_why: str
+    stop_idea: str
+    hold_idea: str
+
+
+class AdviceGroupOut(BaseModel):
+    label: str
+    count: int
+    mean_return: float
+    worst_return: float
+
+
+class AiPickOut(BaseModel):
+    symbol: str
+    conviction: float
+    reasons_for: list[str]
+    reasons_against: list[str]
+    risks: list[str]
+    summary: str
+    advice: PickAdviceOut | None  # ADR 0009 A: advice only, the plan is unchanged
+
+
+class AiPickListOut(BaseModel):
+    as_of: date
+    regime: str | None
+    model: str
+    weight: float  # equal weight per pick (fixed formula, ADR 0008)
+    picks: list[AiPickOut]
+
+
+class PickPeriodOut(BaseModel):
+    as_of: date
+    fill_day: date
+    exit_day: date
+    symbols: list[str]
+    ret: float
+    is_open: bool
+
+
+class PickScorecardOut(BaseModel):
+    periods: list[PickPeriodOut]
+    ai_total: float | None
+    benchmark_total: float | None  # Nifty 200 over the same span
+    advice: list[AdviceGroupOut]
+
+
+class PlanLineOut(BaseModel):
+    symbol: str
+    entry: str  # next_open | skip
+    weight: float
+    stop_pct: float | None
+    hold_months: int | None
+    why: str
+
+
+class AiPlanOut(BaseModel):
+    as_of: date
+    regime: str | None
+    model: str
+    cash: float
+    lines: list[PlanLineOut]
+
+
+class PlanTradeOut(BaseModel):
+    symbol: str
+    weight: float
+    entry_day: date
+    exit_day: date
+    reason: str  # hold | stop | open
+    ret: float
+
+
+class PlanScorecardOut(BaseModel):
+    trades: list[PlanTradeOut]
+    total: float | None
+    benchmark_total: float | None
+    stopped: int

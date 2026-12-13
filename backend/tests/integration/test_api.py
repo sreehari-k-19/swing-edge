@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from swing_edge.application.ports.repositories import PaperPosition
 from swing_edge.core.config import Settings
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
+from swing_edge.domain.ai.picks import AiPick, AiPickList
+from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
@@ -21,6 +23,8 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlJournalRepository,
     SqlNewsCheckRepository,
     SqlPaperRepository,
+    SqlPickListRepository,
+    SqlPlanRepository,
     SqlPriceRepository,
 )
 
@@ -46,6 +50,20 @@ def test_empty_database(client: TestClient) -> None:
     assert client.get("/journal/fills").json() == []
     assert client.get("/alerts").json() == []
     assert client.get("/ai/card").status_code == 404
+    assert client.get("/ai/picks").status_code == 404
+    assert client.get("/ai/plan").status_code == 404
+    assert client.get("/ai/plan/scorecard").json() == {
+        "trades": [],
+        "total": None,
+        "benchmark_total": None,
+        "stopped": 0,
+    }
+    assert client.get("/ai/picks/scorecard").json() == {
+        "periods": [],
+        "ai_total": None,
+        "benchmark_total": None,
+        "advice": [],
+    }
     assert client.get("/ai/news/status").json() == {"filings": 0, "scored": 0, "latest": None}
 
 
@@ -83,6 +101,30 @@ def test_with_data(tmp_path: Path) -> None:
             "Promoter pledge rose.",
             "ollama:qwen3:8b",
             "h1",
+        )
+    )
+    SqlPickListRepository(sessions).save(
+        AiPickList(
+            DAYS[-30],
+            "bullish",
+            (
+                AiPick("ABC", 0.5, ("trend",), (), (), "steady"),
+                AiPick("XYZ", 0.9, (), (), ("new",), "x"),
+            ),
+            "ollama:qwen3:8b",
+            "h1",
+        )
+    )
+    SqlPlanRepository(sessions).save(
+        AiPlan(
+            DAYS[-30],
+            "bullish",
+            (
+                PlanLine("ABC", Entry.NEXT_OPEN, 0.3, 0.15, 2, "trend"),
+                PlanLine("XYZ", Entry.SKIP, 0.0, None, None, "results soon"),
+            ),
+            "ollama:qwen3:8b",
+            "p1",
         )
     )
     SqlAlertLog(sessions).record(
@@ -136,3 +178,15 @@ def test_with_data(tmp_path: Path) -> None:
             "model": "ollama:qwen3:8b",
         }
     ]
+    picks = client.get("/ai/picks").json()
+    assert picks["as_of"] == str(DAYS[-30]) and picks["weight"] == 0.5
+    assert [p["symbol"] for p in picks["picks"]] == ["XYZ", "ABC"]  # highest conviction first
+    card = client.get("/ai/picks/scorecard").json()
+    assert len(card["periods"]) == 1 and card["periods"][0]["is_open"]
+    assert card["periods"][0]["symbols"] == ["ABC", "XYZ"]
+    assert card["ai_total"] is not None
+    plan = client.get("/ai/plan").json()
+    assert plan["cash"] == 0.7 and [x["entry"] for x in plan["lines"]] == ["next_open", "skip"]
+    score = client.get("/ai/plan/scorecard").json()
+    assert [t["symbol"] for t in score["trades"]] == ["ABC"]
+    assert score["trades"][0]["reason"] == "open" and score["stopped"] == 0

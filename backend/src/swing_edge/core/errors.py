@@ -39,3 +39,7 @@ class RiskLimitError(SwingEdgeError):
 
 class NotFoundError(SwingEdgeError):
     """A requested record does not exist."""
+
+
+class TrialBudgetError(SwingEdgeError):
+    """The lab's trial budget for this quarter is used up (ADR 0007)."""

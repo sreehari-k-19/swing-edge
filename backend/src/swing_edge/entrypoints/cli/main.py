@@ -35,6 +35,13 @@ from swing_edge.application.backtest.walk_forward import (
 )
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.ai_dataset import DatasetStores, momentum_dataset
+from swing_edge.application.use_cases.ai_picks import (
+    PickScorecard,
+    PickStores,
+    make_pick_list,
+    pick_scorecard,
+)
+from swing_edge.application.use_cases.ai_plans import PlanScorecard, make_plan, plan_scorecard
 from swing_edge.application.use_cases.alerts import momentum_ranks, morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
@@ -72,11 +79,13 @@ from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import Settings, get_settings
 from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.ai.picks import pick_list_text
+from swing_edge.domain.ai.plan import plan_text
 from swing_edge.domain.ai.ranker import DEFAULT_RANKER, gate_ai1, ranker_variants
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
-from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
+from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, NIFTY_200, is_equity_isin
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import RebalanceCard
 from swing_edge.domain.portfolio.stats import (
@@ -93,7 +102,8 @@ from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
-from swing_edge.entrypoints.jobs.analysts import build_analysts
+from swing_edge.entrypoints.cli.lab import lab_app
+from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
 from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
@@ -124,7 +134,7 @@ from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseS
 from swing_edge.infrastructure.market_data.yfinance_indices import YFinanceIndexSource
 from swing_edge.infrastructure.notifications.telegram import TelegramNotifier
 from swing_edge.infrastructure.persistence import migrations
-from swing_edge.infrastructure.persistence.backup import backup_sqlite
+from swing_edge.infrastructure.persistence.backup import backup_sqlite, restore_backup
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlBanRepository,
@@ -139,6 +149,8 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
+    SqlPickListRepository,
+    SqlPlanRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlSymbolRepository,
@@ -155,6 +167,7 @@ app.add_typer(data_app, name="data")
 app.add_typer(signals_app, name="signals")
 backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
 app.add_typer(backtest_app, name="backtest")
+app.add_typer(lab_app, name="lab")
 ai_app = typer.Typer(
     help="Phase 2 AI tools (optional `ai` group: make setup-ai).", no_args_is_help=True
 )
@@ -566,6 +579,127 @@ def ai_check(
     stores = NewsCheckStores(news, SqlEventRepository(sessions), SqlNewsCheckRepository(sessions))
     report = run_checks(inputs_for({code}, today, stores, ranks, live=True), stores, analysts)
     typer.echo(checks_text(today, report, title=f"AI news check for {code} on {today}"))
+
+
+@ai_app.command("picks")
+def ai_picks_cmd(
+    make: Annotated[
+        bool, typer.Option(help="Ask the AI for a new list from the latest close.")
+    ] = False,
+    score: Annotated[bool, typer.Option(help="Show the paper scorecard of all lists.")] = False,
+) -> None:
+    """AI pick list (ADR 0008): untested, tracked on paper. You check every pick yourself."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    prices = SqlPriceRepository(sessions)
+    stores = PickStores(
+        prices,
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlPickListRepository(sessions),
+    )
+    if score:
+        _echo_scorecard(pick_scorecard(stores, CostModel(), NIFTY_200))
+        return
+    if make:
+        day = prices.latest_trade_date()
+        pickers = build_pickers(settings)
+        if day is None or not pickers:
+            typer.echo(
+                "Need price data and an AI model (SWING_LLM_ORDER, Ollama or a Gemini key).",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        picks = make_pick_list(day, stores, pickers, DEFAULT_MOMENTUM)
+        if picks is None:
+            typer.echo(
+                "AI not run: no model answered (is Ollama open, or a Gemini key set?).", err=True
+            )
+            raise typer.Exit(code=1)
+        typer.echo(pick_list_text(picks))
+        return
+    lists = stores.lists.all()
+    if not lists:
+        typer.echo("No AI pick list yet. Make one with `swing-edge ai picks --make`.")
+        return
+    typer.echo(pick_list_text(lists[-1]))
+
+
+def _echo_scorecard(card: PickScorecard) -> None:
+    if not card.periods:
+        typer.echo("No AI pick lists to score yet.")
+        return
+    for p in card.periods:
+        state = "open, marked at the last close" if p.is_open else f"sold {p.exit_day}"
+        typer.echo(f"  {p.as_of} picks {', '.join(p.symbols)}: {p.ret:+.1%} ({state})")
+    ai = card.equity.iloc[-1] - 1
+    bench = card.benchmark.iloc[-1] - 1 if not card.benchmark.empty else float("nan")
+    typer.echo(f"AI picks total {ai:+.1%} vs Nifty 200 {bench:+.1%} (after costs; untested).")
+    for g in card.advice:
+        typer.echo(
+            f"  advice {g.label:14s}: {g.count} stocks, mean {g.mean_return:+.1%}, "
+            f"worst {g.worst_return:+.1%} (before costs)"
+        )
+
+
+@ai_app.command("plan")
+def ai_plan_cmd(
+    make: Annotated[
+        bool, typer.Option(help="Ask the AI for a full plan from the latest close.")
+    ] = False,
+    score: Annotated[bool, typer.Option(help="Show the paper scorecard of all plans.")] = False,
+) -> None:
+    """AI full plan (ADR 0009 C): untested; the AI sets weight, stop, hold within limits."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    prices = SqlPriceRepository(sessions)
+    stores = PickStores(
+        prices,
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlPickListRepository(sessions),
+    )
+    plans = SqlPlanRepository(sessions)
+    if score:
+        _echo_plan_scorecard(plan_scorecard(stores, plans, CostModel(), NIFTY_200))
+        return
+    if make:
+        day = prices.latest_trade_date()
+        planners = build_planners(settings)
+        if day is None or not planners:
+            typer.echo("Need price data and an AI model (Ollama open, or a Gemini key).", err=True)
+            raise typer.Exit(code=1)
+        plan = make_plan(day, stores, plans, planners, DEFAULT_MOMENTUM)
+        if plan is None:
+            typer.echo("AI not run: no model answered within the limits.", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(plan_text(plan))
+        return
+    saved = plans.all()
+    if not saved:
+        typer.echo("No AI full plan yet. Make one with `swing-edge ai plan --make`.")
+        return
+    typer.echo(plan_text(saved[-1]))
+
+
+def _echo_plan_scorecard(card: PlanScorecard) -> None:
+    if not card.trades:
+        typer.echo("No AI full plans to score yet.")
+        return
+    for t in card.trades:
+        typer.echo(
+            f"  {t.symbol:12s} {t.weight:4.0%} bought {t.entry_day} -> {t.reason.value} "
+            f"{t.exit_day}: {t.ret:+.1%}"
+        )
+    bench = "n/a" if card.benchmark_total is None else f"{card.benchmark_total:+.1%}"
+    typer.echo(
+        f"AI full plan total {card.total:+.1%} vs Nifty 200 {bench}; "
+        f"{card.stopped} stop-outs (after costs; untested)."
+    )
 
 
 @ai_app.command("check-card")
@@ -984,12 +1118,28 @@ def backtest_momentum_dd(
 
 @app.command("backup")
 def backup() -> None:
-    """Copy the database to data/backups/ (keeps the newest 7)."""
+    """Compressed copy of the database to data/backups/ (keeps the newest 7)."""
     settings = get_settings()
     saved = backup_sqlite(
         settings.database_url, settings.data_dir / "backups", market_date(SystemClock().now())
     )
     typer.echo(f"Backup written: {saved}")
+
+
+@app.command("restore")
+def restore(
+    backup_file: Annotated[
+        Path, typer.Argument(exists=True, dir_okay=False, help="A .db.gz backup.")
+    ],
+    target: Annotated[Path, typer.Argument(help="New database file to write (must not exist).")],
+) -> None:
+    """Unpack a compressed backup into a new database file; swap it in yourself."""
+    try:
+        restore_backup(backup_file, target)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Restored to {target}. Point SWING_DB_URL at it, or replace data/swing_edge.db.")
 
 
 @paper_app.command("init")

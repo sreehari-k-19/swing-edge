@@ -19,9 +19,10 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
-2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
+2. **Paper trading: deferred by the user** until all features are complete (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L8 done. Next: L9 (guard ideas: pump filter, market-fall early warning) + real trials, then compressed backups. Research only; does not delay paper trading.
+4. Open items: **tradebook CSV import: waiting for the user's broker CSV sample (user will give it later; keep on the pending list)**; (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
 
@@ -57,6 +58,64 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — L9 guards + compressed backups
+- L9: `no_pump` filter (one-day jump > 10% + volume > 3x 20-day average + delivery < 30%, flags last 20 days; no delivery data = not flagged) and `market_guard` breadth (< 50% above 200-day average) / vix_rising (VIX +20% in 10 days) as extra no-new-buys days. Commit `8c8c161`. Three real trials running.
+- Backups now gzip-compressed: real copy 601 MB vs ~1.75 GB database; `swing-edge restore FILE NEW.db`. 7 copies ≈ 4.2 GB instead of ~12 GB. L8 commit `0f72a00`.
+
+### 2026-12-14 — Lab L7: the AI proposes specs
+- `lab propose "idea"`: Gemini then Ollama fill the spec form (catalogue names only, limits enforced, never sees results); spec saved with `proposed_by`; `lab run` counts it as an LLM trial. Commit before: `11e3ba6` (T5).
+
+### 2026-12-14 — T5: AI full plan wired in
+- `ai_plans` table + migration (applied to the real DB), repository, planners, `ai_plan` month-end step, `ai plan --make/--score`, API, dashboard section with plan lines, cash, scorecard and stop-outs. Commit before: `8560d7d` (T4).
+
+### 2026-12-14 — T4: AI plan simulator + scorecard
+- Pure simulator with stops (gap fills at the open), 1–3 month holds, weights and costs; `make_plan` and `plan_scorecard` use cases. L9 ideas spelled out (pump filter = big one-day jump + volume burst + low delivery; market-fall early warning = falling breadth / rising VIX added to the weak-market rule). Commit before: `a74500e` (T3).
+
+### 2026-12-14 — Lab trial 1: v2 + 20% trailing stop = FAIL
+- OOS 2019–2026: CAGR 13.2% vs v2 17.2%, Sharpe 0.78 vs 0.91, max DD 24.8% vs 34.5%, profitable 5/8. 2020: −1.0% vs +12.3% (stopped out in the COVID crash, missed the rebound). Fails excess, Sharpe, years, beats-v2, stability. Trials used 1/50 this quarter. User asked about fake-bullish moves and market-fall prediction: guards exist (liquidity, ASM/GSM/ban alerts, regime rule, 6-1 skip, AI one-off-spike flag); proposed lab tests: low-delivery pump filter, breadth/VIX-trend regime, ASM/GSM exclusion (live only).
+
+### 2026-12-14 — T3: AI full plan model + limits (ADR 0009 C)
+- Plan lines: entry next_open | skip; weight 5–30% (total ≤ 100%), stop 10–25% below the buy price, hold 1–3 months; stop price by formula from the fill. Strict parser rejects the whole answer on any break. Commit before: `45f3395` (T2).
+
+### 2026-12-14 — T2: lab exit and size rules (ADR 0009 B)
+- Trailing stop (sell at the next open after a close X% below the high since buying; gaps fill at the open), hold 1–3 months (rebalance every N month-ends), inverse-volatility sizing for new buys. Spec fields with limits; defaults reproduce v2 exactly. 614 tests. Commit before: `05a3474` (T1). First counted lab trial started: v2 + 20% trailing stop.
+
+### 2026-12-13 — T1: AI advice notes (ADR 0009 A)
+- Picks may carry advice (timing now/wait + why, size normal/smaller + why, stop idea in words, hold idea); strict parsing (e.g. "buy at 432" as timing is rejected); stored; shown on the card, CLI and dashboard; the scorecard reports average and worst return per advice value. Commit before: `88454f9` (L6).
+
+### 2026-12-13 — Lab L6: commands + real baseline
+- `swing-edge lab example|run|baseline|trials`. Real baseline (v2 as a spec) reproduces plain momentum year by year: OOS 2019–2026 CAGR 17.2%, Sharpe 0.91, max DD 34.5%, DSR 0.996; all v2 Gate B checks pass. 606 tests.
+
+### 2026-12-13 — Lab L5: trial log + budget
+- CSV trial log, 50 counted trials per calendar quarter (`TrialBudgetError` on the 51st); re-runs of the same spec hash and the baseline are free. Commits: `c4a981b` (L4), `a5a7f4c` (ADR 0009).
+
+### 2026-12-13 — ADR 0009: AI advice (A), lab exit/size rules (B), AI full plan (C)
+- User chose all three. C limits (user): size 5–30% (total ≤ 100%), stop 10–25% below entry, hold 1–3 months (month-end exits), entry = next open or skip; limit-price entries wait for the live price API the user will add later. CLAUDE.md §5 has a scoped exception for the separate "AI full plan" list. Steps T1–T5 in BUILD_STEPS. Lab L4 done but not committed yet.
+
+### 2026-12-13 — User decision: paper trading last
+- The user will start paper trading (`paper init`, `make schedule-install`) only after all planned features are complete. Do not prompt for it before then. Consequence noted to the user: Gate C (2–3 months of paper results) and any real money start only after that.
+
+### 2026-12-13 — Lab L4: gate + walk-forward
+- Deflated Sharpe (Bailey & López de Prado) with a worked example; `lab_gate`; spec ±20% variants; `lab_walk_forward` on the v2 windows with v2 baseline; `lab_checks` gate table. v2-as-spec alone reproduces the v2 baseline exactly. 594 tests. Commits before this: `61ba602` (L3), `adc4368` (ADR 0008 AI picks).
+
+### 2026-12-13 — ADR 0008: AI pick list (branch `phase-lab`, uncommitted with lab L3)
+- User wants the AI to pick trades and will check each by hand. ADR 0008 (Accepted): AI chooses 5 stocks from the momentum top 40; sizing (equal weight), entry (next open) and holding (to the next list) are fixed; separate "untested" list; tracked on paper vs Nifty 200.
+- Built: `domain/ai/picks.py` (facts, prompt, pick model, scorecard, text), `LlmTradePicker` (strict: only pool stocks, no duplicates, ≤ 5), analysts gained a shared `ask`, `ai_pick_lists` table (migration `134f01c19703`, applied), `ai_picks` use case, `ai_picks` step on card days, `ai picks [--make|--score]`, `/ai/picks` + `/ai/picks/scorecard`, dashboard "AI picks" page; every page now has a one-line description. 585 backend + 10 web tests.
+- FinBERT history done: 982,712 filings (878,981 neutral, 78,250 negative, 25,481 positive). NEWS_MOOD_30D coverage is now 100%.
+
+### 2026-12-13 — Lab L3: backtest hook
+- `MomentumConfig.scores` (rank by a spec's panel; everything else unchanged) and `application/backtest/lab_data.py`. Proof: momentum v2 as a spec gives an identical equity curve, costs and exits on a 30-stock, 4-year fixture.
+
+### 2026-12-13 — AI strategy lab L0–L2
+- Branch `phase-lab` from main (PRs #8 phase-2-ai and #9 chore-cleanup merged). L0 answers (ADR 0007): no sector groups in v1; limits MAX_BUFFER_RANK 40, MAX_BLOCKS 4, MIN_DSR 0.95, MIN_GROUP_SIZE 50; news block only after 95% FinBERT coverage; baseline = momentum v2.
+- L1 `domain/lab/spec.py`: Block / Filter / GroupBy catalogue, `StrategySpec` validation, dict round trip, `spec_hash`, `momentum_v2_spec`. L2 `domain/lab/score.py`: z-scored weighted blocks, vol-bucket and regime groups, filters. MOM_6_1-only spec ranks exactly like v2; no look-ahead. 564 tests. Ollama stopped at the user's request.
+
+### 2026-12-13 — ADR 0007: AI strategy lab (Accepted)
+- Read the open-source Vibe-Trading repo (LLM writes strategy code, weak overfitting checks, live orders behind a mandate gate). User liked "AI gives a strategy".
+- Drafted `docs/adr/0007-ai-strategy-lab.md`: research only, LLM fills a typed `StrategySpec` (no code runs), same backtester, every trial logged with a deflated-Sharpe bar, paper trading as the real holdout. **User approved same day:** 50 trials per quarter, monthly rebalance only, screen on v2 walk-forward years 2019–2026; per-group rules (sector, volatility, regime) allowed, per-stock rules not. Nothing built yet.
+- Lab build plan written: `docs/phase-ai-strategy-lab.md` (steps L0–L8, also in BUILD_STEPS; listed in CLAUDE.md read-first). Found: no point-in-time sector history, so sector groups are an open point.
+- Also compared TradingAgents (TauricResearch): research reports only, no backtest, no trading. Advised: use alone as an optional research tool, not inside swing-edge. Paper trading for v2 still comes first.
 
 ### 2026-12-13 — Cleanup + on-demand news tools (branch `chore-cleanup`)
 - Migration `682e52dd0b76`: names the unnamed `signals` unique constraint on older DBs (no-op on fresh ones); real DB now drift-free.

@@ -8,6 +8,7 @@ Not modelled in v1 (stated in reports): interest on idle cash, re-weighting exis
 holdings, the drawdown brake (its would-be dates are recorded instead).
 """
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -28,6 +29,7 @@ from swing_edge.domain.portfolio.rebalance import buy_quantity
 from swing_edge.domain.risk.costs import CostModel, side_costs
 from swing_edge.domain.risk.money import to_decimal
 
+VOL_DAYS = 60  # inverse-volatility sizing window (ADR 0009 B)
 BRAKE_LEVEL = 0.15  # proposal: cash at 15% portfolio drawdown (recorded, not enforced in v1)
 
 
@@ -44,6 +46,14 @@ class MomentumConfig:
     # Phase 2 re-ranker: per month-end, symbols best first. They rank above every other
     # stock, in this order; the top-n and buffer rules then apply as usual.
     rerank: Mapping[date, Sequence[str]] | None = None
+    # AI strategy lab (ADR 0007): rank by this date x symbol panel instead of momentum.
+    # Top-n, buffer, regime rule, costs and fills stay exactly the same.
+    scores: pd.DataFrame | None = None
+    # ADR 0009 option B (lab rules, fixed formulas; defaults = v2 exactly):
+    stop_pct: float | None = None  # trailing stop: close this far below the high since buying
+    rebalance_every: int = 1  # rebalance every N month-ends (hold 1-3 months)
+    size_mode: str = "equal"  # "equal" | "inverse_vol" (new buys weighted by 1 / 60-day vol)
+    extra_weak: frozenset[date] = frozenset()  # L9 market guard: more no-new-buys days
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,7 +101,10 @@ class _MomentumSim:
     def __init__(self, data: BacktestData, config: MomentumConfig) -> None:
         self.data, self.config = data, config
         closes = pd.DataFrame({s: f["close"] for s, f in data.bars.items()})
-        self.scores = momentum_scores(closes, config.params)
+        if config.scores is not None:
+            self.scores = config.scores.reindex(index=closes.index, columns=closes.columns)
+        else:
+            self.scores = momentum_scores(closes, config.params)
         if config.rerank:
             _apply_rerank(self.scores, config.rerank)
         self.closes = _price_map(data.bars, "close")
@@ -102,17 +115,28 @@ class _MomentumSim:
         self.last_close: dict[str, Decimal] = {}
         self.exits: list[Exit] = []
         self.exposure = 1.0  # 1.0 normal, 0.5 half, 0.0 cash (brake)
+        self.high: dict[str, Decimal] = {}  # highest close since buying (trailing stop)
+        self.vol = (
+            closes.pct_change(fill_method=None).rolling(VOL_DAYS).std()
+            if config.size_mode == "inverse_vol"
+            else None
+        )
+        self.decided: date | None = None  # the close the pending targets were chosen at
 
     def run(self) -> MomentumResult:
-        rebalance = set(month_ends(self.data.days))
+        rebalance = set(month_ends(self.data.days)[:: self.config.rebalance_every])
         equity: dict[date, float] = {}
         pending: list[str] | None = None
+        stopped: list[str] = []  # stop breached at yesterday's close: sell at today's open
         peak, braked, brakes = 0.0, False, []
         cut: float | None = None  # brake exposure to apply at the next open
         for day in self.data.days:
             if cut is not None:
                 self._scale_down(day, cut)
                 cut = None
+            if stopped:
+                self._sell(day, [s for s in self.held if s not in stopped])
+                stopped = []
             if pending is not None:
                 self._sell(day, pending)
                 self._buy(day, pending)
@@ -121,6 +145,7 @@ class _MomentumSim:
                 price = self.closes.get(s, {}).get(day)
                 if price is not None:
                     self.last_close[s] = price
+            stopped = self._stop_breaches()
             value = float(self._value())
             equity[day] = value
             peak = max(peak, value)
@@ -132,6 +157,7 @@ class _MomentumSim:
                 cut, peak = self._brake(day, value, peak, day in rebalance)
             if day in rebalance and day in self.scores.index and self.exposure > 0:
                 pending = self._targets(day)
+                self.decided = day
         return MomentumResult(
             pd.Series(equity, dtype=float),
             tuple(self.exits),
@@ -186,12 +212,28 @@ class _MomentumSim:
             self.data.universe.get(day, frozenset()),
             set(self.held),
             self.config.params,
-            allow_new=not is_weak_market(regime.value if regime else None),
+            allow_new=not is_weak_market(regime.value if regime else None)
+            and day not in self.config.extra_weak,
         )
 
     def _value(self) -> Decimal:
         held = (self.last_close.get(s, h.entry_price) * h.quantity for s, h in self.held.items())
         return self.cash + sum(held, Decimal(0))
+
+    def _stop_breaches(self) -> list[str]:
+        """Holdings whose close fell more than `stop_pct` below their high since buying."""
+        if self.config.stop_pct is None:
+            return []
+        out = []
+        for s in self.held:
+            close = self.last_close.get(s)
+            if close is None:
+                continue
+            high = max(self.high.get(s, close), close)
+            self.high[s] = high
+            if close < high * Decimal(str(1 - self.config.stop_pct)):
+                out.append(s)
+        return out
 
     def _sell(self, day: date, targets: Sequence[str]) -> None:
         for symbol in [s for s in self.held if s not in targets]:
@@ -204,14 +246,18 @@ class _MomentumSim:
             self.costs += fee
             self.traded += price * h.quantity
             self.exits.append(Exit(symbol, h.entry_date, day, h.entry_price, price, h.quantity))
+            self.high.pop(symbol, None)
 
     def _buy(self, day: date, targets: Sequence[str]) -> None:
         slot = self._value() * Decimal(str(self.exposure)) / self.config.params.top_n
+        weights = self._weights(targets)
         for symbol in [s for s in targets if s not in self.held]:
             price = self.opens.get(symbol, {}).get(day)
             if price is None:
                 continue
-            qty = buy_quantity(slot, self.cash, price, self.config.costs)
+            qty = buy_quantity(
+                slot * weights.get(symbol, Decimal(1)), self.cash, price, self.config.costs
+            )
             if qty < 1:
                 continue
             fee = side_costs(price, qty, self.config.costs, buy=True)
@@ -220,6 +266,20 @@ class _MomentumSim:
             self.traded += price * qty
             self.held[symbol] = Holding(symbol, qty, day, price)
             self.last_close[symbol] = price
+            self.high[symbol] = price
+
+    def _weights(self, targets: Sequence[str]) -> dict[str, Decimal]:
+        """Slot multipliers: 1 for equal weight; for inverse_vol, average 1 over the targets."""
+        if self.vol is None or self.decided is None or self.decided not in self.vol.index:
+            return {}
+        row = self.vol.loc[self.decided]
+        vols = {s: v for s in targets if s in row.index and (v := _cell(row[s])) > 0}
+        if not vols:
+            return {}
+        typical = sorted(vols.values())[len(vols) // 2]
+        inverse = {s: 1 / vols.get(s, typical) for s in targets}
+        mean = sum(inverse.values()) / len(inverse)
+        return {s: Decimal(str(v / mean)) for s, v in inverse.items()}
 
 
 def _price_map(bars: Mapping[str, pd.DataFrame], column: str) -> dict[str, dict[date, Decimal]]:
@@ -243,3 +303,12 @@ def _apply_rerank(scores: pd.DataFrame, order: Mapping[date, Sequence[str]]) -> 
             # only stocks momentum can rank (enough history), as in the training data
             if s in scores.columns and pd.notna(scores.at[day, s]):
                 scores.at[day, s] = RERANK_TOP - i
+
+
+def _cell(value: object) -> float:
+    """A pandas cell as float; 0 when missing (treated as unknown volatility)."""
+    try:
+        number = float(value)  # type: ignore[arg-type]  # pandas cells are loosely typed
+    except (TypeError, ValueError):
+        return 0.0
+    return 0.0 if math.isnan(number) else number

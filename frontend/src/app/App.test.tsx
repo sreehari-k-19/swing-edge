@@ -40,6 +40,50 @@ const RESPONSES: Record<string, [number, unknown]> = {
     },
   ],
   "/api/ai/news/status": [200, { filings: 982712, scored: 220000, latest: "2026-12-13" }],
+  "/api/ai/picks": [
+    200,
+    {
+      as_of: "2026-11-30",
+      regime: "bullish",
+      model: "ollama:qwen3:8b",
+      weight: 0.2,
+      picks: [
+        { symbol: "XYZ", conviction: 0.8, reasons_for: ["steady trend"], reasons_against: ["high volatility"], risks: ["results soon"], summary: "Strong and steady.",
+          advice: { timing: "wait", timing_why: "results in 4 days", size: "smaller", size_why: "volatile", stop_idea: "a close below the 50-day average", hold_idea: "about a month" } },
+      ],
+    },
+  ],
+  "/api/ai/picks/scorecard": [
+    200,
+    {
+      periods: [{ as_of: "2026-10-30", fill_day: "2026-11-02", exit_day: "2026-12-01", symbols: ["XYZ"], ret: 0.031, is_open: false }],
+      ai_total: 0.031,
+      benchmark_total: 0.012,
+      advice: [{ label: "timing: wait", count: 3, mean_return: -0.02, worst_return: -0.09 }],
+    },
+  ],
+  "/api/ai/plan": [
+    200,
+    {
+      as_of: "2026-11-30",
+      regime: "bullish",
+      model: "ollama:qwen3:8b",
+      cash: 0.7,
+      lines: [
+        { symbol: "XYZ", entry: "next_open", weight: 0.3, stop_pct: 0.15, hold_months: 2, why: "steady trend" },
+        { symbol: "PQR", entry: "skip", weight: 0, stop_pct: null, hold_months: null, why: "results in 3 days" },
+      ],
+    },
+  ],
+  "/api/ai/plan/scorecard": [
+    200,
+    {
+      trades: [{ symbol: "XYZ", weight: 0.3, entry_day: "2026-11-02", exit_day: "2026-11-20", reason: "stop", ret: -0.16 }],
+      total: -0.05,
+      benchmark_total: 0.01,
+      stopped: 1,
+    },
+  ],
   "/api/alerts": [
     200,
     [{ day: "2026-12-11", kind: "holding_crash", symbol: "ABC", urgency: "urgent", text: "ABC fell 12%." }],
@@ -86,6 +130,28 @@ test("health and performance pages render", async () => {
   expect(await screen.findByText("OK")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Performance" }));
   expect(await screen.findByText(/Not enough paper history/)).toBeInTheDocument();
+});
+
+test("AI picks page shows the untested banner, picks and scorecard", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "AI picks" }));
+  expect(screen.getByText(/Untested AI stock suggestions/)).toBeInTheDocument();
+  expect(screen.getByText("Untested AI suggestions.")).toBeInTheDocument();
+  expect(await screen.findByText("XYZ", { selector: "h3" })).toBeInTheDocument();
+  expect(screen.getByRole("meter", { name: "Conviction" })).toHaveAttribute("aria-valuenow", "80");
+  expect(screen.getByText("high volatility")).toBeInTheDocument();
+  expect(await screen.findByText("+1.2%")).toBeInTheDocument();
+  expect(screen.getAllByText("+3.1%").length).toBeGreaterThan(0);
+  expect(screen.getByText("AI advice (your plan is unchanged)")).toBeInTheDocument();
+  expect(screen.getByText("Wait")).toBeInTheDocument();
+  expect(screen.getByText("a close below the 50-day average")).toBeInTheDocument();
+  expect(screen.getByText("timing: wait")).toBeInTheDocument();
+  expect(screen.getByText("-9.0%")).toBeInTheDocument();
+  expect(await screen.findByText("results in 3 days")).toBeInTheDocument();
+  expect(screen.getByText("Next open")).toBeInTheDocument();
+  expect(screen.getByText("2 mo")).toBeInTheDocument();
+  expect(await screen.findByText("stop hit")).toBeInTheDocument();
+  expect(screen.getByText("-16.0%")).toBeInTheDocument();
 });
 
 test("API down shows an alert", async () => {

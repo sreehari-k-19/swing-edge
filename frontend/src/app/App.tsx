@@ -1,21 +1,25 @@
 import { useState } from "react";
+import { AiPicksPage } from "../features/ai-picks/AiPicksPage";
 import { HealthPage } from "../features/system-health/HealthPage";
 import { JournalPage } from "../features/journal/JournalPage";
 import { PerformancePage } from "../features/performance/PerformancePage";
 import { PortfolioPage } from "../features/portfolio/PortfolioPage";
 import { TodayPage } from "../features/today/TodayPage";
 
+// Each page says in one line what it shows, so the dashboard reads without a manual.
 const TABS = [
-  { id: "today", label: "Today", page: TodayPage },
-  { id: "portfolio", label: "Portfolio", page: PortfolioPage },
-  { id: "performance", label: "Performance", page: PerformancePage },
-  { id: "journal", label: "Journal", page: JournalPage },
-  { id: "health", label: "System health", page: HealthPage },
+  { id: "today", label: "Today", hint: "Market mood, this month's card with reasons, AI news check and alerts.", page: TodayPage },
+  { id: "picks", label: "AI picks", hint: "Untested AI stock suggestions and the AI full plan, for you to check, with paper scorecards.", page: AiPicksPage },
+  { id: "portfolio", label: "Portfolio", hint: "What the paper portfolio holds now, cash and total value.", page: PortfolioPage },
+  { id: "performance", label: "Performance", hint: "Paper results against Nifty 200 over time.", page: PerformancePage },
+  { id: "journal", label: "Journal", hint: "Trades you logged by hand.", page: JournalPage },
+  { id: "health", label: "System health", hint: "Did tonight's data steps run? OK, blocked or failed.", page: HealthPage },
 ] as const;
 
 export function App() {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("today");
-  const Page = TABS.find((t) => t.id === tab)?.page ?? TodayPage;
+  const current = TABS.find((t) => t.id === tab) ?? TABS[0];
+  const Page = current.page;
   return (
     <div className="mx-auto max-w-5xl p-4">
       <header className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
@@ -37,6 +41,7 @@ export function App() {
           </button>
         ))}
       </nav>
+      <p className="mb-4 text-sm text-[var(--text-secondary)]">{current.hint}</p>
       <main>
         <Page />
       </main>
