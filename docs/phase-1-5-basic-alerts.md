@@ -1,6 +1,6 @@
 # SwingEdge – Phase 1.5: Basic Alerts (v2 momentum)
 
-Status: **proposal, rewritten for strategy v2** (ADR 0005), 2026-12-13. Waiting for the user's approval; no code until then.
+Status: **approved by the user 2026-12-13 and built the same day** (rewritten for strategy v2, ADR 0005). Build order below; all 6 steps done.
 
 > **Why rewritten.** The first version was for swing trades: entry zones, stops and targets watched every 60 seconds. Strategy v2 is a monthly momentum portfolio with **no per-trade stops or targets** and one rebalance a month, so those alerts no longer apply. The original text is kept at the end for reference.
 

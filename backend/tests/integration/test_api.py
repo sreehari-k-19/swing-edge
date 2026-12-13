@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from swing_edge.application.ports.repositories import PaperPosition
 from swing_edge.core.config import Settings
+from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
@@ -14,6 +15,7 @@ from swing_edge.entrypoints.api.app import create_app
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlAlertLog,
     SqlIndexRepository,
     SqlJournalRepository,
     SqlPaperRepository,
@@ -40,6 +42,7 @@ def test_empty_database(client: TestClient) -> None:
     assert client.get("/paper/card").status_code == 404
     assert client.get("/paper/equity").json() == []
     assert client.get("/journal/fills").json() == []
+    assert client.get("/alerts").json() == []
 
 
 def test_with_data(tmp_path: Path) -> None:
@@ -64,6 +67,12 @@ def test_with_data(tmp_path: Path) -> None:
     )
     paper.record_equity(D0, Decimal(100_000), Decimal(90_000))
     SqlJournalRepository(sessions).add_fill(Fill(D0, "ABC", "buy", 100, Decimal("100.1"), D0, "ok"))
+    SqlAlertLog(sessions).record(
+        [
+            Alert(AlertKind.HOLDING_CRASH, DAYS[-1], "ABC", Urgency.URGENT, "ABC fell 12%."),
+            Alert(AlertKind.REGIME_CHANGE, DAYS[-90], None, Urgency.INFO, "old"),
+        ]
+    )
 
     client = TestClient(create_app(Settings(_env_file=None, db_url=url)))  # type: ignore[call-arg]
     assert client.get("/health").json()["latest_data"] == str(DAYS[-1])
@@ -81,3 +90,14 @@ def test_with_data(tmp_path: Path) -> None:
     assert client.get("/docs").status_code == 200
     nifty = client.get("/index/nifty 50", params={"start": str(DAYS[-2])}).json()
     assert [p["day"] for p in nifty] == [str(DAYS[-2]), str(DAYS[-1])]
+    alerts = client.get("/alerts").json()
+    assert alerts == [
+        {
+            "day": str(DAYS[-1]),
+            "kind": "holding_crash",
+            "symbol": "ABC",
+            "urgency": "urgent",
+            "text": "ABC fell 12%.",
+        }
+    ]  # the 90-day-old alert is outside the default 30 days
+    assert len(client.get("/alerts", params={"days": 120}).json()) == 2

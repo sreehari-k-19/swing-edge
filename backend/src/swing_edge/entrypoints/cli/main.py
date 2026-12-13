@@ -26,6 +26,7 @@ from swing_edge.application.backtest.walk_forward import (
     walk_forward,
 )
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
+from swing_edge.application.use_cases.alerts import morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
@@ -589,6 +590,19 @@ def daily() -> None:
         _notify(settings, message)
     if not result.ok:
         raise typer.Exit(code=1)
+
+
+@app.command("morning")
+def morning() -> None:
+    """Morning order reminder (Phase 1.5): sent only when a rebalance card waits to be filled."""
+    settings, clock = get_settings(), SystemClock()
+    paper = SqlPaperRepository(make_session_factory(make_engine(settings.database_url)))
+    text = morning_reminder(market_date(clock.now()), paper)
+    if text is None:
+        typer.echo("No pending card: nothing to send.")
+        return
+    typer.echo(text)
+    _notify(settings, text)
 
 
 def _notify(settings: Settings, text: str) -> None:

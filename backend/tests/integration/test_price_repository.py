@@ -8,6 +8,7 @@ from sqlalchemy import inspect
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
+from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
@@ -19,6 +20,7 @@ from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlAlertLog,
     SqlBanRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
@@ -60,6 +62,7 @@ EXPECTED_TABLES = {
     "rebalance_cards",
     "paper_equity",
     "fills",
+    "alerts_sent",
 }
 
 
@@ -329,3 +332,19 @@ def test_paper_equity_and_journal(db_url: str) -> None:
     fill = Fill(D0, "ABC", "buy", 10, Decimal("100.25"), D0, "chased entry")
     journal.add_fill(fill)
     assert journal.fills() == [fill]
+
+
+def test_alert_log(db_url: str) -> None:
+    log = SqlAlertLog(make_session_factory(make_engine(db_url)))
+    first = Alert(AlertKind.DRAWDOWN, D0, None, Urgency.IMPORTANT, "10% down", level=1)
+    later = Alert(AlertKind.DRAWDOWN, D0 + timedelta(days=1), None, Urgency.URGENT, "15%", level=2)
+    crash = Alert(AlertKind.HOLDING_CRASH, D0, "ABC", Urgency.URGENT, "ABC fell 12%")
+    log.record([first, crash])
+    log.record([later])
+    assert log.last_sent(D0) == {
+        ("drawdown", None): (D0 + timedelta(days=1), 2),
+        ("holding_crash", "ABC"): (D0, 1),
+    }
+    assert log.last_sent(D0 + timedelta(days=1)) == {("drawdown", None): (later.day, 2)}
+    assert log.recent(D0)[0] == later
+    assert set(log.recent(D0)) == {first, later, crash}

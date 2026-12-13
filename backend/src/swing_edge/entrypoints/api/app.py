@@ -13,6 +13,7 @@ from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.config import Settings
 from swing_edge.domain.portfolio.rebalance import CardLine
 from swing_edge.entrypoints.api.schemas import (
+    AlertOut,
     CardLineOut,
     CardOut,
     EquityPoint,
@@ -26,6 +27,7 @@ from swing_edge.entrypoints.api.schemas import (
 )
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlAlertLog,
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
@@ -123,4 +125,21 @@ def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
                 note=f.note,
             )
             for f in SqlJournalRepository(sessions).fills()
+        ]
+
+    @app.get("/alerts", response_model=list[AlertOut])
+    def alerts(days: int = 30) -> list[AlertOut]:
+        """Alerts sent in the last `days` calendar days, newest first (Phase 1.5)."""
+        last = prices.latest_trade_date()
+        if last is None:
+            return []
+        return [
+            AlertOut(
+                day=a.day,
+                kind=a.kind.value,
+                symbol=a.symbol,
+                urgency=a.urgency.name.lower(),
+                text=a.text,
+            )
+            for a in SqlAlertLog(sessions).recent(last - timedelta(days=days))
         ]

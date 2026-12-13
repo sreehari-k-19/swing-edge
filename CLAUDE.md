@@ -87,6 +87,7 @@ make test      # pytest only
 make fmt       # auto-format
 make arch      # import-linter layer check
 make db-upgrade  # apply DB migrations
+make schedule-install  # launchd: daily 18:30 + morning reminder 08:45 (user runs it)
 make api        # read-only API on 127.0.0.1:8000 (docs at /docs)
 make web-dev    # dashboard on http://127.0.0.1:5173 (needs `make api`)
 make web-check  # frontend typecheck + lint + tests

@@ -150,6 +150,20 @@ class FillRow(Base):
     note: Mapped[str | None] = mapped_column(Text)
 
 
+class AlertSentRow(Base):
+    """Alerts already sent (repeat suppression and the dashboard list)."""
+
+    __tablename__ = "alerts_sent"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    symbol: Mapped[str | None] = mapped_column(Ticker)
+    urgency: Mapped[int] = mapped_column(Integer)
+    level: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+
+
 class FnoBanRow(Base):
     """Stocks in the F&O ban period per trade date."""
 

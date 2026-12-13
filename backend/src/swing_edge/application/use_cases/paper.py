@@ -70,7 +70,7 @@ def make_card(
         raise ValueError("paper account not opened: run `swing-edge paper init`")
     held = paper.positions()
     members = set(universe.members_on(day))
-    closes = _adjusted_closes(prices, members | set(held), day)
+    closes = adjusted_closes(prices, members | set(held), day)
     scores = momentum_scores(closes, params)
     row = (
         scores.iloc[-1] if not scores.empty and scores.index[-1] == day else pd.Series(dtype=float)
@@ -156,7 +156,7 @@ def _open(prices: PriceRepository, symbol: str, day: date) -> Decimal | None:
     return to_decimal(candles[0].open) if candles else None
 
 
-def _adjusted_closes(prices: PriceRepository, symbols: set[str], day: date) -> pd.DataFrame:
+def adjusted_closes(prices: PriceRepository, symbols: set[str], day: date) -> pd.DataFrame:
     series = {}
     for s in sorted(symbols):
         candles = prices.get_candles(s, day - HISTORY, day, adjusted=True)

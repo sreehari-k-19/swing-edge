@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
+from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
@@ -23,6 +24,7 @@ from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Sy
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
+    AlertSentRow,
     Base,
     CorpActionRow,
     DealRow,
@@ -778,4 +780,40 @@ class SqlJournalRepository:
                     r.note or "",
                 )
                 for r in session.scalars(select(FillRow).order_by(FillRow.fill_date, FillRow.id))
+            ]
+
+
+class SqlAlertLog:
+    """`AlertLog` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def record(self, alerts: Sequence[Alert]) -> None:
+        with self._sessions.begin() as session:
+            session.add_all(
+                AlertSentRow(
+                    day=a.day,
+                    kind=a.kind.value,
+                    symbol=a.symbol,
+                    urgency=int(a.urgency),
+                    level=a.level,
+                    text=a.text,
+                )
+                for a in alerts
+            )
+
+    def last_sent(self, since: date) -> dict[tuple[str, str | None], tuple[date, int]]:
+        t = AlertSentRow
+        query = select(t.kind, t.symbol, t.day, t.level).where(t.day >= since).order_by(t.day)
+        with self._sessions() as session:
+            return {(k, s): (d, lvl) for k, s, d, lvl in session.execute(query).all()}
+
+    def recent(self, since: date) -> list[Alert]:
+        t = AlertSentRow
+        query = select(t).where(t.day >= since).order_by(t.day.desc(), t.urgency.desc())
+        with self._sessions() as session:
+            return [
+                Alert(AlertKind(r.kind), r.day, r.symbol, Urgency(r.urgency), r.text, r.level)
+                for r in session.scalars(query)
             ]

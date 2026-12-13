@@ -27,16 +27,20 @@ db-upgrade:
 	cd $(BACKEND) && uv run swing-edge db upgrade
 
 PLIST := $(HOME)/Library/LaunchAgents/com.swingedge.daily.plist
+MORNING_PLIST := $(HOME)/Library/LaunchAgents/com.swingedge.morning.plist
 
 schedule-install:
 	mkdir -p data/logs $(HOME)/Library/LaunchAgents
 	sed "s|__REPO__|$(CURDIR)|g" scripts/launchd/com.swingedge.daily.plist > $(PLIST)
+	sed "s|__REPO__|$(CURDIR)|g" scripts/launchd/com.swingedge.morning.plist > $(MORNING_PLIST)
 	launchctl load $(PLIST)
-	@echo "Scheduled: swing-edge daily, weekdays 18:30. Log: data/logs/daily.log"
+	launchctl load $(MORNING_PLIST)
+	@echo "Scheduled: swing-edge daily (weekdays 18:30) and morning (weekdays 08:45). Logs: data/logs/"
 
 schedule-remove:
 	-launchctl unload $(PLIST)
-	rm -f $(PLIST)
+	-launchctl unload $(MORNING_PLIST)
+	rm -f $(PLIST) $(MORNING_PLIST)
 
 api:
 	cd $(BACKEND) && uv run swing-edge api

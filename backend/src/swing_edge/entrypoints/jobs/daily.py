@@ -9,6 +9,7 @@ from datetime import date, timedelta
 
 from swing_edge.application.jobs import ChainResult, Step, StepOutcome, run_chain
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
+from swing_edge.application.use_cases.alerts import AlertStores, evening_alerts
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
 from swing_edge.application.use_cases.ingest_prices import (
@@ -50,6 +51,7 @@ from swing_edge.infrastructure.market_data.raw_cache import RawCache
 from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseSource
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlAlertLog,
     SqlBanRepository,
     SqlCorporateActionRepository,
     SqlDeliveryRepository,
@@ -165,8 +167,17 @@ def daily_chain(
         report = snapshot_fundamentals(source, repo, symbols, today)
         return StepOutcome(f"{report.saved} saved, {len(report.failed)} failed")
 
-    paper_fill, paper_mark, rebalance = paper_steps(
-        prices, universe, indices, SqlPaperRepository(sessions), messages
+    paper = SqlPaperRepository(sessions)
+    paper_fill, paper_mark, rebalance = paper_steps(prices, universe, indices, paper, messages)
+    stores = AlertStores(
+        prices=prices,
+        indices=indices,
+        universe=universe,
+        events=SqlEventRepository(sessions),
+        bans=SqlBanRepository(sessions),
+        surveillance=SqlSurveillanceRepository(sessions),
+        paper=paper,
+        log=SqlAlertLog(sessions),
     )
 
     return [
@@ -180,6 +191,7 @@ def daily_chain(
         paper_fill,
         paper_mark,
         rebalance,
+        alerts_step(stores, messages),
         Step("flows", flows),  # optional collectors last: a failure skips no data step
         Step("fundamentals", fundamentals),
     ]
@@ -243,3 +255,20 @@ def run_daily(settings: Settings, clock: Clock) -> tuple[ChainResult, list[str]]
     with ArchiveClient() as client:
         steps = daily_chain(settings, clock, client, messages)
         return run_chain(steps, SqlJobLog(sessions, "daily"), clock), messages
+
+
+def alerts_step(stores: AlertStores, messages: list[str] | None) -> Step:
+    """Evening alerts (Phase 1.5): one digest, plus each urgent alert on its own."""
+    outbox = messages if messages is not None else []
+
+    def alerts() -> StepOutcome:
+        day = stores.prices.latest_trade_date()
+        if day is None:
+            return StepOutcome("no price data")
+        result = evening_alerts(day, stores, DEFAULT_MOMENTUM)
+        if result.sent:
+            outbox.append(result.digest)
+            outbox.extend(result.urgent)
+        return StepOutcome(f"{len(result.sent)} sent, {len(result.urgent)} urgent")
+
+    return Step("alerts", alerts)

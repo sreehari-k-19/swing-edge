@@ -20,6 +20,10 @@ const RESPONSES: Record<string, [number, unknown]> = {
   "/api/paper/status": [404, { detail: "no paper account" }],
   "/api/paper/equity": [200, []],
   "/api/journal/fills": [200, []],
+  "/api/alerts": [
+    200,
+    [{ day: "2026-12-11", kind: "holding_crash", symbol: "ABC", urgency: "urgent", text: "ABC fell 12%." }],
+  ],
 };
 
 function renderApp() {
@@ -41,6 +45,8 @@ test("today page shows regime and the pending card", async () => {
   renderApp();
   expect(await screen.findByText("bullish", { selector: "strong" })).toBeInTheDocument();
   expect(await screen.findByText(/ABC × 10/)).toBeInTheDocument();
+  expect(await screen.findByText("URGENT")).toBeInTheDocument();
+  expect(screen.getByText("ABC fell 12%.")).toBeInTheDocument();
 });
 
 test("a 404 is an empty state, not an error", async () => {

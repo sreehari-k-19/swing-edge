@@ -5,34 +5,25 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ---
 
-## Current state (updated 2026-12-12, end of session)
+## Current state (updated 2026-12-13)
 
-**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). v2 momentum passed Gate B; paper trading (Gate C) is ready to start.
+**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). Strategy v2 (monthly momentum) passed Gate B; paper trading (Gate C) is ready to start. **Roadmap Phase 1.5 (alerts) built** on branch `phase-1-5-alerts`, not yet committed (waiting for the user's "commit").
 
-_Older detail:_ Roadmap Phase 1. Build Phase 1 (data) code done; build Phase 2 (signals + risk, Steps 2.1–2.7) done; build Phase 3 backtest engine + loader + `backtest run` done (commit `8e62cc2`, pushed). **First real backtest not run yet.**
+**Data (real DB `data/swing_edge.db`):** prices, indices + VIX, delivery, F&O bans, events, symbols, universe, flows, fundamentals all loaded; first real `daily` ran green. Gate A passed. After pulling this branch run `swing-edge db upgrade` (new table `alerts_sent`).
 
-**Data status (real DB `data/swing_edge.db`)**
-- Prices 2015-01-01 → 2026-12: complete (3.03M rows, 0 failed days). Indices + VIX complete, gaps backfilled (regime from 2015-10-21).
-- All migrations applied (head `59defb7b4b58`).
-- `data adjust` (rerun with gap classifier): 1,543 actions (655 auto `auto_gap`), 1,695 crash-like gaps kept, 653 unclear (68 in universe stocks).
-- `data symbols`: 3,894 symbols with ISIN; 541 ETF/fund units excluded from the universe.
-- `data universe` (ETFs excluded): 2,941 days, median 284 stocks/day (min 140, max 733).
-- **Gate A numbers:** 0.036% missing universe candles, 0 blocking days (2016–2026). **Passed, approved by the user.**
-- `data events` done: 120,786 events (2015 → 2026).
-- **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
+**Phase 1.5 alerts (docs/phase-1-5-basic-alerts.md):**
+- Rules in `domain/alerts/rules.py`; use cases `evening_alerts` / `morning_reminder` in `application/use_cases/alerts.py`; `AlertLog` port + `SqlAlertLog` + `alerts_sent` table.
+- `alerts` step in `swing-edge daily` (digest + each urgent alert on its own); `swing-edge morning` (order reminder only when a card waits); launchd 08:45 template, installed with the 18:30 job by `make schedule-install`.
+- API `/alerts?days=30`; dashboard Alerts panel on the Today page.
+- Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **User:** `cd backend && uv run swing-edge paper init --capital 1000000`, then `make schedule-install` (daily at 18:30), optional Telegram keys in `.env`. First rebalance card at the next month-end close.
-2. **Gate C** after 2–3 months: `swing-edge paper report`.
-3. Dashboard: `make api` + `make web-dev` → http://127.0.0.1:5173.
-4. **Phase 1.5 alerts plan rewritten for v2 momentum** (branch `phase-1-5-alerts`, `docs/phase-1-5-basic-alerts.md`): waiting for the user's approval; no code until then.
-5. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 2 AI plan for v2; optional review of 653 unclear gaps (68 in universe stocks).
+1. **User:** say "commit" for the alerts work; then PR `phase-1-5-alerts` → `main`.
+2. **User:** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
+3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
+4. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 2 AI plan for v2; optional review of 68 unclear gaps in universe stocks.
 
-**Waiting on the user**
-- Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
-- Open points at the top of `docs/phase-2-ai-decision-engine.md`.
-
-**Health:** `make check` green, 458 tests, coverage 99%; `domain/risk/` 100%.
+**Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
 
 ---
 
@@ -66,6 +57,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 1.5 alerts built
+- All 6 build-order steps done: rules, storage, evening step, morning command + launchd, `/alerts` + dashboard panel, simulated-month test (no duplicates; a two-week ban re-alerts only after 5 weekdays). Uncommitted: the commit was held for the user's go-ahead.
 
 ### 2026-12-13 — PR #4 merged to main; Phase 1.5 plan rewritten
 - User merged `phase-0-setup` into `main`. New branch `phase-1-5-alerts`: alerts plan rewritten for monthly momentum (9 alerts, end-of-day data, no live feed in v1).
