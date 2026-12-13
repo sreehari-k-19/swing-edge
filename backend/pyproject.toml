@@ -25,6 +25,7 @@ dependencies = [
 
 [dependency-groups]
 ai = [
+    "google-genai>=1.0",
     "lightgbm>=4.5",
     "torch>=2.5",
     "transformers>=4.46",
@@ -73,6 +74,11 @@ packages = ["swing_edge"]
 
 [[tool.mypy.overrides]]
 module = ["pandas_ta.*", "jugaad_data.*", "yfinance.*", "vectorbt.*"]
+ignore_missing_imports = true
+
+# Optional `ai` dependency group (ADR 0006): CI and `make setup` do not install it.
+[[tool.mypy.overrides]]
+module = ["torch", "torch.*", "transformers", "transformers.*", "lightgbm", "lightgbm.*"]
 ignore_missing_imports = true
 
 # ---------- Pytest ----------

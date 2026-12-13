@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import ChainResult, Step, StepOutcome, run_chain
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
-from swing_edge.application.use_cases.alerts import AlertStores, evening_alerts
+from swing_edge.application.use_cases.alerts import AlertStores, evening_alerts, momentum_ranks
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
 from swing_edge.application.use_cases.collect_news import collect_news, news_symbols
@@ -23,6 +23,11 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.news_checks import (
+    NewsCheckStores,
+    checks_text,
+    run_news_checks,
+)
 from swing_edge.application.use_cases.paper import fill_card, make_card, mark_equity
 from swing_edge.application.use_cases.score_news import score_news
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
@@ -35,6 +40,7 @@ from swing_edge.core.log import get_logger
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import is_month_end
 from swing_edge.domain.risk.costs import CostModel
+from swing_edge.entrypoints.jobs.analysts import build_analysts
 from swing_edge.infrastructure.ai.finbert import FinbertScorer, ai_libraries_installed
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
@@ -69,6 +75,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
+    SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
@@ -211,6 +218,7 @@ def daily_chain(
             NewsContext(settings, clock, client, cache, sessions, today),
             universe,
             paper,
+            messages,
         ),
     ]
 
@@ -303,10 +311,14 @@ class NewsContext:
 
 
 def news_steps(
-    ctx: NewsContext, universe: SqlUniverseRepository, paper: SqlPaperRepository
-) -> tuple[Step, Step]:
-    """Phase 2: collect NSE filings, then FinBERT sentiment (skipped without the `ai` group)."""
+    ctx: NewsContext,
+    universe: SqlUniverseRepository,
+    paper: SqlPaperRepository,
+    messages: list[str] | None,
+) -> tuple[Step, Step, Step]:
+    """Phase 2: NSE filings, FinBERT sentiment (needs the `ai` group), news check on a new card."""
     repo = SqlNewsRepository(ctx.sessions)
+    outbox = messages if messages is not None else []
 
     def news() -> StepOutcome:
         keep = news_symbols(universe, paper, ctx.today - UNIVERSE_LOOKBACK, ctx.today)
@@ -323,4 +335,23 @@ def news_steps(
         report = score_news(repo, FinbertScorer(ctx.settings.finbert_model))
         return StepOutcome(f"{report.scored} filings scored")
 
-    return Step("news", news), Step("sentiment", sentiment)
+    def news_check() -> StepOutcome:
+        latest = paper.latest_card()
+        prices = SqlPriceRepository(ctx.sessions)
+        if latest is None or latest[0].as_of != prices.latest_trade_date():
+            return StepOutcome("no new card today")
+        card = latest[0]
+        analysts = build_analysts(ctx.settings)
+        if not analysts:
+            return StepOutcome("not run: no analyst configured (SWING_LLM_ORDER)")
+        stores = NewsCheckStores(
+            repo, SqlEventRepository(ctx.sessions), SqlNewsCheckRepository(ctx.sessions)
+        )
+        ranks = momentum_ranks(prices, universe, card.as_of, DEFAULT_MOMENTUM)
+        report = run_news_checks(card, stores, analysts, ranks)
+        outbox.append(checks_text(card.as_of, report))
+        return StepOutcome(
+            f"{len(report.checks)} checked ({report.asked} asked), {len(report.failed)} not run"
+        )
+
+    return Step("news", news), Step("sentiment", sentiment), Step("news_check", news_check)

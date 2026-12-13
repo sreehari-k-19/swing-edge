@@ -8,6 +8,7 @@ from sqlalchemy import inspect
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
+from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
@@ -30,6 +31,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
+    SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
@@ -65,6 +67,7 @@ EXPECTED_TABLES = {
     "paper_equity",
     "fills",
     "alerts_sent",
+    "news_checks",
 }
 
 
@@ -383,3 +386,24 @@ def test_news_repository(db_url: str) -> None:
     assert [i.uid for i in repo.unscored(10)] == ["nse:1", "nse:2"]
     repo.set_sentiment({"nse:1": Sentiment(SentimentLabel.POSITIVE, 0.8)})
     assert [i.uid for i in repo.unscored(10)] == ["nse:2"]
+
+
+def test_news_check_repository(db_url: str) -> None:
+    repo = SqlNewsCheckRepository(make_session_factory(make_engine(db_url)))
+    check = NewsCheck(
+        "ABC",
+        D0,
+        Verdict.RISK_FLAG,
+        (RedFlag.PLEDGE,),
+        ("for",),
+        ("against",),
+        0.6,
+        "Pledge rose.",
+        "gemini:x",
+        "h1",
+    )
+    assert repo.get("h1") is None
+    repo.add(check)
+    repo.add(check)  # same hash: ignored
+    assert repo.get("h1") == check
+    assert repo.for_day(D0) == [check] and repo.for_day(D0 + timedelta(days=1)) == []

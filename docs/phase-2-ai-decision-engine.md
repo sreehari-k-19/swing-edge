@@ -127,7 +127,7 @@ New settings in `.env.example`: `SWING_GEMINI_API_KEY`, `SWING_GEMINI_MODEL`.
 3. ✅ **FinBERT scoring** (2026-12-13): `ai sentiment` command, `sentiment` step in `daily` (not run without the `ai` group), about 400 filings a second on the M4 GPU.
 4. ✅ **Dataset builder** (2026-12-13): `domain/ai/dataset.py` (14 features, label = next-fill-to-next-fill return minus the top-40 median), `ai dataset` command. Real run: 5,240 rows, 131 month-ends (2016-01 → 2026-11), 44 s.
 5. ✅ **LightGBM re-ranker + purged walk-forward + Gate AI-1 report** (code 2026-12-13; `ai rerank-gate`). **Gate AI-1 FAILED** (2026-12-13): OOS 2019–2026 CAGR 17.2% vs 17.2%, Sharpe 0.99 vs 0.91, max DD 19.7% vs 34.5%, better in 4 of 8 years, 3 of 7 ±20% variants lose. Not used; plain momentum stays. 7 variants logged.
-6. **Gemini news check** in shadow mode: verdicts table, shown on the card and in Telegram.
+6. ✅ **News check in shadow mode** (2026-12-13): Gemini first, Ollama (`qwen3:8b`, local) as backup, order in `SWING_LLM_ORDER`; strict Pydantic JSON; cached by prompt hash in `news_checks`; `news_check` step on card days (Telegram text says it changes nothing); `ai check-card` command.
 7. **Template explainer** on the cards.
 8. **Dashboard and API**: AI panel (verdicts, sentiment, ranker status).
 9. **Gate AI-2 report**: after 6 months of verdicts.

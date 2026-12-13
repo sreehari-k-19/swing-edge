@@ -37,9 +37,12 @@ class Settings(BaseSettings):
     telegram_chat_id: str | None = None
     finbert_model: str = "ProsusAI/finbert"  # ADR 0006: local sentiment model
 
-    llm_provider: Literal["ollama", "gemini", "none"] = "ollama"
-    ollama_url: str = "http://127.0.0.1:11434"
+    # ADR 0006: news check analysts, tried in this order ("" = none)
+    llm_order: str = "gemini,ollama"
     gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-flash-latest"
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen3:8b"
     broker_api_key: SecretStr | None = None
 
     @field_validator("data_dir")

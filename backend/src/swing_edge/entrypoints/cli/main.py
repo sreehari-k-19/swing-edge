@@ -34,7 +34,7 @@ from swing_edge.application.backtest.walk_forward import (
 )
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.ai_dataset import DatasetStores, momentum_dataset
-from swing_edge.application.use_cases.alerts import morning_reminder
+from swing_edge.application.use_cases.alerts import momentum_ranks, morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
@@ -48,6 +48,11 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.news_checks import (
+    NewsCheckStores,
+    checks_text,
+    run_news_checks,
+)
 from swing_edge.application.use_cases.paper import make_card, paper_report, paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.score_news import score_news
@@ -78,6 +83,7 @@ from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
+from swing_edge.entrypoints.jobs.analysts import build_analysts
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
 from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
@@ -119,6 +125,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
+    SqlNewsCheckRepository,
     SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
@@ -488,6 +495,29 @@ def _echo_rerank(results: dict[str, RerankResult], tried: int) -> None:
         typer.echo(
             f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
         )
+
+
+@ai_app.command("check-card")
+def ai_check_card() -> None:
+    """News check (shadow mode) on the latest rebalance card's buys; prints the verdicts."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    latest = SqlPaperRepository(sessions).latest_card()
+    if latest is None:
+        typer.echo("No card yet: make one with `swing-edge paper card --make`.", err=True)
+        raise typer.Exit(code=1)
+    analysts = build_analysts(settings)
+    if not analysts:
+        typer.echo("No analyst configured: set SWING_LLM_ORDER and a Gemini key.", err=True)
+        raise typer.Exit(code=1)
+    card = latest[0]
+    stores = NewsCheckStores(
+        SqlNewsRepository(sessions), SqlEventRepository(sessions), SqlNewsCheckRepository(sessions)
+    )
+    universe = SqlUniverseRepository(sessions)
+    ranks = momentum_ranks(SqlPriceRepository(sessions), universe, card.as_of, DEFAULT_MOMENTUM)
+    report = run_news_checks(card, stores, analysts, ranks)
+    typer.echo(checks_text(card.as_of, report))
 
 
 @data_app.command("fundamentals")

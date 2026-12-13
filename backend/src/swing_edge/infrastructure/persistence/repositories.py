@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
+from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
@@ -21,7 +22,7 @@ from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
-from swing_edge.domain.market.news import NewsItem, Sentiment
+from swing_edge.domain.market.news import NewsItem, Sentiment, SentimentLabel
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
@@ -37,6 +38,7 @@ from swing_edge.infrastructure.persistence.orm import (
     FundamentalsRow,
     IndexDailyRow,
     JobRunRow,
+    NewsCheckRow,
     NewsRow,
     PaperAccountRow,
     PaperEquityRow,
@@ -885,6 +887,11 @@ class SqlNewsRepository:
                 title=r.title,
                 text=r.text,
                 url=r.url,
+                sentiment=(
+                    Sentiment(SentimentLabel(r.sentiment_label), r.sentiment_score)
+                    if r.sentiment_label is not None and r.sentiment_score is not None
+                    else None
+                ),
             )
             for r in rows
         ]
@@ -892,3 +899,52 @@ class SqlNewsRepository:
     def latest_known(self) -> date | None:
         with self._sessions() as session:
             return session.scalar(select(func.max(NewsRow.known_from)))
+
+
+class SqlNewsCheckRepository:
+    """`NewsCheckRepository` on SQL; one row per prompt hash."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def get(self, key: str) -> NewsCheck | None:
+        with self._sessions() as session:
+            row = session.scalar(select(NewsCheckRow).where(NewsCheckRow.prompt_hash == key))
+            return _check(row) if row is not None else None
+
+    def add(self, check: NewsCheck) -> None:
+        values = {
+            "prompt_hash": check.prompt_hash,
+            "symbol": check.symbol,
+            "as_of": check.as_of,
+            "model": check.model,
+            "verdict": check.verdict.value,
+            "red_flags": [f.value for f in check.red_flags],
+            "evidence_for": list(check.evidence_for),
+            "evidence_against": list(check.evidence_against),
+            "confidence": check.confidence,
+            "summary": check.summary,
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(NewsCheckRow).values(values)
+            session.execute(stmt.on_conflict_do_nothing(index_elements=["prompt_hash"]))
+
+    def for_day(self, as_of: date) -> list[NewsCheck]:
+        query = select(NewsCheckRow).where(NewsCheckRow.as_of == as_of).order_by(NewsCheckRow.id)
+        with self._sessions() as session:
+            return [_check(r) for r in session.scalars(query).all()]
+
+
+def _check(r: NewsCheckRow) -> NewsCheck:
+    return NewsCheck(
+        symbol=r.symbol,
+        as_of=r.as_of,
+        verdict=Verdict(r.verdict),
+        red_flags=tuple(RedFlag(f) for f in r.red_flags),
+        evidence_for=tuple(r.evidence_for),
+        evidence_against=tuple(r.evidence_against),
+        confidence=r.confidence,
+        summary=r.summary,
+        model=r.model,
+        prompt_hash=r.prompt_hash,
+    )

@@ -290,6 +290,24 @@ class NewsRow(Base):
     sentiment_score: Mapped[float | None] = mapped_column(Float)
 
 
+class NewsCheckRow(Base):
+    """LLM news checks on card buys (Phase 2 step 6, shadow mode)."""
+
+    __tablename__ = "news_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    prompt_hash: Mapped[str] = mapped_column(String(32), unique=True)
+    symbol: Mapped[str] = mapped_column(Ticker, index=True)
+    as_of: Mapped[date] = mapped_column(Date, index=True)
+    model: Mapped[str] = mapped_column(String(64))
+    verdict: Mapped[str] = mapped_column(String(12))
+    red_flags: Mapped[list[str]] = mapped_column(JSON)
+    evidence_for: Mapped[list[str]] = mapped_column(JSON)
+    evidence_against: Mapped[list[str]] = mapped_column(JSON)
+    confidence: Mapped[float] = mapped_column(Float)
+    summary: Mapped[str] = mapped_column(Text)
+
+
 class SignalRow(Base):
     __tablename__ = "signals"
     __table_args__ = (UniqueConstraint("symbol", "as_of", "setup"),)

@@ -18,7 +18,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **Next build step:** Phase 2 step 6, Gemini news check in shadow mode (Ollama as local backup). **Gate AI-1 failed** (re-ranker not used; 7 variants logged). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
+1. **Next build step:** Phase 2 step 7, card explainer (template reasons). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
@@ -57,6 +57,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 2 step 6: news check (shadow mode)
+- `domain/ai/news_check.py` (verdict confirm/caution/risk_flag, red flags, prompt from public facts only, prompt hash). Adapters `GeminiAnalyst` (google-genai, JSON mode) and `OllamaAnalyst` (`/api/chat`, schema-constrained, `think: false`), 3 tries with backoff, Pydantic-validated (strict enums, long text cut).
+- `news_checks` table (migration `b5f4cf43f86a`), cache by prompt hash; `run_news_checks` (point-in-time facts: filings + FinBERT, events known by the card day, momentum rank); `news_check` step after `sentiment` on card days; `ai check-card`. Settings: `SWING_LLM_ORDER`, `SWING_GEMINI_MODEL`, `SWING_OLLAMA_MODEL` (old unused `SWING_LLM_PROVIDER` removed). NewsItem now carries its sentiment. Ollama `qwen3:8b` pulled. 532 tests.
 
 ### 2026-12-13 — Gate AI-1 FAILED
 - OOS 2019–2026: re-ranked CAGR 17.2% = momentum 17.2%; Sharpe 0.99 vs 0.91; max DD 19.7% vs 34.5%; better in 4/8 years (worse in 2024–2026); ±20% variants −1.7% … +1.9% excess. Fails excess ≥ +2%, 5/8 years, stability. Re-ranker not used; nothing tuned to pass. Possible retest with FinBERT features (counts toward the guard, user decides).

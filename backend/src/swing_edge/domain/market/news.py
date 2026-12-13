@@ -23,25 +23,6 @@ def known_from_for(published_at: datetime) -> date:
     return local.date()
 
 
-@dataclass(frozen=True, slots=True)
-class NewsItem:
-    uid: str  # unique per source, e.g. "nse:106885487"
-    symbol: str
-    published_at: datetime  # timezone-aware
-    source: str
-    category: str
-    title: str
-    text: str
-    url: str | None
-    known_from: date = field(init=False)
-
-    def __post_init__(self) -> None:
-        validate_ticker(self.symbol)
-        if self.published_at.tzinfo is None:
-            raise InvalidModelError(f"{self.uid}: published_at needs a timezone")
-        object.__setattr__(self, "known_from", known_from_for(self.published_at))
-
-
 class SentimentLabel(StrEnum):
     POSITIVE = "positive"
     NEGATIVE = "negative"
@@ -58,6 +39,26 @@ class Sentiment:
     def __post_init__(self) -> None:
         if not -1.0 <= self.score <= 1.0:
             raise InvalidModelError(f"sentiment score {self.score} outside [-1, 1]")
+
+
+@dataclass(frozen=True, slots=True)
+class NewsItem:
+    uid: str  # unique per source, e.g. "nse:106885487"
+    symbol: str
+    published_at: datetime  # timezone-aware
+    source: str
+    category: str
+    title: str
+    text: str
+    url: str | None
+    sentiment: Sentiment | None = None  # FinBERT, once scored
+    known_from: date = field(init=False)
+
+    def __post_init__(self) -> None:
+        validate_ticker(self.symbol)
+        if self.published_at.tzinfo is None:
+            raise InvalidModelError(f"{self.uid}: published_at needs a timezone")
+        object.__setattr__(self, "known_from", known_from_for(self.published_at))
 
 
 def sentiment_text(item: NewsItem) -> str:
