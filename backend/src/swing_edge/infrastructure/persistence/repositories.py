@@ -1,8 +1,8 @@
 """SQL implementations of the storage ports."""
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence
-from datetime import date
+from collections.abc import Iterable, Iterator, Sequence, Set
+from datetime import UTC, date
 from decimal import Decimal
 from itertools import batched
 from typing import Any
@@ -21,6 +21,7 @@ from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.market.news import NewsItem
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
@@ -36,6 +37,7 @@ from swing_edge.infrastructure.persistence.orm import (
     FundamentalsRow,
     IndexDailyRow,
     JobRunRow,
+    NewsRow,
     PaperAccountRow,
     PaperEquityRow,
     PaperPositionRow,
@@ -817,3 +819,58 @@ class SqlAlertLog:
                 Alert(AlertKind(r.kind), r.day, r.symbol, Urgency(r.urgency), r.text, r.level)
                 for r in session.scalars(query)
             ]
+
+
+class SqlNewsRepository:
+    """`NewsRepository` on SQL. Times are stored in UTC."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def add(self, items: Sequence[NewsItem]) -> int:
+        rows = [
+            {
+                "uid": i.uid,
+                "symbol": i.symbol,
+                "published_at": i.published_at.astimezone(UTC),
+                "known_from": i.known_from,
+                "source": i.source,
+                "category": i.category,
+                "title": i.title,
+                "text": i.text,
+                "url": i.url,
+            }
+            for i in items
+        ]
+        added = 0
+        with self._sessions.begin() as session:
+            for batch in batched(rows, _BATCH_ROWS):
+                stmt = sqlite_insert(NewsRow).values(list(batch))
+                result = session.execute(stmt.on_conflict_do_nothing(index_elements=["uid"]))
+                added += max(result.rowcount, 0)  # type: ignore[attr-defined]
+        return added
+
+    def news_for(self, symbols: Set[str] | None, start: date, end: date) -> list[NewsItem]:
+        t = NewsRow
+        query = select(t).where(t.known_from.between(start, end))
+        if symbols is not None:
+            query = query.where(t.symbol.in_(sorted(symbols)))
+        with self._sessions() as session:
+            rows = session.scalars(query.order_by(t.published_at, t.uid)).all()
+        return [
+            NewsItem(
+                uid=r.uid,
+                symbol=r.symbol,
+                published_at=r.published_at.replace(tzinfo=UTC),  # SQLite drops the zone
+                source=r.source,
+                category=r.category,
+                title=r.title,
+                text=r.text,
+                url=r.url,
+            )
+            for r in rows
+        ]
+
+    def latest_known(self) -> date | None:
+        with self._sessions() as session:
+            return session.scalar(select(func.max(NewsRow.known_from)))

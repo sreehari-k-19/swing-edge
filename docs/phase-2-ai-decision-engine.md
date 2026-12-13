@@ -1,99 +1,139 @@
-# SwingEdge – AI Decision Engine Plan
+# Swing Edge – Phase 2 Plan: AI Decision Engine (v2 momentum)
 
-> **Placement.** Phase 2 in the roadmap (`docs/BUILD_STEPS.md`): after Phase 1 (core system, Gate B passed) and Phase 1.5 (basic live alerts). It replaces BUILD_STEPS Phase 6 (AI layer) and the old "LightGBM ranker" line under "Later".
->
-> **Open points to settle before building** (added by Claude, 2026-12-12):
-> 1. **Time barrier: 10 days vs 7.** Labelling uses a 10-day time barrier; the spec's risk engine has a 7-day time stop. Labels must use the same exit rules as live trading, so one of the two has to change.
-> 2. **No history for some features.** FII net flow and fundamentals have no point-in-time history (ADR 0003). They cannot be training features until enough of our own collected history exists (or an XBRL backfill is done). Likely v1 feature set: technical, relative strength, market (regime, VIX, breadth) and delivery %.
-> 3. **Timing vs the spec.** The spec adds the ML ranker only after the rule system is profitable in paper trading. This plan builds it after Gate B. Building after Gate B is fine as long as it does not affect live suggestions before paper trading passes.
-> 4. **Universe size.** "~200 stocks" here; the built universe is turnover-based (ADR 0003), likely a few hundred stocks.
-> 5. **Source text truncated.** The note ends partway through section 9 ("Data collection that starts now"). The rest is still to be supplied.
-
-## Instruction for the agent
-Create this as a new plan file `docs/phase-2-ai-decision-engine.md`. Do not change Phase 1 risk formulas. Build in the order listed under "Build order". Every component must have unit tests and must be validated before it affects suggestions.
+Status: **approved by the user 2026-12-13** (all 4 open points: yes). Decisions in ADR 0006.
+Rewritten for strategy v2 (monthly momentum, ADR 0005). The earlier swing-trade version (2R labels, stops, 10-day barrier) is in git history; it no longer applies, because the swing setups failed Gate B.
 
 ## Goal
-Replace fixed-weight scoring with a learned decision engine that combines price history, fundamentals, market data and news. AI improves which trades are suggested and explains why. Entry, stop, target and quantity stay as fixed formulas.
+Use AI to improve **which** stocks the monthly card buys, and to explain each card in plain words. Quantity, prices and the rebalance rules stay fixed formulas.
 
-## Prerequisites (from Phase 1)
-- Clean, split-adjusted NSE daily data for 5+ years, including delisted stocks (bhavcopy archive)
-- Regime gate, trend pullback screener, risk engine with unit tests
-- Backtester with costs, slippage and next-day fills
-- SQLite database and module layout: data, signals, risk, ai, journal, backtest
-- Fixed-weight score working (becomes the baseline to beat)
+## Ground rules (from CLAUDE.md, never broken)
+- The AI never sets entry price, quantity or position size. It can only re-order candidates or attach a flag.
+- Nothing AI-made affects the paper or real card until it passes its own gate **and** the user approves.
+- The system runs normally when any AI part is down: the card says "AI not run".
+- Point-in-time only: a feature or headline on day T must have been known by T's close.
+- LLM output is JSON, validated by Pydantic; invalid output is discarded and logged, never guessed.
 
-## Decision pipeline
-| Stage | Component | Output |
-| --- | --- | --- |
-| 1 | Rule screener | 20–30 candidates from ~200 stocks |
-| 2 | Learned combiner (LightGBM) | Calibrated probability of hitting 2R before stop |
-| 3 | EV ranking | Expected value per trade in R, after costs |
-| 4 | Correlation filter | Removes candidates correlated > 0.7 with open trades |
-| 5 | LLM analyst | confirm / lower / reject + evidence for and against |
-| 6 | Risk engine (unchanged) | Entry, stop, target, quantity, caps |
-| 7 | Trade explainer | Plain-language reason using SHAP drivers + facts |
+## Where each model runs (user decision, 2026-12-13)
 
-## 1. Labelling: triple barrier
-- For every historical setup since 2015 across the universe, label by the first barrier hit:
-  - Upper: 2R target → 1 (win)
-  - Lower: stop → 0 (loss)
-  - Time: 10 trading days → 0 (no follow-through)
-- Use the same entry, stop and fill rules as the live risk engine.
-- Store labels with setup date, exit date and realised R.
+| Job | Where | Model | Why |
+|---|---|---|---|
+| Re-rank momentum candidates | Local (CPU) | LightGBM | Small, fast, trained on our own backtest data |
+| News sentiment score | Local (M4 GPU via PyTorch) | FinBERT (`ProsusAI/finbert`, ~0.4 GB) | Finance-tuned, free, no data leaves the Mac |
+| News check on the month's buys | Cloud | Gemini free tier, a Flash model (name in config) | ~20–40 calls a month, well inside free limits; better reasoning than a local 8B |
+| Fallback | — | none | Card marked "AI check not run"; a local Ollama model can be added later if needed |
 
-## 2. Features (point-in-time only)
-- **Technical:** distance from 20/50/200 DMA, RSI(14), ATR %, pullback depth, volume ratio vs 20-day average, 20/60-day return, range tightness, days since 52-week high
-- **Relative strength:** 3-month return vs Nifty, sector index trend, stock rank within sector
-- **Market:** regime, India VIX level and 5-day change, Nifty breadth (% stocks above 50 DMA), FII net flow 5-day sum
-- **Fundamentals:** sales and profit growth (YoY, 4 quarters), ROE, debt to equity, promoter pledge – each quarter usable only 60 days after quarter end
-- **Smart money:** delivery % vs 20-day average, bulk/block deal flag
-- **Sentiment (added later):** 5-day FinBERT average, news count, LLM risk flag – only after 6–12 months of collected history
-- Limit to 15–25 features. Every feature must use only data available at that day's close.
+**Gemini free tier, handled carefully:** Google may use free-tier inputs to improve its products, so prompts carry only public facts (symbol, sector, momentum rank, dated headlines, event dates). Never capital, quantities, account or personal details. Every call is cached by a hash of its prompt (never paid for twice), retried with backoff, and logged.
 
-## 3. Learned combiner (meta-labelling)
-- Model: LightGBM classifier, shallow trees, strong regularisation.
-- Role: rules pick candidates; the model decides take or skip (meta-labelling).
-- Trained on all historical setups, not just your trades.
-- Retrained quarterly.
+## Pipeline at each month-end
 
-## 4. Validation
-- **Purged, embargoed walk-forward:** remove training samples whose holding window overlaps the test block; 10-day embargo after each test block.
-- **Baseline comparison:** combiner must beat fixed-weight scoring out-of-sample by at least +0.1R expectancy after costs.
-- **Regime check:** report results for bull, sideways and bear periods separately.
-- **Overfitting guard:** log every variant tested; if more than 20 variants, raise required out-of-sample expectancy from 0.3R to 0.4R.
+| Stage | Component | Output | Affects the card? |
+|---|---|---|---|
+| 1 | Momentum ranking (built) | Top 40 candidates | Yes (today's rule) |
+| 2 | LightGBM re-ranker | Expected next-month excess return per candidate | Only after Gate AI-1 + user approval |
+| 3 | Rebalance rules (built) | Top 20, buffer 30, weak-market rule | Yes (unchanged) |
+| 4 | Gemini news check on the buys | confirm / caution / risk flag + evidence | No: **shadow mode** until Gate AI-2 |
+| 5 | Card explainer | Plain reason per buy and sell | Text only |
 
-## 5. Calibration and EV ranking
-- Calibrate probabilities with isotonic regression on out-of-sample predictions; check with a reliability plot.
-- EV (in R) = p × reward_R − (1 − p) × 1 − cost_R
-- Rank candidates by EV; drop any with EV ≤ 0.
+## 1. News data (start first: no free history exists)
+- **Sources:**
+  - NSE corporate announcements (public JSON, no cookies). Verified: history back to 2016 with exact times, so it can be **backfilled**.
+  - ~~Google News RSS~~: **not used**. Its feed terms allow only a personal feed reader (ADR 0006).
+  - Polite fetching: cache raw files, never fetch the same day twice, rate-limit.
+- **Stored per headline:** symbol, published time (UTC), source, title, link, `known_from` (date it was first seen).
+- **Coverage:** universe stocks plus current holdings, daily, as a step in `swing-edge daily`.
 
-## 6. Correlation-aware selection
-- Skip a candidate if its 60-day daily-return correlation with any open trade is above 0.7.
-- Sector cap (max 2) still applies.
+## 2. FinBERT sentiment
+- Score each new headline: positive / neutral / negative + confidence. Store with the headline.
+- Daily per-stock summary: 5-day average sentiment, headline count.
+- **Not a ranking feature yet:** only after 6–12 months of our own collected history, and then only through the Gate AI-1 process.
 
-## 7. LLM analyst
-- Model: Qwen3 (8B/14B) via Ollama; Gemini free tier as backup.
-- Runs only on the top 10 after EV ranking.
-- Input: setup facts, combiner probability, top SHAP drivers, last 4 quarters' key numbers, last 5 days' news with dates, upcoming events.
-- Prompt: use only the given data; list evidence for, evidence against, red flags.
-- Output (validated JSON):
+## 3. LightGBM re-ranker
+**Samples:** at every month-end since 2016, each stock in the momentum top 40.
+
+**Label:** the stock's return from the next day's open to the following month's fill, minus the median return of the top 40. This is the same fill timing as the card, so the label matches what the card would really earn.
+
+**Features** (point-in-time, about 15; no fundamentals or FII, which have no history per ADR 0003):
+
+| Group | Features |
+|---|---|
+| Momentum | 6-1 score, 12-1 score, 3-month return, rank change vs last month |
+| Trend | distance from 50 and 200 DMA, distance from 52-week high |
+| Risk | 60-day volatility, 6-month max drawdown, beta to Nifty |
+| Liquidity | 20-day turnover, delivery % vs 60-day average |
+| Market | regime, India VIX, breadth (% of universe above its 200 DMA) |
+
+**Model:** LightGBM regressor, shallow trees (depth 3–4), strong regularisation, fixed seed. Explanations use LightGBM's built-in SHAP values (`pred_contrib`), so no extra library.
+
+**Use:** inside the top 40, order by the model's prediction instead of the raw momentum score. The top-20 hold and buffer-30 rules stay as they are.
+
+## 4. Gate AI-1: does the re-ranker beat plain momentum?
+- **Purged walk-forward:** train on 3 years, test the next year, rolling yearly (the same windows as the momentum walk-forward). Drop training months whose label window overlaps the test year, plus a 1-month embargo.
+- **Pass needs all of:**
+  - excess CAGR over **plain momentum** ≥ +2% a year, out-of-sample, after costs
+  - Sharpe not lower than plain momentum's
+  - Monte Carlo 95% drawdown no more than 3 points worse than plain momentum's
+  - stable at ±20% on depth, learning rate and number of trees
+  - better than plain momentum in at least 5 of 8 test years
+- **Overfitting guard:** every variant is logged. Above 20 variants, the excess bar rises to +3% a year.
+- **If it fails:** plain momentum stays. That is a fine result, and no tuning is done just to pass.
+- **Retrain:** yearly, with the same walk-forward check before the new model is used.
+
+## 5. Gemini news check (shadow mode first)
+- **Runs on:** the card's buys only (about 5–15 a month), after the card is made.
+- **Input:** symbol, company name, sector, momentum rank, the last 30 days of dated headlines with their FinBERT scores, events in the next 30 days. Nothing else.
+- **Prompt rules:** use only the given data; list evidence for and against; name red flags (fraud or governance, regulator action, pledge, results shock, one-off spike such as a takeover offer).
+- **Output (Pydantic-validated JSON):**
 ```json
-{"verdict": "confirm | lower | reject",
+{"verdict": "confirm | caution | risk_flag",
+ "red_flags": ["governance | regulatory | pledge | results | one_off_spike | other"],
  "evidence_for": ["..."], "evidence_against": ["..."],
- "risk_flag": false, "confidence": 0.0, "reason": "max 3 lines"}
+ "confidence": 0.0, "summary": "max 3 lines"}
 ```
-- Effect: confirm = keep rank; lower = move below all confirmed; reject = remove.
-- Cannot be backtested; measured in paper trading (confirmed vs rejected trade results).
-- If unavailable, pipeline continues without it and marks cards "analyst not run".
+- **Effect in v1:** none. The verdict is stored and shown on the card and in Telegram, so you can read it, but the card's buys do not change.
 
-## 8. Explainability
-- SHAP values for every prediction; top 3 drivers shown on the trade card.
-- Trade explainer (LLM) writes the reason only from computed facts and SHAP drivers.
+## 6. Gate AI-2: should risk flags skip buys?
+- After at least 6 months of paper trading and at least 20 `risk_flag` verdicts: compare the next-month return of flagged buys with unflagged buys.
+- If flagged buys did clearly worse, propose the rule "a `risk_flag` buy is skipped and the next-ranked stock is bought instead". The user decides. Until then, it stays shadow-only.
 
-## 9. Data collection that starts now
-| Data | Action |
-| --- | --- |
-| News + FinBERT scores | Collect and store daily from day one (no free history exists) |
-| LLM analyst outputs | Store every verdict with the trade outcome |
+## 7. Card explainer
+- **Template first:** each line on the card gets a short reason built from computed facts, for example "Bought: momentum rank 4 (6-1 return +38%); top drivers: near 52-week high, low volatility." Deterministic, so it cannot make up facts.
+- When the re-ranker is in use, its top 3 SHAP drivers are added.
+- The Gemini summary (from section 5) is shown beside the template, labelled as AI text.
 
-> _Source text ends here. The rest of section 9 and the "Build order" section referenced above are still to be added._
+## 8. Code layout (hexagonal rules unchanged)
+
+| Layer | New code |
+|---|---|
+| `domain/ai/` | feature and label builders (pandas), verdict dataclass, Gate AI-1 and AI-2 checks, template explainer |
+| `application/ports/` | `NewsSource`, `SentimentScorer`, `Ranker`, `NewsAnalyst` Protocols |
+| `application/use_cases/` | collect news, score sentiment, train and evaluate the ranker, run the news check |
+| `infrastructure/` | NSE announcements and RSS clients, FinBERT scorer, LightGBM ranker, Gemini client with Pydantic schema |
+| `entrypoints/` | `daily` steps (news, sentiment), `ai` CLI commands, `/ai/...` API, card panel |
+
+## 9. New dependencies (need approval + ADR 0006)
+
+| Library | Why | Note |
+|---|---|---|
+| `lightgbm` | the re-ranker | small |
+| `torch`, `transformers` | FinBERT | large (about 1–2 GB installed) |
+| `google-genai` | Gemini client | small |
+
+All go in an **optional `ai` dependency group**, so `make setup` and `make check` stay light and the core system never needs them. AI tests use fakes, and a separate `make check-ai` covers the real libraries.
+New settings in `.env.example`: `SWING_GEMINI_API_KEY`, `SWING_GEMINI_MODEL`.
+
+## 10. Build order
+1. ✅ **ADR 0006.** Dependency group added at the step that first needs each library.
+2. ✅ **News collector** (2026-12-13): `news` table, NSE announcements source, `news` step in `daily` (last), `data news --start 2016-01-01` backfill.
+3. **FinBERT scoring**: `sentiment` step in `daily`.
+4. **Dataset builder**: month-end samples, features and labels (pure, tested first).
+5. **LightGBM re-ranker + purged walk-forward + Gate AI-1 report.** Results go to the user, who decides.
+6. **Gemini news check** in shadow mode: verdicts table, shown on the card and in Telegram.
+7. **Template explainer** on the cards.
+8. **Dashboard and API**: AI panel (verdicts, sentiment, ranker status).
+9. **Gate AI-2 report**: after 6 months of verdicts.
+
+## Open points (answered 2026-12-13)
+1. News sources: yes. Verified: NSE announcements used; Google News RSS dropped for its terms (ADR 0006).
+2. Gate AI-1 bar (+2% a year, 5 of 8 years): yes.
+3. Shadow mode for the Gemini check, at least 6 months: yes.
+4. Optional `ai` dependency group: yes.

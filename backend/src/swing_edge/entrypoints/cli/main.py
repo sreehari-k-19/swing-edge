@@ -30,6 +30,7 @@ from swing_edge.application.use_cases.alerts import morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
+from swing_edge.application.use_cases.collect_news import collect_news, news_symbols
 from swing_edge.application.use_cases.daily_summary import summary_text
 from swing_edge.application.use_cases.ingest_prices import (
     IngestReport,
@@ -75,6 +76,7 @@ from swing_edge.infrastructure.market_data.manual_actions import (
     write_manual_template,
     write_suspects,
 )
+from swing_edge.infrastructure.market_data.nse_announcements import NseAnnouncementSource
 from swing_edge.infrastructure.market_data.nse_bhavcopy import (
     CachedBhavcopySymbols,
     NseBhavcopySource,
@@ -105,6 +107,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
+    SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
@@ -339,6 +342,29 @@ def events(
     typer.echo(f"{report.events} events for {len(report.years)} years.")
     if not report.ok:
         typer.echo(f"Failed years: {list(report.failed_years)}; run again.", err=True)
+        raise typer.Exit(code=1)
+
+
+@data_app.command("news")
+def news(
+    start: Annotated[
+        datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD (e.g. 2016-01-01).")
+    ],
+) -> None:
+    """Load NSE company filings as news, week by week (resumable: cached per window)."""
+    settings, clock = get_settings(), SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    first, today = start.date(), market_date(clock.now())
+    keep = news_symbols(SqlUniverseRepository(sessions), SqlPaperRepository(sessions), first, today)
+    with ArchiveClient() as client:
+        source = NseAnnouncementSource(client, RawCache(settings.data_dir / "raw"), clock)
+        report = collect_news(source, SqlNewsRepository(sessions), keep, first, today)
+    typer.echo(
+        f"{report.windows} weeks, {report.fetched} filings seen, "
+        f"{report.added} new for {len(keep)} universe stocks."
+    )
+    if not report.ok:
+        typer.echo(f"Failed weeks: {list(report.failed)}; run again.", err=True)
         raise typer.Exit(code=1)
 
 

@@ -17,7 +17,7 @@ These roadmap phases (1, 1.5, 2, 3) are not the numbered build phases (0–8) fu
 |---|---|---|
 | **Phase 1: core system** | Setup, data, signals + risk, backtest (Gates A, B), daily pipeline + Telegram + journal, React dashboard | This file, Phases 0–5 below |
 | **Phase 1.5: basic alerts** | ✅ Built 2026-12-13. Rewritten for v2 momentum: evening digest + morning order reminder, holding crash, regime change, buffer watch, events, drawdown, system problems (end-of-day data, no live feed in v1) | `docs/phase-1-5-basic-alerts.md` |
-| **Phase 2: AI decision engine** | Triple-barrier labels, LightGBM meta-labelling, EV ranking, correlation filter, LLM analyst, SHAP | `docs/phase-2-ai-decision-engine.md` (replaces Phase 6 below) |
+| **Phase 2: AI decision engine** | Approved 2026-12-13 (ADR 0006); step 2 news collector built. For v2 momentum: news + FinBERT (local), LightGBM re-ranker vs plain momentum (Gate AI-1), Gemini free-tier news check in shadow mode (Gate AI-2), card explainer | `docs/phase-2-ai-decision-engine.md` (replaces Phase 6 below) |
 | **Phase 3: full real-time system** | Go live-service with WebSocket ticks, breaking-news alerts, React push notifications, optional intraday module | "Roadmap Phase 3" section near the end of this file |
 
 Paper trading (Phase 7, Gate C) and go-live (Phase 8, Gate D) run on top of whatever is built: they start once Phase 1 works, and Phase 2 output may affect live suggestions only after it passes its own validation and paper trading.
@@ -221,7 +221,7 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 6 — AI layer (Weeks 10–12)
 
-> **Superseded by `docs/phase-2-ai-decision-engine.md`** (AI decision engine: triple-barrier labels, LightGBM meta-labelling, EV ranking, correlation filter, LLM analyst, SHAP). Starts after Gate B. Open points are listed at the top of that file. The steps below stay as the news/LLM groundwork.
+> **Superseded by `docs/phase-2-ai-decision-engine.md`** (rewritten 2026-12-13 for v2 momentum: news + FinBERT, LightGBM re-ranker, Gemini news check in shadow mode). Open points are listed at the end of that file. The steps below stay as the news/LLM groundwork.
 
 **Step 6.1 — News ingest**
 - Google News RSS, ET, Moneycontrol, BS feeds via `feedparser`; map headlines to symbols; dedupe.

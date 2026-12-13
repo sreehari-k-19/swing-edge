@@ -12,6 +12,7 @@ from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.alerts import AlertStores, evening_alerts
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
+from swing_edge.application.use_cases.collect_news import collect_news, news_symbols
 from swing_edge.application.use_cases.ingest_prices import (
     ingest_bans,
     ingest_bhavcopy,
@@ -25,6 +26,7 @@ from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surv
 from swing_edge.application.use_cases.validate_data import validate_day
 from swing_edge.core.clock import Clock, market_date
 from swing_edge.core.config import Settings
+from swing_edge.core.errors import DataSourceError
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import is_month_end
 from swing_edge.domain.risk.costs import CostModel
@@ -34,6 +36,7 @@ from swing_edge.infrastructure.market_data.manual_actions import (
     read_manual_actions,
     write_suspects,
 )
+from swing_edge.infrastructure.market_data.nse_announcements import NseAnnouncementSource
 from swing_edge.infrastructure.market_data.nse_bhavcopy import (
     CachedBhavcopySymbols,
     NseBhavcopySource,
@@ -60,6 +63,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
+    SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
@@ -70,6 +74,7 @@ from swing_edge.infrastructure.persistence.repositories import (
 LOOKBACK = timedelta(days=10)  # re-check recent days (late files, holidays)
 UNIVERSE_LOOKBACK = timedelta(days=60)
 ACTIONS_FROM = date(2015, 1, 1)
+NEWS_LOOKBACK = timedelta(days=3)  # late filings arrive after the evening run
 FUNDAMENTALS_EVERY = timedelta(days=7)  # weekly snapshot (ADR 0003)
 
 
@@ -154,6 +159,16 @@ def daily_chain(
         report = collect_flows(NseFlowSource(client), SqlFlowRepository(sessions))
         return StepOutcome(f"{report.fii_dii} FII/DII rows, {report.deals} deals")
 
+    def news() -> StepOutcome:
+        keep = news_symbols(universe, paper, today - UNIVERSE_LOOKBACK, today)
+        source = NseAnnouncementSource(client, cache, clock)
+        report = collect_news(
+            source, SqlNewsRepository(sessions), keep, today - NEWS_LOOKBACK, today
+        )
+        if not report.ok:
+            raise DataSourceError(f"news windows failed: {list(report.failed)}")
+        return StepOutcome(f"{report.added} new filings ({report.fetched} seen)")
+
     def fundamentals() -> StepOutcome:
         repo = SqlFundamentalsRepository(sessions)
         last = repo.latest_as_of()
@@ -194,6 +209,7 @@ def daily_chain(
         alerts_step(stores, messages),
         Step("flows", flows),  # optional collectors last: a failure skips no data step
         Step("fundamentals", fundamentals),
+        Step("news", news),  # last: a news outage skips nothing else
     ]
 
 

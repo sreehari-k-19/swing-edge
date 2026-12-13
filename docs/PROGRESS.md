@@ -7,7 +7,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ## Current state (updated 2026-12-13)
 
-**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). Strategy v2 (monthly momentum) passed Gate B; paper trading (Gate C) is ready to start. **Roadmap Phase 1.5 (alerts) built** on branch `phase-1-5-alerts`, not yet committed (waiting for the user's "commit").
+**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). Strategy v2 (monthly momentum) passed Gate B; paper trading (Gate C) is ready to start. **Roadmap Phase 1.5 (alerts) built and merged to `main` (PR #6).** **Phase 2 AI plan approved (ADR 0006); step 2 (news collector) built** on branch `phase-2-ai`, uncommitted.
 
 **Data (real DB `data/swing_edge.db`):** prices, indices + VIX, delivery, F&O bans, events, symbols, universe, flows, fundamentals all loaded; first real `daily` ran green. Gate A passed. After pulling this branch run `swing-edge db upgrade` (new table `alerts_sent`).
 
@@ -18,10 +18,10 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **User:** say "commit" for the alerts work; then PR `phase-1-5-alerts` → `main`.
-2. **User:** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
+1. **Next build step:** Phase 2 step 3, FinBERT sentiment (adds `torch` + `transformers` in the optional `ai` group). News backfill 2016 → today running (`data/news_backfill.log`).
+2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-4. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 2 AI plan for v2; optional review of 68 unclear gaps in universe stocks.
+4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
 
@@ -57,6 +57,14 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 2 step 2: news collector
+- User approved the AI plan (all 4 points). ADR 0006. Google News RSS dropped (feed terms allow only a personal reader).
+- NSE corporate announcements: no cookies, 7-day windows complete (~2,000 filings), history back to 2016 with exact times. Filing after 15:30 IST = known next day.
+- New: `NewsItem`, `NseAnnouncementSource` (gzip cache; settled windows cached forever), `news` table (drop+create migration `f232c54509ab`: old placeholder was empty and had an unnamed constraint), `SqlNewsRepository`, `collect_news`, `data news --start`, `news` step last in `daily`. Only universe stocks + holdings stored. 490 tests.
+
+### 2026-12-13 — Phase 2 AI plan rewritten for momentum
+- Branch `phase-2-ai`. Models: LightGBM + FinBERT local, Gemini free tier in the cloud (user decision), no-LLM fallback. Gate AI-1 (re-ranker vs plain momentum), Gate AI-2 (news flags, shadow mode first). 4 open points for the user. Also: `make dev` (API + dashboard together). No code until approved.
 
 ### 2026-12-13 — Phase 1.5 alerts built
 - All 6 build-order steps done: rules, storage, evening step, morning command + launchd, `/alerts` + dashboard panel, simulated-month test (no duplicates; a two-week ban re-alerts only after 5 weekdays). Uncommitted: the commit was held for the user's go-ahead.
