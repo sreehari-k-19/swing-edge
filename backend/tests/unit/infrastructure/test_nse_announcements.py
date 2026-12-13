@@ -1,5 +1,6 @@
 import gzip
-from datetime import UTC, date, datetime
+import os
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -86,3 +87,26 @@ def test_missing_or_broken_response_is_not_cached(tmp_path: Path) -> None:
             date(2026, 11, 1), date(2026, 11, 7)
         )
     assert not list(tmp_path.rglob("*.gz"))
+
+
+def test_refresh_after_refetches_today_only_when_old(tmp_path: Path) -> None:
+    fetcher = Fetcher(FIXTURE.read_bytes())
+    cache = RawCache(tmp_path)
+    start, end = date(2026, 12, 10), date(2026, 12, 13)
+    now = clock(date(2026, 12, 13))
+    polite = NseAnnouncementSource(fetcher, cache, now)
+    fresh = NseAnnouncementSource(fetcher, cache, now, refresh_after=timedelta(minutes=15))
+    polite.window(start, end)
+    fresh.window(start, end)
+    assert len(fetcher.urls) == 1  # just saved: no refetch
+    path = cache.path("nse_announcements", start, ".to20261213.asof20261213.json.gz")
+    old = now.now().timestamp() - 20 * 60
+    os.utime(path, (old, old))
+    polite.window(start, end)
+    assert len(fetcher.urls) == 1  # once-a-day mode keeps the copy
+    fresh.window(start, end)
+    assert len(fetcher.urls) == 2  # 20 minutes old: refetched
+    past = (date(2026, 11, 1), date(2026, 11, 7))
+    fresh.window(*past)
+    fresh.window(*past)
+    assert len(fetcher.urls) == 3  # settled windows are never refetched

@@ -8,7 +8,9 @@ from swing_edge.domain.market.news import (
     NewsItem,
     Sentiment,
     SentimentLabel,
+    is_routine_filing,
     known_from_for,
+    material,
     sentiment_text,
 )
 
@@ -67,3 +69,21 @@ def test_sentiment_bounds_and_text() -> None:
         Sentiment(SentimentLabel.NEGATIVE, -1.5)
     assert sentiment_text(item()) == "Press Release. ABC won an order."
     assert sentiment_text(item(category="", text="")) == "ABC Ltd: Press Release"
+
+
+def test_routine_filings_are_left_out() -> None:
+    assert is_routine_filing("Trading Window")
+    assert is_routine_filing("Copy of Newspaper Publication")
+    assert is_routine_filing("Analysts/Institutional Investor Meet/Con. Call Updates")
+    for kept in (
+        "Resignation of Director/KMP/SMP",
+        "Spurt in Volume",
+        "Change in Auditors",
+        "Press Release",
+    ):
+        assert not is_routine_filing(kept)
+    items = [
+        item(uid="nse:1", category="Trading Window"),
+        item(uid="nse:2", category="Press Release"),
+    ]
+    assert [i.uid for i in material(items)] == ["nse:2"]

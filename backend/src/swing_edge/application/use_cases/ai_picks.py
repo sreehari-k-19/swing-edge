@@ -33,7 +33,7 @@ from swing_edge.domain.ai.picks import (
     build_picks_prompt,
     scorecard,
 )
-from swing_edge.domain.market.news import SentimentLabel
+from swing_edge.domain.market.news import SentimentLabel, material
 from swing_edge.domain.portfolio.momentum import MomentumParams, momentum_scores
 from swing_edge.domain.portfolio.rebalance import buy_cost_rate
 from swing_edge.domain.risk.costs import CostModel
@@ -70,7 +70,7 @@ def pick_facts(day: date, stores: PickStores, params: MomentumParams) -> list[Pi
     closes = adjusted_closes(stores.prices, set(pool), day)
     price = _price_facts(closes, params)
     trend = _turnover_trend(stores.prices, set(pool), day)
-    news = stores.news.news_for(set(pool), day - timedelta(days=NEWS_DAYS), day)
+    news = material(stores.news.news_for(set(pool), day - timedelta(days=NEWS_DAYS), day))
     events = [
         e
         for e in stores.events.events_between(

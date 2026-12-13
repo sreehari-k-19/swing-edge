@@ -177,6 +177,7 @@ app.add_typer(paper_app, name="paper")
 journal_app = typer.Typer(help="Journal of your real fills (paper or live).", no_args_is_help=True)
 app.add_typer(journal_app, name="journal")
 
+NEWS_REFRESH = timedelta(minutes=15)  # on-demand news: refetch today if older than this
 DATE_FMT = "%Y-%m-%d"
 MIN_MARKS = 2  # a return needs two equity marks
 
@@ -542,7 +543,9 @@ def ai_news(
     code = symbol.strip().upper()
     with ArchiveClient() as client:
         source = (
-            NseAnnouncementSource(client, RawCache(settings.data_dir / "raw"), clock)
+            NseAnnouncementSource(
+                client, RawCache(settings.data_dir / "raw"), clock, refresh_after=NEWS_REFRESH
+            )
             if fetch
             else None
         )
@@ -571,7 +574,9 @@ def ai_check(
     code, today = symbol.strip().upper(), market_date(clock.now())
     news = SqlNewsRepository(sessions)
     with ArchiveClient() as client:
-        source = NseAnnouncementSource(client, RawCache(settings.data_dir / "raw"), clock)
+        source = NseAnnouncementSource(
+            client, RawCache(settings.data_dir / "raw"), clock, refresh_after=NEWS_REFRESH
+        )
         symbol_news(code, today, news, source=source, scorer=_scorer_or_none(settings))
     prices, universe = SqlPriceRepository(sessions), SqlUniverseRepository(sessions)
     last = prices.latest_trade_date() or today
