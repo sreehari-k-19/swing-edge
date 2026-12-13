@@ -20,6 +20,8 @@ ALLOWED_SERIES = frozenset({"EQ"})
 _DATA_RECORD = "20"
 _FIELDS = 7
 _TRADE_DATE = re.compile(r"Trade Date <(\d{2}-[A-Z]{3}-\d{4})>")
+# Header record "10,MTO,DDMMYYYY,...": preferred, since some files misspell "Trade Date".
+_HEADER_DATE = re.compile(r"^10,MTO,(\d{8}),", re.MULTILINE)
 
 log = get_logger(__name__)
 
@@ -42,10 +44,14 @@ class NseDeliverySource:
 
 def parse_mto(raw: bytes, day: date) -> list[DeliveryRecord]:
     text = raw.decode("utf-8", errors="replace")
+    header = _HEADER_DATE.search(text)
     match = _TRADE_DATE.search(text)
-    if match is None:
+    if header is not None:
+        file_day = datetime.strptime(header.group(1), "%d%m%Y").date()  # noqa: DTZ007
+    elif match is not None:
+        file_day = datetime.strptime(match.group(1), "%d-%b-%Y").date()  # noqa: DTZ007
+    else:
         raise DataSourceError(f"{day}: MTO file has no trade date line")
-    file_day = datetime.strptime(match.group(1), "%d-%b-%Y").date()  # noqa: DTZ007
     if file_day != day:
         raise DataSourceError(f"MTO file for {day} is dated {file_day}")
 

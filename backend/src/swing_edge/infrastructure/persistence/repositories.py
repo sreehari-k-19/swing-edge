@@ -1,7 +1,9 @@
 """SQL implementations of the storage ports."""
 
+from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
+from decimal import Decimal
 from itertools import batched
 from typing import Any
 
@@ -10,18 +12,36 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from swing_edge.application.jobs import StepRecord
+from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
+from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
-from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
+from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     Base,
     CorpActionRow,
+    DealRow,
     DeliveryRow,
     EventRow,
+    FiiDiiRow,
+    FillRow,
+    FnoBanRow,
     FundamentalsRow,
     IndexDailyRow,
+    JobRunRow,
+    PaperAccountRow,
+    PaperEquityRow,
+    PaperPositionRow,
     PriceDailyRow,
+    RebalanceCardRow,
+    SurveillanceRow,
+    SurveillanceSnapshotRow,
+    SymbolRow,
     UniverseRow,
 )
 
@@ -136,6 +156,15 @@ def _upsert(
         session.execute(stmt)
         written += len(batch)
     return written
+
+
+def _group_by_day(sessions: sessionmaker[Session], query: Any) -> dict[date, frozenset[str]]:
+    # Any: a two-column (date, symbol) SQLAlchemy select.
+    grouped: dict[date, set[str]] = defaultdict(set)
+    with sessions() as session:
+        for day, symbol in session.execute(query):
+            grouped[day].add(symbol)
+    return {day: frozenset(symbols) for day, symbols in grouped.items()}
 
 
 def _trade_dates(session: Session, column: Any, start: date, end: date) -> set[date]:
@@ -335,6 +364,11 @@ class SqlUniverseRepository:
         with self._sessions() as session:
             return list(session.scalars(query))
 
+    def members_between(self, start: date, end: date) -> dict[date, frozenset[str]]:
+        t = UniverseRow
+        query = select(t.trade_date, t.symbol).where(t.trade_date.between(start, end))
+        return _group_by_day(self._sessions, query)
+
     def daily_counts(self, start: date, end: date) -> dict[date, int]:
         t = UniverseRow
         query = (
@@ -422,6 +456,10 @@ class SqlFundamentalsRepository:
                 session, FundamentalsRow, rows, ("symbol", "as_of", "source"), _SNAPSHOT_FIELDS
             )
 
+    def latest_as_of(self) -> date | None:
+        with self._sessions() as session:
+            return session.scalar(select(func.max(FundamentalsRow.as_of)))
+
     def latest_known(self, symbol: str, day: date) -> FundamentalsSnapshot | None:
         t = FundamentalsRow
         query = (
@@ -437,3 +475,307 @@ class SqlFundamentalsRepository:
             source=row.source,
             **{f: getattr(row, f) for f in _SNAPSHOT_FIELDS},
         )
+
+
+class SqlBanRepository:
+    """`BanRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def upsert_bans(self, entries: Sequence[BanEntry]) -> int:
+        rows = ({"trade_date": e.trade_date, "symbol": e.symbol} for e in entries)
+        with self._sessions.begin() as session:
+            written = 0
+            for batch in batched(rows, _BATCH_ROWS):
+                stmt = sqlite_insert(FnoBanRow).values(list(batch)).on_conflict_do_nothing()
+                session.execute(stmt)
+                written += len(batch)
+            return written
+
+    def bans_between(self, start: date, end: date) -> dict[date, frozenset[str]]:
+        t = FnoBanRow
+        query = select(t.trade_date, t.symbol).where(t.trade_date.between(start, end))
+        return _group_by_day(self._sessions, query)
+
+    def banned_on(self, day: date) -> set[str]:
+        with self._sessions() as session:
+            return set(session.scalars(select(FnoBanRow.symbol).where(FnoBanRow.trade_date == day)))
+
+    def trade_dates(self, start: date, end: date) -> set[date]:
+        with self._sessions() as session:
+            return _trade_dates(session, FnoBanRow.trade_date, start, end)
+
+
+class SqlSurveillanceRepository:
+    """`SurveillanceRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def replace_day(self, as_of: date, entries: Sequence[SurveillanceEntry]) -> int:
+        t = SurveillanceRow
+        rows = [{"as_of": e.as_of, "symbol": e.symbol, "measure": e.measure} for e in entries]
+        snap = SurveillanceSnapshotRow
+        with self._sessions.begin() as session:
+            session.execute(delete(t).where(t.as_of == as_of))
+            for batch in batched(rows, _BATCH_ROWS):
+                session.execute(sqlite_insert(t).values(list(batch)))
+            stmt = sqlite_insert(snap).values(as_of=as_of, entries=len(rows))
+            session.execute(
+                stmt.on_conflict_do_update(index_elements=[snap.as_of], set_={"entries": len(rows)})
+            )
+        return len(rows)
+
+    def symbols_on(self, day: date) -> set[str] | None:
+        t, snap = SurveillanceRow, SurveillanceSnapshotRow
+        with self._sessions() as session:
+            snapshot = session.scalar(select(func.max(snap.as_of)).where(snap.as_of <= day))
+            if snapshot is None:
+                return None
+            return set(session.scalars(select(t.symbol).where(t.as_of == snapshot)))
+
+
+class SqlSymbolRepository:
+    """`SymbolRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def upsert_symbols(self, symbols: Sequence[Symbol]) -> int:
+        rows = ({"ticker": s.ticker, "isin": s.isin} for s in symbols)
+        with self._sessions.begin() as session:
+            return _upsert(session, SymbolRow, rows, ("ticker",), ("isin",))
+
+    def isins(self) -> dict[str, str | None]:
+        with self._sessions() as session:
+            rows = session.execute(select(SymbolRow.ticker, SymbolRow.isin)).all()
+        return {str(ticker): isin for ticker, isin in rows}
+
+
+class SqlJobLog:
+    """`JobLog` on the job_runs table."""
+
+    def __init__(self, session_factory: sessionmaker[Session], job_name: str) -> None:
+        self._sessions = session_factory
+        self._job = job_name
+
+    def record(self, rec: StepRecord) -> None:
+        with self._sessions.begin() as session:
+            session.add(
+                JobRunRow(
+                    job_name=f"{self._job}:{rec.name}",
+                    started_at=rec.started_at,
+                    finished_at=rec.finished_at,
+                    status=rec.status,
+                    error=None if rec.status in ("ok", "skipped") else rec.summary,
+                    details={"summary": rec.summary},
+                )
+            )
+
+    def recent(self, limit: int = 20) -> list[tuple[str, str, str]]:
+        """(job:step, status, started_at) for the newest records."""
+        t = JobRunRow
+        query = select(t.job_name, t.status, t.started_at).order_by(t.id.desc()).limit(limit)
+        with self._sessions() as session:
+            return [(n, s, str(d)) for n, s, d in session.execute(query).all()]
+
+
+class SqlFlowRepository:
+    """`FlowRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def upsert_fii_dii(self, flows: Sequence[FiiDiiFlow]) -> int:
+        rows = (
+            {
+                "trade_date": f.trade_date,
+                "category": f.category.value,
+                "buy_value": f.buy_value,
+                "sell_value": f.sell_value,
+                "net_value": f.net_value,
+            }
+            for f in flows
+        )
+        with self._sessions.begin() as session:
+            return _upsert(
+                session,
+                FiiDiiRow,
+                rows,
+                ("trade_date", "category"),
+                ("buy_value", "sell_value", "net_value"),
+            )
+
+    def upsert_deals(self, deals: Sequence[Deal]) -> int:
+        rows = (
+            {
+                "trade_date": d.trade_date,
+                "symbol": d.symbol,
+                "kind": d.kind.value,
+                "client": d.client[:200],
+                "side": d.side.value,
+                "quantity": d.quantity,
+                "price": d.price,
+            }
+            for d in deals
+        )
+        with self._sessions.begin() as session:
+            return _upsert(
+                session,
+                DealRow,
+                rows,
+                ("trade_date", "symbol", "kind", "client", "side"),
+                ("quantity", "price"),
+            )
+
+
+def _card_payload(card: RebalanceCard) -> dict[str, Any]:
+    def lines(cs: tuple[CardLine, ...]) -> list[list[Any]]:
+        return [[c.symbol, c.quantity, str(c.ref_price)] for c in cs]
+
+    return {
+        "regime": card.regime,
+        "sells": lines(card.sells),
+        "buys": lines(card.buys),
+        "keeps": list(card.keeps),
+        "notes": list(card.notes),
+    }
+
+
+def _card_from(as_of: date, payload: dict[str, Any]) -> RebalanceCard:
+    def lines(rows: list[list[Any]]) -> tuple[CardLine, ...]:
+        return tuple(CardLine(str(s), int(q), Decimal(str(p))) for s, q, p in rows)
+
+    return RebalanceCard(
+        as_of,
+        payload.get("regime"),
+        lines(payload.get("sells", [])),
+        lines(payload.get("buys", [])),
+        tuple(payload.get("keeps", [])),
+        tuple(payload.get("notes", [])),
+    )
+
+
+class SqlPaperRepository:
+    """`PaperRepository` on SQL."""
+
+    ACCOUNT_ID = 1
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def account(self) -> PaperAccount | None:
+        with self._sessions() as session:
+            row = session.get(PaperAccountRow, self.ACCOUNT_ID)
+            return None if row is None else PaperAccount(row.started_on, row.capital, row.cash)
+
+    def open_account(self, started_on: date, capital: Decimal) -> None:
+        with self._sessions.begin() as session:
+            session.merge(
+                PaperAccountRow(
+                    id=self.ACCOUNT_ID, started_on=started_on, capital=capital, cash=capital
+                )
+            )
+            session.execute(delete(PaperPositionRow))
+
+    def positions(self) -> dict[str, PaperPosition]:
+        with self._sessions() as session:
+            return {
+                r.symbol: PaperPosition(r.symbol, r.quantity, r.entry_date, r.entry_price)
+                for r in session.scalars(select(PaperPositionRow))
+            }
+
+    def save_state(self, cash: Decimal, positions: Sequence[PaperPosition]) -> None:
+        with self._sessions.begin() as session:
+            account = session.get(PaperAccountRow, self.ACCOUNT_ID)
+            if account is None:
+                raise ValueError("paper account not opened")
+            account.cash = cash
+            session.execute(delete(PaperPositionRow))
+            session.add_all(
+                PaperPositionRow(
+                    symbol=p.symbol,
+                    quantity=p.quantity,
+                    entry_date=p.entry_date,
+                    entry_price=p.entry_price,
+                )
+                for p in positions
+            )
+
+    def save_card(self, card: RebalanceCard) -> None:
+        with self._sessions.begin() as session:
+            session.merge(
+                RebalanceCardRow(
+                    as_of=card.as_of, status="pending", filled_on=None, card=_card_payload(card)
+                )
+            )
+
+    def pending_card(self) -> RebalanceCard | None:
+        t = RebalanceCardRow
+        query = select(t).where(t.status == "pending").order_by(t.as_of.desc()).limit(1)
+        with self._sessions() as session:
+            row = session.scalar(query)
+            return None if row is None else _card_from(row.as_of, row.card)
+
+    def latest_card(self) -> tuple[RebalanceCard, str] | None:
+        query = select(RebalanceCardRow).order_by(RebalanceCardRow.as_of.desc()).limit(1)
+        with self._sessions() as session:
+            row = session.scalar(query)
+            return None if row is None else (_card_from(row.as_of, row.card), row.status)
+
+    def mark_filled(self, as_of: date, filled_on: date) -> None:
+        with self._sessions.begin() as session:
+            row = session.get(RebalanceCardRow, as_of)
+            if row is not None:
+                row.status, row.filled_on = "filled", filled_on
+
+    def cards(self) -> list[RebalanceCard]:
+        query = select(RebalanceCardRow).order_by(RebalanceCardRow.as_of)
+        with self._sessions() as session:
+            return [_card_from(r.as_of, r.card) for r in session.scalars(query)]
+
+    def record_equity(self, day: date, equity: Decimal, cash: Decimal) -> None:
+        with self._sessions.begin() as session:
+            session.merge(PaperEquityRow(day=day, equity=equity, cash=cash))
+
+    def equity_curve(self) -> dict[date, Decimal]:
+        query = select(PaperEquityRow.day, PaperEquityRow.equity).order_by(PaperEquityRow.day)
+        with self._sessions() as session:
+            return {d: Decimal(e) for d, e in session.execute(query).all()}
+
+
+class SqlJournalRepository:
+    """`JournalRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def add_fill(self, fill: Fill) -> None:
+        with self._sessions.begin() as session:
+            session.add(
+                FillRow(
+                    fill_date=fill.fill_date,
+                    symbol=fill.symbol,
+                    side=fill.side,
+                    quantity=fill.quantity,
+                    price=fill.price,
+                    card_date=fill.card_date,
+                    note=fill.note or None,
+                )
+            )
+
+    def fills(self) -> list[Fill]:
+        with self._sessions() as session:
+            return [
+                Fill(
+                    r.fill_date,
+                    r.symbol,
+                    r.side,
+                    r.quantity,
+                    Decimal(r.price),
+                    r.card_date,
+                    r.note or "",
+                )
+                for r in session.scalars(select(FillRow).order_by(FillRow.fill_date, FillRow.id))
+            ]

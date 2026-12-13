@@ -6,7 +6,7 @@ from datetime import date
 import pandas as pd
 
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
-from swing_edge.domain.market.models import Candle
+from swing_edge.domain.market.models import Candle, IndexBar
 
 
 class MemoryPrices:
@@ -22,8 +22,7 @@ class MemoryPrices:
     def get_candles(
         self, symbol: str, start: date, end: date, *, adjusted: bool = False
     ) -> list[Candle]:
-        if adjusted:
-            raise NotImplementedError("adjusted reads are covered by the SQL integration tests")
+        # Adjustment factors are not modelled here: adjusted reads return raw candles.
         return sorted(
             (c for (s, d), c in self.rows.items() if s == symbol and start <= d <= end),
             key=lambda c: c.trade_date,
@@ -87,6 +86,9 @@ class MemoryUniverse:
     def members_on(self, day: date) -> list[str]:
         return self.members.get(day, [])
 
+    def members_between(self, start: date, end: date) -> dict[date, frozenset[str]]:
+        return {d: frozenset(m) for d, m in self.members.items() if start <= d <= end}
+
     def daily_counts(self, start: date, end: date) -> dict[date, int]:
         return {d: len(m) for d, m in self.members.items() if start <= d <= end}
 
@@ -94,15 +96,61 @@ class MemoryUniverse:
 class MemoryIndices:
     def __init__(self, names_by_day: dict[date, set[str]] | None = None) -> None:
         self.names_by_day = names_by_day or {}
+        self.bars: dict[tuple[str, date], IndexBar] = {}
 
-    def upsert_bars(self, bars: Sequence[object]) -> int:
-        raise NotImplementedError
+    def upsert_bars(self, bars: Sequence[IndexBar]) -> int:
+        for b in bars:
+            self.bars[(b.index_name, b.trade_date)] = b
+            self.names_by_day.setdefault(b.trade_date, set()).add(b.index_name)
+        return len(bars)
 
-    def get_bars(self, index_name: str, start: date, end: date) -> list[object]:
-        raise NotImplementedError
+    def get_bars(self, index_name: str, start: date, end: date) -> list[IndexBar]:
+        return sorted(
+            (b for (n, d), b in self.bars.items() if n == index_name and start <= d <= end),
+            key=lambda b: b.trade_date,
+        )
 
     def names_on(self, day: date) -> set[str]:
         return self.names_by_day.get(day, set())
 
     def trade_dates(self, start: date, end: date) -> set[date]:
         return {d for d in self.names_by_day if start <= d <= end}
+
+
+class MemoryBans:
+    def __init__(self, by_day: dict[date, set[str]] | None = None) -> None:
+        self.by_day = by_day or {}
+
+    def upsert_bans(self, entries: Sequence[object]) -> int:
+        raise NotImplementedError
+
+    def banned_on(self, day: date) -> set[str]:
+        return self.by_day.get(day, set())
+
+    def bans_between(self, start: date, end: date) -> dict[date, frozenset[str]]:
+        return {d: frozenset(s) for d, s in self.by_day.items() if start <= d <= end}
+
+    def trade_dates(self, start: date, end: date) -> set[date]:
+        return set(self.by_day)
+
+
+class MemoryEvents:
+    def __init__(self, events: list[object] | None = None) -> None:
+        self.events = events or []
+
+    def replace_year(self, year: int, events: Sequence[object]) -> int:
+        raise NotImplementedError
+
+    def events_between(self, start: date, end: date) -> list[object]:
+        return list(self.events)
+
+
+class MemorySymbols:
+    def __init__(self, isins: dict[str, str | None] | None = None) -> None:
+        self.map = isins or {}
+
+    def upsert_symbols(self, symbols: Sequence[object]) -> int:
+        raise NotImplementedError
+
+    def isins(self) -> dict[str, str | None]:
+        return dict(self.map)

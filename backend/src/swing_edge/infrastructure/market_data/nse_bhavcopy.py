@@ -10,11 +10,12 @@ import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
+from pathlib import Path
 
 from swing_edge.core.clock import Clock
 from swing_edge.core.errors import DataSourceError, InvalidModelError
 from swing_edge.core.log import get_logger
-from swing_edge.domain.market.models import Candle
+from swing_edge.domain.market.models import Candle, Symbol
 from swing_edge.infrastructure.market_data.archive_file import DailyArchiveFile
 from swing_edge.infrastructure.market_data.http import FileFetcher
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
@@ -138,3 +139,37 @@ def _to_candle(row: Mapping[str, str], cols: _Columns, day: date) -> Candle:
         volume=int(float(row[cols.volume])),
         turnover=float(row[cols.turnover]),
     )
+
+
+def parse_bhavcopy_isins(zip_bytes: bytes) -> dict[str, str]:
+    """Symbol -> ISIN for EQ-series rows of a bhavcopy of either format."""
+    reader = csv.DictReader(io.StringIO(_unzip_single(zip_bytes)))
+    header = reader.fieldnames or []
+    cols = _UDIFF if _UDIFF.symbol in header else _OLD
+    out: dict[str, str] = {}
+    for row in reader:
+        if row.get(cols.series, "").strip() in ALLOWED_SERIES and row.get("ISIN"):
+            out[row[cols.symbol].strip()] = row["ISIN"].strip()
+    return out
+
+
+class CachedBhavcopySymbols:
+    """`SymbolSource` reading ISINs from bhavcopy files already in the raw cache (no network)."""
+
+    def __init__(self, cache_root: Path) -> None:
+        self._dir = cache_root / KIND
+
+    def symbols(self) -> list[Symbol]:
+        latest: dict[str, str] = {}
+        for path in sorted(self._dir.glob("*/*.csv.zip")):  # oldest first: newest ISIN wins
+            try:
+                latest.update(parse_bhavcopy_isins(path.read_bytes()))
+            except DataSourceError:
+                continue
+        out = []
+        for ticker, isin in sorted(latest.items()):
+            try:
+                out.append(Symbol(ticker, isin=isin))
+            except InvalidModelError:
+                continue
+        return out

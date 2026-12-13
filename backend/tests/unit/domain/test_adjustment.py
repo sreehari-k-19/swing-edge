@@ -9,9 +9,14 @@ from swing_edge.domain.market.adjustment import (
     ActionKind,
     CorporateAction,
     FactorSegment,
+    GapClass,
+    GapSuspect,
     adjustment_factors,
     adjustment_segments,
+    auto_action,
+    classify_gap,
     find_split_gaps,
+    gap_flows,
     match_ratio,
     reconcile,
 )
@@ -118,3 +123,33 @@ def test_nse_beats_yfinance() -> None:
     nse = action(date(2024, 10, 28), 2.0, source="nse")
     yf = action(date(2024, 10, 28), 2.0)
     assert reconcile([yf, nse], [], as_of=EX_LAST).accepted == (nse,)
+
+
+def flow_candles(ex: date, before: tuple[int, float], after: tuple[int, float]) -> list[Candle]:
+    """20 bars each side: (volume, turnover) before and after the gap day."""
+    out = []
+    for i in range(20, 0, -1):
+        out.append(Candle("ABC", ex - timedelta(days=i), 10, 10, 10, 10, before[0], before[1]))
+    for i in range(1, 21):
+        out.append(Candle("ABC", ex + timedelta(days=i), 5, 5, 5, 5, after[0], after[1]))
+    return out
+
+
+def test_gap_classification() -> None:
+    ex = date(2024, 10, 28)
+    gap = GapSuspect("ABC", ex, 100.0, 50.0, 2.0, 2.0)
+    split = gap_flows(flow_candles(ex, (1000, 1e6), (2100, 1.05e6)), ex)
+    crash = gap_flows(flow_candles(ex, (1000, 1e6), (900, 0.45e6)), ex)
+    odd = gap_flows(flow_candles(ex, (1000, 1e6), (5000, 2.5e6)), ex)
+    assert split == pytest.approx((2.1, 1.05))
+    assert classify_gap(gap, split) is GapClass.SPLIT_LIKE
+    assert classify_gap(gap, crash) is GapClass.CRASH_LIKE
+    assert classify_gap(gap, odd) is GapClass.UNCLEAR
+    assert classify_gap(gap, None) is GapClass.UNCLEAR
+    assert gap_flows(flow_candles(ex, (1, 1.0), (1, 1.0))[:5], ex) is None
+
+
+def test_auto_action_uses_implied_ratio() -> None:
+    gap = GapSuspect("ABC", date(2024, 10, 28), 100.0, 40.0, 2.5, 2.5)
+    action = auto_action(gap)
+    assert (action.ratio, action.source) == (2.5, "auto_gap")

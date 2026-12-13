@@ -6,7 +6,6 @@ requires-python = ">=3.12"
 dependencies = [
     "pandas>=2.2",
     "numpy>=2.0",
-    "pandas-ta>=0.3.14b",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
     "sqlalchemy>=2.0",
@@ -20,6 +19,8 @@ dependencies = [
     # phase 4: fastapi, uvicorn, apscheduler, python-telegram-bot
     # phase 6: feedparser, transformers, torch, ollama
     "yfinance>=0.2.50",
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
 ]
 
 [dependency-groups]
@@ -32,6 +33,7 @@ dev = [
     "import-linter>=2.0",
     "pre-commit>=3.8",
     "pandas-stubs",
+    "pandas-ta>=0.4.71b0",
 ]
 
 [project.scripts]
@@ -55,7 +57,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RET", "PTH", "D
 ignore = ["PLR0913"]  # many args is normal for trading functions
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR2004"]  # magic numbers fine in tests
+"tests/**" = ["PLR2004", "N817"]  # magic numbers and `Decimal as D` fine in tests
 
 # ---------- Mypy ----------
 [tool.mypy]
@@ -72,6 +74,11 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --cov=swing_edge --cov-report=term-missing"
+filterwarnings = [
+    # Third-party: Starlette's test client asks for a newer HTTP client package; not our code.
+    "ignore::DeprecationWarning:fastapi.testclient",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
 markers = [
     "integration: uses real SQLite or recorded fixtures",
     "e2e: full pipeline run",

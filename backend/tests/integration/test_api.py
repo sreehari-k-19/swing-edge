@@ -1,0 +1,83 @@
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from swing_edge.application.ports.repositories import PaperPosition
+from swing_edge.core.config import Settings
+from swing_edge.domain.journal.fills import Fill
+from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
+from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
+from swing_edge.entrypoints.api.app import create_app
+from swing_edge.infrastructure.persistence import migrations
+from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
+from swing_edge.infrastructure.persistence.repositories import (
+    SqlIndexRepository,
+    SqlJournalRepository,
+    SqlPaperRepository,
+    SqlPriceRepository,
+)
+
+pytestmark = pytest.mark.integration
+D0 = date(2026, 6, 1)
+DAYS = [D0 + timedelta(days=i) for i in range(260)]
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> TestClient:
+    url = f"sqlite:///{tmp_path / 'api.db'}"
+    migrations.upgrade(url)
+    return TestClient(create_app(Settings(_env_file=None, db_url=url)))  # type: ignore[call-arg]
+
+
+def test_empty_database(client: TestClient) -> None:
+    health = client.get("/health").json()
+    assert health == {"latest_data": None, "jobs": []}
+    assert client.get("/regime").json() == {"day": None, "regime": None}
+    assert client.get("/paper/status").status_code == 404
+    assert client.get("/paper/card").status_code == 404
+    assert client.get("/paper/equity").json() == []
+    assert client.get("/journal/fills").json() == []
+
+
+def test_with_data(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'full.db'}"
+    migrations.upgrade(url)
+    sessions = make_session_factory(make_engine(url))
+    SqlPriceRepository(sessions).upsert_candles(
+        [Candle("ABC", d, 100, 101, 99, 100, 1000) for d in DAYS]
+    )
+    SqlIndexRepository(sessions).upsert_bars(
+        [
+            IndexBar(NIFTY_50, d, 10_000 + i, 10_000 + i, 10_000 + i, 10_000 + i)
+            for i, d in enumerate(DAYS)
+        ]
+        + [IndexBar(INDIA_VIX, d, 14, 14, 14, 14) for d in DAYS]
+    )
+    paper = SqlPaperRepository(sessions)
+    paper.open_account(D0, Decimal(100_000))
+    paper.save_state(Decimal(90_000), [PaperPosition("ABC", 100, D0, Decimal(100))])
+    paper.save_card(
+        RebalanceCard(DAYS[-1], "bullish", (), (CardLine("XYZ", 5, Decimal("10.5")),), ("ABC",))
+    )
+    paper.record_equity(D0, Decimal(100_000), Decimal(90_000))
+    SqlJournalRepository(sessions).add_fill(Fill(D0, "ABC", "buy", 100, Decimal("100.1"), D0, "ok"))
+
+    client = TestClient(create_app(Settings(_env_file=None, db_url=url)))  # type: ignore[call-arg]
+    assert client.get("/health").json()["latest_data"] == str(DAYS[-1])
+    assert client.get("/regime").json() == {"day": str(DAYS[-1]), "regime": "bullish"}
+    status = client.get("/paper/status").json()
+    assert status["equity"] == "100000.00" and status["positions"][0]["symbol"] == "ABC"
+    card = client.get("/paper/card").json()
+    assert card["status"] == "pending" and card["buys"][0] == {
+        "symbol": "XYZ",
+        "quantity": 5,
+        "ref_price": "10.5",
+    }
+    assert client.get("/paper/equity").json() == [{"day": str(D0), "equity": "100000.00"}]
+    assert client.get("/journal/fills").json()[0]["price"] == "100.10"
+    assert client.get("/docs").status_code == 200
+    nifty = client.get("/index/nifty 50", params={"start": str(DAYS[-2])}).json()
+    assert [p["day"] for p in nifty] == [str(DAYS[-2]), str(DAYS[-1])]

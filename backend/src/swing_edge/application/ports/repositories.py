@@ -1,15 +1,21 @@
 """Storage ports. Use cases depend on these Protocols, never on SQLAlchemy."""
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from typing import Protocol
 
 import pandas as pd
 
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent
+from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
-from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.portfolio.rebalance import RebalanceCard
+from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 
 
 class PriceRepository(Protocol):
@@ -109,6 +115,10 @@ class UniverseRepository(Protocol):
         """Universe symbols on `day`, sorted."""
         ...
 
+    def members_between(self, start: date, end: date) -> dict[date, frozenset[str]]:
+        """Universe members for every stored day in [start, end]."""
+        ...
+
     def daily_counts(self, start: date, end: date) -> dict[date, int]:
         """Number of members per stored day in [start, end]."""
         ...
@@ -132,3 +142,93 @@ class FundamentalsRepository(Protocol):
     def latest_known(self, symbol: str, day: date) -> FundamentalsSnapshot | None:
         """Newest snapshot taken on or before `day`."""
         ...
+
+    def latest_as_of(self) -> date | None:
+        """Date of the most recent snapshot of any symbol."""
+        ...
+
+
+class BanRepository(Protocol):
+    def upsert_bans(self, entries: Sequence[BanEntry]) -> int: ...
+
+    def banned_on(self, day: date) -> set[str]: ...
+
+    def bans_between(self, start: date, end: date) -> dict[date, frozenset[str]]: ...
+
+    def trade_dates(self, start: date, end: date) -> set[date]: ...
+
+
+class SurveillanceRepository(Protocol):
+    def replace_day(self, as_of: date, entries: Sequence[SurveillanceEntry]) -> int: ...
+
+    def symbols_on(self, day: date) -> set[str] | None:
+        """Symbols under surveillance per the latest snapshot on or before `day`.
+
+        None if no snapshot exists that early (history unknown).
+        """
+        ...
+
+
+class SymbolRepository(Protocol):
+    def upsert_symbols(self, symbols: Sequence[Symbol]) -> int: ...
+
+    def isins(self) -> dict[str, str | None]:
+        """Ticker -> ISIN for every stored symbol."""
+        ...
+
+
+class FlowRepository(Protocol):
+    def upsert_fii_dii(self, flows: Sequence[FiiDiiFlow]) -> int: ...
+
+    def upsert_deals(self, deals: Sequence[Deal]) -> int: ...
+
+
+@dataclass(frozen=True, slots=True)
+class PaperPosition:
+    symbol: str
+    quantity: int
+    entry_date: date
+    entry_price: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class PaperAccount:
+    started_on: date
+    capital: Decimal
+    cash: Decimal
+
+
+class PaperRepository(Protocol):
+    def account(self) -> PaperAccount | None: ...
+
+    def open_account(self, started_on: date, capital: Decimal) -> None: ...
+
+    def positions(self) -> dict[str, PaperPosition]: ...
+
+    def save_state(self, cash: Decimal, positions: Sequence[PaperPosition]) -> None:
+        """Replace cash and all positions in one transaction."""
+        ...
+
+    def save_card(self, card: RebalanceCard) -> None: ...
+
+    def pending_card(self) -> RebalanceCard | None: ...
+
+    def latest_card(self) -> tuple[RebalanceCard, str] | None:
+        """Newest card and its status."""
+        ...
+
+    def mark_filled(self, as_of: date, filled_on: date) -> None: ...
+
+    def cards(self) -> list[RebalanceCard]:
+        """All cards, oldest first."""
+        ...
+
+    def record_equity(self, day: date, equity: Decimal, cash: Decimal) -> None: ...
+
+    def equity_curve(self) -> dict[date, Decimal]: ...
+
+
+class JournalRepository(Protocol):
+    def add_fill(self, fill: Fill) -> None: ...
+
+    def fills(self) -> list[Fill]: ...

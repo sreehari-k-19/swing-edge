@@ -4,11 +4,13 @@
 A raw price before the ex-date times `factor` gives the price in today's share terms.
 """
 
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 from itertools import pairwise
+from statistics import median
 
 from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.market.models import Candle, validate_ticker
@@ -21,7 +23,21 @@ RATIO_TOLERANCE = 0.06
 # A source's ex-date may differ from the price gap by a day or two.
 MATCH_WINDOW = timedelta(days=3)
 # Priority when two sources give an action for the same day: lower wins.
-SOURCE_PRIORITY = {"manual": 0, "nse": 1, "yfinance": 2}
+SOURCE_PRIORITY = {"manual": 0, "nse": 1, "yfinance": 2, "auto_gap": 3}
+# Gap classification (user decision 2026-12-12). A split or demerger leaves daily rupee
+# turnover roughly unchanged while share volume rises by about the price ratio; a crash
+# does not. Medians of FLOW_DAYS bars before and after the gap are compared.
+FLOW_DAYS = 20
+MIN_FLOW_DAYS = 10
+VOLUME_TOLERANCE = 1.6  # volume ratio within ratio / 1.6 .. ratio x 1.6
+TURNOVER_BAND = (0.5, 2.0)
+AUTO_GAP_SOURCE = "auto_gap"
+
+
+class GapClass(StrEnum):
+    SPLIT_LIKE = "split_like"  # split, bonus or demerger: adjust
+    CRASH_LIKE = "crash_like"  # real fall: keep
+    UNCLEAR = "unclear"  # human review
 
 
 class ActionKind(StrEnum):
@@ -151,3 +167,36 @@ def _factor_on(day: date, segments: Sequence[FactorSegment]) -> float:
 
 def _priority(action: CorporateAction) -> int:
     return SOURCE_PRIORITY.get(action.source, len(SOURCE_PRIORITY))
+
+
+def gap_flows(candles: Sequence[Candle], ex_date: date) -> tuple[float, float] | None:
+    """(volume ratio, turnover ratio): median after the gap / median before it."""
+    before = [c for c in candles if c.trade_date < ex_date][-FLOW_DAYS:]
+    after = [c for c in candles if c.trade_date > ex_date][:FLOW_DAYS]
+    if len(before) < MIN_FLOW_DAYS or len(after) < MIN_FLOW_DAYS:
+        return None
+    vol = median(c.volume for c in after) / max(median(c.volume for c in before), 1)
+    turn_before = median(c.turnover or 0.0 for c in before)
+    turn = median(c.turnover or 0.0 for c in after) / max(turn_before, 1.0)
+    return vol, turn
+
+
+def classify_gap(suspect: GapSuspect, flows: tuple[float, float] | None) -> GapClass:
+    """Split/demerger, crash, or unclear, from volume and turnover around the gap."""
+    if flows is None:
+        return GapClass.UNCLEAR
+    vol, turn = flows
+    ratio = suspect.implied_ratio
+    lo, hi = TURNOVER_BAND
+    if abs(math.log(max(vol, 1e-9) / ratio)) < math.log(VOLUME_TOLERANCE) and lo <= turn <= hi:
+        return GapClass.SPLIT_LIKE
+    if turn < lo or vol < ratio / 2:
+        return GapClass.CRASH_LIKE
+    return GapClass.UNCLEAR
+
+
+def auto_action(suspect: GapSuspect) -> CorporateAction:
+    """Adjustment for a split-like gap: ratio = prev close / open (demergers included)."""
+    return CorporateAction(
+        suspect.symbol, suspect.ex_date, ActionKind.SPLIT, suspect.implied_ratio, AUTO_GAP_SOURCE
+    )

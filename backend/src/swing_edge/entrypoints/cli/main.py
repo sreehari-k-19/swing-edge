@@ -1,25 +1,72 @@
 """`swing-edge` command line. Commands parse input, call one function, report the result."""
 
-from datetime import date, datetime
+import sqlite3
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
 
+import pandas as pd
 import typer
 
+from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
+from swing_edge.application.backtest.momentum import MomentumConfig, run_momentum
+from swing_edge.application.backtest.momentum_validation import (
+    config_walk_forward,
+    drawdown_configs,
+    momentum_variants,
+    momentum_walk_forward,
+    run_on,
+)
+from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
+from swing_edge.application.backtest.study import run_study
+from swing_edge.application.backtest.walk_forward import (
+    stability,
+    stability_variants,
+    walk_forward,
+)
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
+from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
+from swing_edge.application.use_cases.collect_flows import collect_flows
+from swing_edge.application.use_cases.daily_summary import summary_text
 from swing_edge.application.use_cases.ingest_prices import (
     IngestReport,
+    ingest_bans,
     ingest_bhavcopy,
     ingest_delivery,
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.paper import make_card, paper_report, paper_status
+from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
+from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
 from swing_edge.core.clock import SystemClock, market_date
-from swing_edge.core.config import get_settings
+from swing_edge.core.config import Settings, get_settings
+from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.journal.fills import Fill
+from swing_edge.domain.journal.stats import PerformanceStats, r_stats
+from swing_edge.domain.journal.validation import gate_b, monte_carlo
+from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
+from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
+from swing_edge.domain.portfolio.stats import (
+    PortfolioStats,
+    gate_b_v2,
+    mc_drawdown,
+    monthly_returns,
+    portfolio_stats,
+    yearly_returns,
+)
+from swing_edge.domain.risk.costs import CostModel
+from swing_edge.domain.signals.breakout import DEFAULT_BREAKOUT
+from swing_edge.domain.signals.rs_leader import DEFAULT_RS
+from swing_edge.domain.signals.setups import SetupParams
+from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
+from swing_edge.entrypoints.api.app import create_app
+from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -27,33 +74,60 @@ from swing_edge.infrastructure.market_data.manual_actions import (
     write_manual_template,
     write_suspects,
 )
-from swing_edge.infrastructure.market_data.nse_bhavcopy import NseBhavcopySource
+from swing_edge.infrastructure.market_data.nse_bhavcopy import (
+    CachedBhavcopySymbols,
+    NseBhavcopySource,
+)
 from swing_edge.infrastructure.market_data.nse_corp_actions import NseCorporateActionSource
 from swing_edge.infrastructure.market_data.nse_delivery import NseDeliverySource
 from swing_edge.infrastructure.market_data.nse_events import NseEventSource
+from swing_edge.infrastructure.market_data.nse_flows import NseFlowSource
 from swing_edge.infrastructure.market_data.nse_indices import NseIndexSource
+from swing_edge.infrastructure.market_data.nse_surveillance import (
+    NseBanSource,
+    NseSurveillanceSource,
+)
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
 from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseSource
+from swing_edge.infrastructure.market_data.yfinance_indices import YFinanceIndexSource
+from swing_edge.infrastructure.notifications.telegram import TelegramNotifier
 from swing_edge.infrastructure.persistence import migrations
+from swing_edge.infrastructure.persistence.backup import backup_sqlite
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlBanRepository,
     SqlCorporateActionRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
+    SqlFlowRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
+    SqlJobLog,
+    SqlJournalRepository,
+    SqlPaperRepository,
     SqlPriceRepository,
+    SqlSurveillanceRepository,
+    SqlSymbolRepository,
     SqlUniverseRepository,
 )
-from swing_edge.infrastructure.reports import write_issues
+from swing_edge.infrastructure.reports import write_equity, write_issues, write_trades
 
 app = typer.Typer(help="Swing Edge command line.", no_args_is_help=True)
 db_app = typer.Typer(help="Database commands.", no_args_is_help=True)
 data_app = typer.Typer(help="Market data commands.", no_args_is_help=True)
 app.add_typer(db_app, name="db")
+signals_app = typer.Typer(help="Signal and strategy commands.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
+app.add_typer(signals_app, name="signals")
+backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
+app.add_typer(backtest_app, name="backtest")
+paper_app = typer.Typer(help="v2 momentum paper trading (no real orders).", no_args_is_help=True)
+app.add_typer(paper_app, name="paper")
+journal_app = typer.Typer(help="Journal of your real fills (paper or live).", no_args_is_help=True)
+app.add_typer(journal_app, name="journal")
 
 DATE_FMT = "%Y-%m-%d"
+MIN_MARKS = 2  # a return needs two equity marks
 
 log = get_logger(__name__)
 
@@ -73,11 +147,26 @@ def db_upgrade(
     log.info("db_upgraded", revision=revision)
 
 
+class SetupChoice(StrEnum):
+    PULLBACK = "pullback"
+    BREAKOUT = "breakout"
+    RS_LEADER = "rs-leader"
+
+
+def _setup_params(choice: SetupChoice) -> SetupParams:
+    if choice is SetupChoice.BREAKOUT:
+        return DEFAULT_BREAKOUT
+    if choice is SetupChoice.RS_LEADER:
+        return DEFAULT_RS
+    return DEFAULT_PARAMS
+
+
 class Dataset(StrEnum):
     ALL = "all"
     PRICES = "prices"
     INDICES = "indices"
     DELIVERY = "delivery"
+    FNO_BAN = "fno-ban"
 
 
 @data_app.command("load")
@@ -108,6 +197,9 @@ def load(
         if what in (Dataset.ALL, Dataset.DELIVERY):
             delivery = NseDeliverySource(client, cache, clock)
             reports.append(ingest_delivery(delivery, SqlDeliveryRepository(sessions), first, last))
+        if what in (Dataset.ALL, Dataset.FNO_BAN):
+            bans = NseBanSource(client, cache, clock)
+            reports.append(ingest_bans(bans, SqlBanRepository(sessions), first, last))
     failed = [r for r in reports if not r.ok]
     for report in failed:
         typer.echo(f"{report.dataset}: {len(report.failed)} day(s) failed; run again.", err=True)
@@ -149,8 +241,10 @@ def adjust(
     )
     write_suspects(review_csv, report.unexplained)
     typer.echo(
-        f"{report.symbols} symbols, {report.actions} actions applied, "
-        f"{len(report.unexplained)} gaps to review in {review_csv}, "
+        f"{report.symbols} symbols, {report.actions} actions applied "
+        f"({report.auto_adjusted} auto from split-like gaps), "
+        f"{report.crashes} crash-like gaps kept, "
+        f"{len(report.unexplained)} unclear gaps to review in {review_csv}, "
         f"{len(report.source_failures)} source failures."
     )
 
@@ -167,7 +261,11 @@ def universe(
     sessions = make_session_factory(make_engine(settings.database_url))
     last = end.date() if end else market_date(SystemClock().now())
     report = build_universe(
-        SqlPriceRepository(sessions), SqlUniverseRepository(sessions), start.date(), last
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlSymbolRepository(sessions),
+        start.date(),
+        last,
     )
     typer.echo(
         f"{report.days} days, members per day: min {report.min_members}, "
@@ -267,3 +365,499 @@ def fundamentals(
     typer.echo(
         f"{report.saved} snapshots saved, {len(report.empty)} empty, {len(report.failed)} failed."
     )
+
+
+@signals_app.command("regime")
+def regime(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Last day (default: today).")
+    ] = None,
+) -> None:
+    """Market regime per day (Gate 1); writes data/review/regime_history.csv."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    last = end.date() if end else market_date(SystemClock().now())
+    history = regime_history(SqlIndexRepository(sessions), start.date(), last)
+    out = settings.data_dir / "review" / "regime_history.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    rows = [
+        f"{d.isoformat()},{'' if r is None else r.value}" for d, r in sorted(history.by_day.items())
+    ]
+    out.write_text("\n".join(["date,regime", *rows]) + "\n")
+    latest = history.latest()
+    now = (
+        "no data" if latest is None else f"{latest[0]}: {latest[1].value if latest[1] else 'none'}"
+    )
+    typer.echo(f"Days per regime: {history.counts()}. Latest {now}. CSV: {out}")
+
+
+@data_app.command("backfill-indices")
+def backfill_indices_cmd(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Last day (default: today).")
+    ] = None,
+) -> None:
+    """Fill NIFTY 50 / INDIA VIX days missing from NSE files, from yfinance. Run after `load`."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    last = end.date() if end else market_date(SystemClock().now())
+    report = backfill_indices(
+        YFinanceIndexSource(),
+        SqlIndexRepository(sessions),
+        SqlPriceRepository(sessions),
+        [NIFTY_50, INDIA_VIX],
+        start=start.date(),
+        end=last,
+    )
+    for name, count in report.filled.items():
+        left = report.still_missing.get(name, ())
+        typer.echo(f"{name}: filled {count}, still missing {len(left)} {list(map(str, left[:10]))}")
+    if report.failed:
+        typer.echo(f"Backup source failed for {list(report.failed)}.", err=True)
+        raise typer.Exit(code=1)
+
+
+@data_app.command("surveillance")
+def surveillance() -> None:
+    """Save today's ASM/GSM surveillance lists. Run daily (no history exists)."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    with ArchiveClient() as client:
+        saved = snapshot_surveillance(
+            NseSurveillanceSource(client),
+            SqlSurveillanceRepository(sessions),
+            market_date(SystemClock().now()),
+        )
+    typer.echo(f"{saved} surveillance entries saved.")
+
+
+@backtest_app.command("run")
+def backtest_run(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    capital: Annotated[
+        int, typer.Option(min=10_000, help="Starting capital in rupees.")
+    ] = 1_000_000,
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
+) -> None:
+    """Run the backtest for one setup. Results are trusted only after Gate A has passed."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    stores = Stores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlBanRepository(sessions),
+    )
+    data = prepare_backtest_data(stores, start.date(), end.date(), _setup_params(setup))
+    result = run_backtest(data, BacktestConfig(capital=Decimal(capital)))
+    review = settings.data_dir / "review"
+    write_trades(review / "backtest_trades.csv", result.trades)
+    write_equity(review / "backtest_equity.csv", result.equity)
+    _echo_stats("ALL", result.stats())
+    for label, stats in result.stats_by(lambda t: str(t.trade.entry_date.year)).items():
+        _echo_stats(label, stats)
+    for label, stats in result.stats_by(lambda t: t.regime.value).items():
+        _echo_stats(label, stats)
+    pauses = ", ".join(str(d) for d in result.pause_events) or "none"
+    typer.echo(f"15% drawdown pause would have fired on: {pauses} (backtest kept trading)")
+    mc = monte_carlo([float(t.trade.r_multiple or 0) for t in result.trades])
+    typer.echo(
+        f"Monte Carlo (1,000 reshuffles): 95th pct max drawdown {mc.drawdown_p95:.1%}, "
+        f"losing streak {mc.losing_streak_p95}"
+    )
+    typer.echo("Gate B checks (in-sample; walk-forward still to come):")
+    for check in gate_b(result.stats(), result.stats_by(lambda t: t.regime.value), mc):
+        mark = "PASS" if check.passed else "FAIL"
+        typer.echo(f"  {mark} {check.name}: {check.value:.3f} (needs {check.required})")
+    top = sorted(result.rejections.items(), key=lambda kv: -kv[1])[:8]
+    typer.echo(f"Rejections: {dict(top)}. CSVs in {review}")
+
+
+def _echo_stats(label: str, s: PerformanceStats) -> None:
+    typer.echo(
+        f"{label:>8}: trades {s.trades:4d}  win {s.win_rate:5.1%}  exp {s.expectancy_r:+.2f}R  "
+        f"PF {s.profit_factor:4.2f}  maxDD {s.max_drawdown:5.1%}"
+    )
+
+
+@data_app.command("symbols")
+def symbols_cmd() -> None:
+    """Store every symbol's ISIN from cached bhavcopy files (used to drop ETFs). No network."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    found = CachedBhavcopySymbols(settings.data_dir / "raw").symbols()
+    saved = SqlSymbolRepository(sessions).upsert_symbols(found)
+    non_equity = sum(1 for s in found if not is_equity_isin(s.isin))
+    typer.echo(f"{saved} symbols saved, {non_equity} are not company shares (ETF/fund units).")
+
+
+def _backtest_data(start: datetime, end: datetime, setup: SetupChoice) -> BacktestData:
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    stores = Stores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlBanRepository(sessions),
+    )
+    return prepare_backtest_data(stores, start.date(), end.date(), _setup_params(setup))
+
+
+@backtest_app.command("walk-forward")
+def backtest_walk_forward(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
+) -> None:
+    """Walk-forward test (train 3 years, test 1, roll); prints out-of-sample Gate B checks."""
+    data = _backtest_data(start, end, setup)
+    variants = stability_variants(_setup_params(setup))
+    result = walk_forward(data, BacktestConfig(), variants)
+    for w in result.windows:
+        typer.echo(
+            f"train {w.train[0]}..{w.train[1]} -> {w.chosen:22s} | test {w.test[0].year}: "
+            f"{w.test_stats.trades} trades, exp {w.test_stats.expectancy_r:+.2f}R"
+        )
+    _echo_stats("OOS", result.stats())
+    oos_rs = [float(t.trade.r_multiple or 0) for t in result.test_trades]
+    by_regime: dict[str, list[float]] = {}
+    for t in result.test_trades:
+        by_regime.setdefault(t.regime.value, []).append(float(t.trade.r_multiple or 0))
+    regimes = {k: r_stats(v) for k, v in by_regime.items()}
+    typer.echo(f"Variants tried: {result.variants_tried}. Gate B checks (out-of-sample):")
+    for check in gate_b(result.stats(), regimes, monte_carlo(oos_rs), result.variants_tried):
+        mark = "PASS" if check.passed else "FAIL"
+        typer.echo(f"  {mark} {check.name}: {check.value:.3f} (needs {check.required})")
+
+
+@backtest_app.command("stability")
+def backtest_stability(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
+) -> None:
+    """Run each setting at -20% / +20%; results should hold (no sharp peak)."""
+    data = _backtest_data(start, end, setup)
+    variants = stability_variants(_setup_params(setup))
+    for name, stats in stability(data, BacktestConfig(), variants).items():
+        _echo_stats(name[:8], stats)
+        typer.echo(f"          ({name})")
+
+
+@backtest_app.command("study")
+def backtest_study(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
+) -> None:
+    """Exit/stop study: 7 logged research variants (full period, in-sample)."""
+    data = _backtest_data(start, end, setup)
+    typer.echo(f"{'variant':20s} trades  win    exp(after)  exp(before)  PF    maxDD  stopped")
+    for row in run_study(data, BacktestConfig()):
+        s = row.stats
+        typer.echo(
+            f"{row.name:20s} {s.trades:5d}  {s.win_rate:5.1%}  {s.expectancy_r:+.3f}R    "
+            f"{row.expectancy_before_costs:+.3f}R      {s.profit_factor:4.2f}  "
+            f"{s.max_drawdown:5.1%}  {row.stop_rate:5.1%}"
+        )
+
+
+@app.command("daily")
+def daily() -> None:
+    """Evening data job: load, adjust, universe, events, surveillance, validate. Exit 1 on stop."""
+    settings, clock = get_settings(), SystemClock()
+    result, messages = run_daily(settings, clock)
+    for step in result.steps:
+        typer.echo(f"{step.status.upper():8s} {step.name:13s} {step.summary}")
+    text = summary_text(result, market_date(clock.now()))
+    try:  # back up even when a step failed: the data that exists is still worth keeping
+        saved = backup_sqlite(
+            settings.database_url, settings.data_dir / "backups", market_date(clock.now())
+        )
+        text += f"\nBackup: {saved.name}"
+    except (ConfigError, OSError, sqlite3.Error) as exc:
+        text += f"\nBackup FAILED: {exc}"
+    typer.echo(text.splitlines()[-1])
+    _notify(settings, text)
+    for message in messages:  # paper fills and rebalance cards, one message each
+        typer.echo(message)
+        _notify(settings, message)
+    if not result.ok:
+        raise typer.Exit(code=1)
+
+
+def _notify(settings: Settings, text: str) -> None:
+    """Send to Telegram if configured; a failed alert is reported, never fatal."""
+    token, chat = settings.telegram_bot_token, settings.telegram_chat_id
+    if token is None or not chat or chat == "changeme" or token.get_secret_value() == "changeme":
+        typer.echo("Telegram not configured (SWING_TELEGRAM_BOT_TOKEN / _CHAT_ID): alert skipped.")
+        return
+    try:
+        TelegramNotifier(token.get_secret_value(), chat).send(text)
+    except DataSourceError as exc:
+        typer.echo(f"Telegram alert failed: {exc}", err=True)
+
+
+@app.command("jobs")
+def jobs(limit: Annotated[int, typer.Option(min=1, help="How many records.")] = 20) -> None:
+    """Show the newest job-log records (system health)."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    for name, status, started in SqlJobLog(sessions, "daily").recent(limit):
+        typer.echo(f"{started}  {status:8s} {name}")
+
+
+def _benchmark(start: datetime, end: datetime, days: list[date]) -> pd.Series:
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    bars = SqlIndexRepository(sessions).get_bars("NIFTY 200", start.date(), end.date())
+    closes = pd.Series({b.trade_date: b.close for b in bars}, dtype=float)
+    return closes.reindex(days).ffill().dropna()
+
+
+def _echo_portfolio(label: str, s: PortfolioStats) -> None:
+    typer.echo(
+        f"{label:>10}: CAGR {s.cagr:6.1%}  vol {s.volatility:5.1%}  Sharpe {s.sharpe:4.2f}  "
+        f"maxDD {s.max_drawdown:5.1%}  profitable years {s.profitable_years}/{s.years}"
+    )
+
+
+@backtest_app.command("momentum")
+def backtest_momentum(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+    walk_forward: Annotated[bool, typer.Option(help="Also run walk-forward + stability.")] = True,
+) -> None:
+    """v2 monthly momentum portfolio vs Nifty 200, with the v2 Gate B checks (ADR 0005)."""
+    data = _backtest_data(start, end, SetupChoice.PULLBACK)
+    config = MomentumConfig()
+    result = run_momentum(data, config)
+    bench = _benchmark(start, end, list(data.days))
+    strat_stats, bench_stats = portfolio_stats(result.equity), portfolio_stats(bench)
+    _echo_portfolio("momentum", strat_stats)
+    _echo_portfolio("Nifty 200", bench_stats)
+    years = yearly_returns(result.equity)
+    b_years = yearly_returns(bench)
+    for y, r in years.items():
+        typer.echo(f"   {y}: {r:+6.1%}  (Nifty 200 {b_years.get(y, float('nan')):+6.1%})")
+    typer.echo(
+        f"Turnover {result.turnover_per_year():.1f}x/yr, costs paid Rs {result.costs_paid:,.0f}, "
+        f"exits {len(result.exits)}, 15% brake would fire on {len(result.brake_events)} days"
+    )
+    mc = mc_drawdown(monthly_returns(result.equity))
+    typer.echo("v2 Gate B (in-sample):")
+    for c in gate_b_v2(strat_stats, bench_stats, mc, mc_drawdown(monthly_returns(bench))):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
+    if not walk_forward:
+        return
+    variants = momentum_variants()
+    oos, windows = momentum_walk_forward(data, config, variants)
+    for w in windows:
+        span = f"{w.train[0]}..{w.train[1]}"
+        typer.echo(f"  train {span} -> {w.chosen:14s} | {w.test_year}: {w.test_return:+6.1%}")
+    oos_stats = portfolio_stats(oos)
+    oos_bench = portfolio_stats(bench.loc[oos.index[0] :]) if not oos.empty else bench_stats
+    _echo_portfolio("OOS", oos_stats)
+    _echo_portfolio("Nifty OOS", oos_bench)
+    typer.echo(f"v2 Gate B (out-of-sample, {len(variants)} variants):")
+    bench_oos = bench.loc[oos.index[0] :] if not oos.empty else bench
+    oos_mc, bench_mc = mc_drawdown(monthly_returns(oos)), mc_drawdown(monthly_returns(bench_oos))
+    for c in gate_b_v2(oos_stats, oos_bench, oos_mc, bench_mc):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
+    typer.echo("Stability (full period):")
+    for name, params in variants.items():
+        s = portfolio_stats(run_on(data, MomentumConfig(params=params), data.days))
+        typer.echo(
+            f"  {name:14s} CAGR {s.cagr:6.1%}  Sharpe {s.sharpe:4.2f}  maxDD {s.max_drawdown:5.1%}"
+        )
+
+
+@data_app.command("flows")
+def flows_cmd() -> None:
+    """Save the latest FII/DII totals and today's bulk/block deals. Run daily (no history)."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    with ArchiveClient() as client:
+        report = collect_flows(NseFlowSource(client), SqlFlowRepository(sessions))
+    typer.echo(f"{report.fii_dii} FII/DII rows, {report.deals} deals saved.")
+
+
+@backtest_app.command("momentum-dd")
+def backtest_momentum_dd(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+) -> None:
+    """Drawdown control for momentum: base / brake / 8-month lookback / both, + walk-forward."""
+    data = _backtest_data(start, end, SetupChoice.PULLBACK)
+    bench = _benchmark(start, end, list(data.days))
+    configs = drawdown_configs(MomentumConfig())
+    for name, cfg in configs.items():
+        result = run_momentum(data, cfg)
+        _echo_portfolio(name[:10], portfolio_stats(result.equity))
+        typer.echo(f"{'':12}MC 95% DD {mc_drawdown(monthly_returns(result.equity)):.1%}")
+    oos, windows = config_walk_forward(data, configs)
+    for w in windows:
+        typer.echo(f"  {w.test_year}: {w.chosen:12s} {w.test_return:+6.1%}")
+    oos_stats = portfolio_stats(oos)
+    oos_bench = (
+        portfolio_stats(bench.loc[oos.index[0] :]) if not oos.empty else portfolio_stats(bench)
+    )
+    _echo_portfolio("OOS", oos_stats)
+    _echo_portfolio("Nifty OOS", oos_bench)
+    typer.echo("v2 Gate B (out-of-sample; 10 momentum variants logged in total):")
+    bench_oos = bench.loc[oos.index[0] :] if not oos.empty else bench
+    oos_mc, bench_mc = mc_drawdown(monthly_returns(oos)), mc_drawdown(monthly_returns(bench_oos))
+    for c in gate_b_v2(oos_stats, oos_bench, oos_mc, bench_mc):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
+
+
+@app.command("backup")
+def backup() -> None:
+    """Copy the database to data/backups/ (keeps the newest 7)."""
+    settings = get_settings()
+    saved = backup_sqlite(
+        settings.database_url, settings.data_dir / "backups", market_date(SystemClock().now())
+    )
+    typer.echo(f"Backup written: {saved}")
+
+
+@paper_app.command("init")
+def paper_init(
+    capital: Annotated[int, typer.Option(min=10_000, help="Paper capital in rupees.")] = 1_000_000,
+) -> None:
+    """Open (or reset) the paper account. Positions are cleared."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    SqlPaperRepository(sessions).open_account(market_date(SystemClock().now()), Decimal(capital))
+    typer.echo(f"Paper account opened with Rs {capital:,}. First card at the next month-end.")
+
+
+@paper_app.command("status")
+def paper_status_cmd() -> None:
+    """Paper holdings, cash and equity at the latest close."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    status = paper_status(SqlPaperRepository(sessions), SqlPriceRepository(sessions))
+    if status is None:
+        typer.echo("No paper account or no price data. Run `swing-edge paper init`.")
+        raise typer.Exit(code=1)
+    typer.echo(
+        f"{status.as_of}: equity Rs {status.equity:,.0f} ({status.return_pct:+.1%}), "
+        f"cash Rs {status.cash:,.0f}, {len(status.positions)} positions"
+    )
+    for symbol, qty, last in status.positions:
+        typer.echo(f"  {symbol:12s} x{qty:<6d} last {last}")
+
+
+@paper_app.command("card")
+def paper_card(
+    make: Annotated[bool, typer.Option(help="Make a card now from the latest close.")] = False,
+) -> None:
+    """Show the latest rebalance card (or make one now with --make)."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    paper, prices = SqlPaperRepository(sessions), SqlPriceRepository(sessions)
+    if make:
+        day = prices.latest_trade_date()
+        if day is None or paper.account() is None:
+            typer.echo("Need price data and a paper account (swing-edge paper init).", err=True)
+            raise typer.Exit(code=1)
+        card = make_card(
+            day,
+            prices=prices,
+            universe=SqlUniverseRepository(sessions),
+            indices=SqlIndexRepository(sessions),
+            paper=paper,
+            params=DEFAULT_MOMENTUM,
+            costs=CostModel(),
+        )
+        typer.echo(card.text())
+        return
+    latest = paper.latest_card()
+    if latest is None:
+        typer.echo("No card yet.")
+        return
+    card, status = latest
+    typer.echo(f"[{status}]\n{card.text()}")
+
+
+@journal_app.command("add")
+def journal_add(  # noqa: PLR0917 - Typer maps CLI arguments to positional parameters
+    fill_date: Annotated[datetime, typer.Argument(formats=[DATE_FMT], help="Fill date.")],
+    symbol: Annotated[str, typer.Argument(help="NSE symbol.")],
+    side: Annotated[str, typer.Argument(help="buy or sell.")],
+    quantity: Annotated[int, typer.Argument(min=1)],
+    price: Annotated[float, typer.Argument(min=0.01, help="Average fill price.")],
+    card: Annotated[
+        datetime | None, typer.Option(formats=[DATE_FMT], help="Card date this fill belongs to.")
+    ] = None,
+    note: Annotated[str, typer.Option(help="Free text, e.g. 'chased entry'.")] = "",
+) -> None:
+    """Log a fill you made in the broker app."""
+    fill = Fill(
+        fill_date.date(),
+        symbol.strip().upper(),
+        side.strip().lower(),
+        quantity,
+        Decimal(str(price)),
+        card.date() if card else None,
+        note,
+    )
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    SqlJournalRepository(sessions).add_fill(fill)
+    typer.echo(f"Logged {fill.side} {fill.symbol} x{fill.quantity} @ {fill.price}")
+
+
+@journal_app.command("list")
+def journal_list() -> None:
+    """All logged fills."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    for f in SqlJournalRepository(sessions).fills():
+        line = f"{f.fill_date} {f.side:4s} {f.symbol:12s} x{f.quantity:<6d} @ {f.price}"
+        typer.echo(f"{line}  card {f.card_date}")
+
+
+@paper_app.command("report")
+def paper_report_cmd() -> None:
+    """Gate C: paper vs backtest (same rules and days) vs Nifty 200, and real-fill slippage."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    paper = SqlPaperRepository(sessions)
+    curve = paper.equity_curve()
+    if len(curve) < MIN_MARKS:
+        typer.echo("Not enough paper history yet (needs at least two daily marks).")
+        raise typer.Exit(code=1)
+    start, end = min(curve), max(curve)
+    first = datetime(start.year, start.month, start.day, tzinfo=UTC)
+    last = datetime(end.year, end.month, end.day, tzinfo=UTC)
+    data = _backtest_data(first - timedelta(days=400), last, SetupChoice.PULLBACK)
+    backtest = run_on(data, MomentumConfig(), [d for d in data.days if d >= start])
+    report = paper_report(
+        paper, SqlJournalRepository(sessions), backtest, _benchmark(first, last, list(data.days))
+    )
+    if report is None:
+        raise typer.Exit(code=1)
+    span = f"{report.start}..{report.end} ({report.months:.1f} months)"
+    typer.echo(
+        f"{span}: paper {report.paper_return:+.2%}, backtest {report.backtest_return:+.2%}, "
+        f"Nifty 200 {report.benchmark_return:+.2%}"
+    )
+    slip = "n/a" if report.slippage_bps is None else f"{report.slippage_bps:.1f} bps"
+    typer.echo(f"Real fills matched to cards: {report.fills}, average slippage {slip}")
+    typer.echo("Gate C checks:")
+    for c in report.checks:
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
+
+
+@app.command("api")
+def api(port: Annotated[int, typer.Option(help="Port on 127.0.0.1.")] = 8000) -> None:
+    """Start the read-only API on 127.0.0.1 only (docs at /docs)."""
+    import uvicorn  # noqa: PLC0415 - server only needed for this command
+
+    uvicorn.run(create_app(get_settings()), host="127.0.0.1", port=port, log_level="info")

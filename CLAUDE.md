@@ -9,13 +9,14 @@ Read first, in this order:
 3. `AI Swing Trading Helper Professional Build Plan.md`: the full spec (rules, numbers, thresholds).
 4. `docs/phase-1-5-basic-alerts.md`: basic live alerts (after the core system).
 5. `docs/phase-2-ai-decision-engine.md`: the AI decision engine plan (after Phase 1.5).
+6. `docs/strategy-proposal-v2.md` + ADR 0005: **the live strategy is now monthly momentum (v2)**; the swing setups are research only.
 
 ## 1. Working the build steps
 
 - Work on **one step at a time**, in order. Find the first unchecked step in `docs/BUILD_STEPS.md`.
 - At the start of a step, say which step it is and its "Done when" check.
 - A step is done only when its "Done when" check passes **and** `make check` is green. Then tick its box in `docs/BUILD_STEPS.md`.
-- **Gates (A, B, C, D) are hard stops.** Do not start the next phase until the gate passes. Show the gate numbers to the user and wait for them to approve.
+- **Gates (A, B, C, D) guard trust in results, not coding.** Code for the next phase may be written and unit-tested before a gate passes (user decision, 2026-12-12), but nothing may *rely on* unpassed results: no backtest conclusions before Gate A, no live suggestions before Gate B, no real money before Gate C. Show gate numbers to the user and wait for their approval to pass a gate.
 - If a gate fails, report the numbers plainly and propose fixes. Never tweak parameters just to pass a gate. A change counts only if it holds in walk-forward out-of-sample tests and in the ±20% stability test.
 - Do not build ahead (no UI before Gate B, no ML ranker before paper trading passes) unless the user asks.
 - If the spec is unclear or two documents disagree, ask. Do not guess trading rules. The spec is the source of truth for numbers; BUILD_STEPS is the source of truth for order.
@@ -86,6 +87,9 @@ make test      # pytest only
 make fmt       # auto-format
 make arch      # import-linter layer check
 make db-upgrade  # apply DB migrations
+make api        # read-only API on 127.0.0.1:8000 (docs at /docs)
+make web-dev    # dashboard on http://127.0.0.1:5173 (needs `make api`)
+make web-check  # frontend typecheck + lint + tests
 cd backend && uv run swing-edge data load --start 2015-01-01  # NSE daily files (resumable)
 cd backend && uv run swing-edge data adjust  # splits/bonus factors
 cd backend && uv run swing-edge data universe --start 2015-01-01  # point-in-time universe
@@ -96,4 +100,10 @@ cd backend && uv run alembic revision --autogenerate -m "msg"  # new migration a
 ```
 
 - Always run Python through `uv run` inside `backend/` (or the make targets). Never use the system `python3`: it is 3.9 and too old.
-- Frontend rules (React, TypeScript strict, feature folders) get added here at the start of Phase 5.
+- Frontend (`frontend/`, Phase 5): React + Vite + TypeScript 5.9 (strict, `noUncheckedIndexedAccess`), Tailwind, TanStack Query, Recharts; pnpm. TypeScript is pinned to 5.9 because `openapi-typescript` does not support TypeScript 7 yet.
+  - Feature folders under `src/features/`; shared code in `src/shared/` (api, lib, ui). No business rules in the frontend: it only displays what the API returns.
+  - API types are generated, never hand-written: `make web-api-types` after any API change, and commit `schema.d.ts` + `openapi.json`.
+  - Money arrives as strings; format it, never do money maths in the browser.
+  - Charts follow the dataviz skill: one axis, palette roles from `src/app/styles.css` (light and dark), legend + direct labels, hover tooltip, a table view.
+  - 404 means "nothing yet" (empty state); other errors show an alert.
+  - `make web-check` (typecheck + oxlint + vitest) must be green, like `make check`.

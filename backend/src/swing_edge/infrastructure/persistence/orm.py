@@ -80,6 +80,104 @@ class UniverseRow(Base):
     close: Mapped[float] = mapped_column(Float)
 
 
+class DealRow(Base):
+    """Bulk and block deals (collected daily; no history)."""
+
+    __tablename__ = "deals"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    client: Mapped[str] = mapped_column(String(200), primary_key=True)
+    side: Mapped[str] = mapped_column(String(4), primary_key=True)
+    quantity: Mapped[int] = mapped_column(BigInteger)
+    price: Mapped[float] = mapped_column(Float)
+
+
+class PaperAccountRow(Base):
+    """The paper-trading account (one row)."""
+
+    __tablename__ = "paper_account"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_on: Mapped[date] = mapped_column(Date)
+    capital: Mapped[Decimal] = mapped_column(Money)
+    cash: Mapped[Decimal] = mapped_column(Money)
+
+
+class PaperPositionRow(Base):
+    __tablename__ = "paper_positions"
+
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    entry_date: Mapped[date] = mapped_column(Date)
+    entry_price: Mapped[Decimal] = mapped_column(Money)
+
+
+class RebalanceCardRow(Base):
+    """Monthly cards: pending until filled at the next open."""
+
+    __tablename__ = "rebalance_cards"
+
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))  # pending | filled
+    filled_on: Mapped[date | None] = mapped_column(Date)
+    card: Mapped[dict[str, Any]]
+
+
+class PaperEquityRow(Base):
+    """Daily paper equity snapshot (Gate C equity curve)."""
+
+    __tablename__ = "paper_equity"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    equity: Mapped[Decimal] = mapped_column(Money)
+    cash: Mapped[Decimal] = mapped_column(Money)
+
+
+class FillRow(Base):
+    """Journal: fills the user actually made in the broker app (paper or real)."""
+
+    __tablename__ = "fills"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fill_date: Mapped[date] = mapped_column(Date, index=True)
+    symbol: Mapped[str] = mapped_column(Ticker)
+    side: Mapped[str] = mapped_column(String(4))  # buy | sell
+    quantity: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal] = mapped_column(Money)
+    card_date: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class FnoBanRow(Base):
+    """Stocks in the F&O ban period per trade date."""
+
+    __tablename__ = "fno_ban"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+
+
+class SurveillanceRow(Base):
+    """ASM/GSM lists as seen on `as_of` (collected daily; no history exists)."""
+
+    __tablename__ = "surveillance"
+
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Ticker, primary_key=True)
+    measure: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class SurveillanceSnapshotRow(Base):
+    """Days a surveillance snapshot was taken (an empty list is still a snapshot)."""
+
+    __tablename__ = "surveillance_snapshots"
+
+    as_of: Mapped[date] = mapped_column(Date, primary_key=True)
+    entries: Mapped[int] = mapped_column(Integer)
+
+
 class CorpActionRow(Base):
     __tablename__ = "corp_actions"
     __table_args__ = (UniqueConstraint("symbol", "ex_date"),)

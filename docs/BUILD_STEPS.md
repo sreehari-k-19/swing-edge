@@ -55,13 +55,13 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 1 — Data layer (Weeks 1–3)
 
-- [ ] **Step 1.1 — Bhavcopy downloader**
+- [x] **Step 1.1 — Bhavcopy downloader**
 - Own `httpx` archive client (ADR 0002), both bhavcopy formats, EQ series, raw cache in `data/raw/`, resumable.
 - Command: `uv run swing-edge data load --start 2015-01-01` (`--what prices|indices|delivery|all`)
 - Done when: 10 years of daily rows in DB.
   - Note: first full run loaded 2015-01-01 → 2020-07-10 (2.05M rows, 2,771 symbols), then stopped on 2020-07-13: that file dates rows as `13-Jul-20`. Fixed (both date formats; any parse error now fails only its day). Resume + indices + delivery + adjust + universe running as one job; log in `data/pipeline.log`.
 
-- [ ] **Step 1.2 — Corporate actions + adjustment** (ADR 0003)
+- [x] **Step 1.2 — Corporate actions + adjustment** (ADR 0003)
 - NSE corporate actions (primary) > yfinance (only for unexplained gaps) + gap check + `data/manual/corp_actions.csv`. Future ex-dates are ignored until they take effect.
 - Factors stored per row (`adj_factor`); `get_candles(..., adjusted=True)`. Unexplained gaps → `data/review/corp_action_suspects.csv`.
 - Command: `uv run swing-edge data adjust`
@@ -76,24 +76,26 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Done when: each table has history and a daily update function.
   - Note: code done and tested. Real download after prices finish (shares the 1 request/s limit).
 
-- [ ] **Step 1.4 — Universe builder**
+- [x] **Step 1.4 — Universe builder**
 - Point-in-time, per day: 20-day average turnover ≥ ₹20 cr (non-traded days count as 0, at least 15 traded days), traded that day, raw close ≥ ₹50 (ADR 0003). Stored in `universe_daily`.
 - Command: `uv run swing-edge data universe --start 2015-01-01`
 - Done when: `universe(date)` returns list for any past date.
   - Note: code done and tested (including a no-look-ahead test). Real run after the price download.
 
-- [ ] **Step 1.5 — Validation**
+- [x] **Step 1.5 — Validation**
 - Checks: universe stock missing a candle (warning; >5% of universe = blocking), adjusted move >20% (warning), NIFTY 50 / INDIA VIX missing (blocking), yfinance close gap >0.5% on a 30-stock seeded sample (warning; >10% of sample = blocking), stale data (blocking).
 - Commands: `uv run swing-edge data validate` (latest day, exit 1 if blocking) and `--start 2015-01-01` (range summary for Gate A). Issues CSV in `data/review/`.
 - Done when: validation report runs and blocks signals if data is stale.
   - Note: code done and tested. Real run after the data job finishes. Upstox can replace yfinance as the backup source later.
 
-- [ ] **Step 1.6 — Events + fundamentals**
+- [x] **Step 1.6 — Events + fundamentals**
 - Events: NSE board meetings (results / other) with announcement time + ex-dates from NSE corporate actions; `blocking_events(symbol, window, as_of)` only counts events known by the setup day. Command: `uv run swing-edge data events --from-year 2015`.
 - Fundamentals: weekly dated yfinance snapshot (ROE, D/E, sales & profit growth, sector, industry) for the latest universe; `latest_known(symbol, day)`. Command: `uv run swing-edge data fundamentals`. No pledge % from Yahoo. Screener import and XBRL backfill later (ADR 0003).
 - Done when: `has_event(symbol, start, end)` and `fundamentals_asof(symbol, date)` work.
   - Note: code done and tested (as `blocking_events` and `latest_known`). Real 2024 board-meeting file checked: ~10,000 events, results announced a median 8 days ahead. Two new migrations (events, fundamentals) to apply after the data job; then run `data events` and `data fundamentals`.
 
+> **GATE A PASSED (approved by the user 2026-12-12):** 2016-01-01 → 2026-12-11, 2,712 trading days, missing universe candles **0.036%** (351 / 972,232), **0 blocking days**, 154 big-move warnings. Splits smooth (RELIANCE 2017/2024, HDFCBANK 2019, INFY 2018: raw 0.50× → adjusted 0.99×). Adjust: 1,543 actions (655 auto from split-like gaps), 1,695 crash-like gaps kept, 653 unclear (68 in universe stocks). Universe without ETFs: median 284/day. Open: delivery download (stopped at 2017; Step 1.3 not ticked), F&O ban download.
+>
 > **GATE A — Data check:** 5+ years clean, adjusted data for full universe, < 1% missing days.
 > Fail → fix data. Nothing else matters until this passes.
 
@@ -101,28 +103,34 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 2 — Signal and risk engine (Weeks 3–5)
 
-**Step 2.1 — Indicators**
-- `pandas-ta`: SMA 10/20/50/200, RSI 14, ATR 14, 20-day volume avg.
+- [x] **Step 2.1 — Indicators**
+- Own pandas code (`domain/market/indicators.py`): SMA 10/20/50/200, RSI 14 and ATR 14 (Wilder), 20-day volume average, 10-day swing low, 20-day high, 63-day return. `pandas-ta` is a dev dependency used only to cross-check.
 - Done when: unit tests match known values on a sample stock.
+  - Note: done 2026-12-12. Matches pandas-ta to 1e-6 after warm-up; no-look-ahead test. ASSUMPTION confirmed by the user 2026-12-12: "recent swing low" = lowest low of the last 10 bars. Spot-check on real adjusted data after the data job.
 
-**Step 2.2 — Gate 1: Market regime**
-- Bullish / Neutral / Bearish from Nifty DMAs + VIX.
+- [x] **Step 2.2 — Gate 1: Market regime**
+- Bullish / Neutral / Bearish from Nifty DMAs + VIX (`domain/market/regime.py`; order: bearish, bullish, else neutral; missing input = no regime = no trades). Command: `uv run swing-edge signals regime --start 2016-01-01` (CSV in `data/review/`).
 - Done when: regime history plot looks right for 2020 crash and 2022 sideways.
+  - Note: done 2026-12-12 on real data to 2024-07: 2020 Mar–Jul bearish (crash, VIX > 24), then neutral; 2022 mixed bearish/neutral. FII/DII not used in v1 (user decision). Data gap: NSE's archive lacks index files for 54 trading days in Mar–Jun 2015 (+4 NIFTY / 6 VIX days later), so the regime starts Jan 2016. Proposed fix: backfill missing index days from yfinance (^NSEI, ^INDIAVIX), the spec's backup source.
 
-**Step 2.3 — Gate 2: Liquidity + quality filter**
-- Turnover, price, F&O ban, ASM/GSM, fundamentals rules.
+- [x] **Step 2.3 — Gate 2: Liquidity + quality filter**
+- Turnover, price, F&O ban, ASM/GSM, fundamentals rules (`domain/signals/quality.py`).
+  - Note: done 2026-12-12. Liquidity = point-in-time universe. F&O ban: daily NSE archive files from 2015 (`data load --what fno-ban`), backtestable. ASM/GSM: current lists only (public API), collected daily by `data surveillance`; unknown history is skipped, not guessed. Fundamentals: live only (`check_fundamentals=False` in backtests). Yahoo growth is latest-quarter YoY, an approximation of "positive over 4 quarters"; pledge % unknown from Yahoo (checked only when known). User decision: sector "Financial Services" (banks/NBFCs) is exempt from the D/E rule (`DEBT_EXEMPT_SECTORS`).
 
-**Step 2.4 — Gate 3: Trend pullback setup (only this one in v1)**
+- [x] **Step 2.4 — Gate 3: Trend pullback setup (only this one in v1)**
 - Above 50 & 200 DMA, pull back to 20 DMA, RSI 40–50, close above prior day high.
 - Output: list of `Signal` objects.
+  - Note: done 2026-12-12 (`domain/signals/trend_pullback.py`, vectorised, no look-ahead, feature snapshot per signal). ASSUMPTIONS confirmed by the user 2026-12-12: pullback = within the 5 bars before T; "to the 20 DMA" = low within 1% above it (or below); RSI 40–50 = lowest RSI during that window; one signal per pullback (no repeat within 5 bars). Real-data count (raw prices, no splits): MARUTI / HINDUNILVR / ASIANPAINT ≈ 5 signals per stock per year.
 
-**Step 2.5 — Gate 4: Event filter**
+- [x] **Step 2.5 — Gate 4: Event filter**
 - Drop if results / board meeting / ex-date in hold window. (News part comes in Phase 6.)
+  - Note: done 2026-12-12 (`domain/signals/event_filter.py`). Window = signal day T to the 10th weekday after T + 1 weekday holiday slack; only events announced by T count. News flag and 5-day sentiment are optional inputs, skipped when unknown (threshold −0.5 is a placeholder for the AI phase). ASSUMPTION confirmed by the user 2026-12-12: one weekday of holiday slack. Real-data check after `data events` runs.
 
-**Step 2.6 — Gate 5: Score 0–100**
+- [x] **Step 2.6 — Gate 5: Score 0–100**
 - Technical 45%, relative strength 20%, fundamentals 20%, smart money 15%. Top 3–5 pass on.
+  - Note: done 2026-12-12 (`domain/signals/scoring.py`). Missing parts drop out and the rest rescale (backtest: no fundamentals). Sub-scores are straight lines between two points in `ScoreSettings` (ASSUMPTIONS confirmed by the user 2026-12-12): technical = mean of trend (0–20% above 200 DMA), entry (0–5% above 20 DMA, nearer is better), volume (0.8–2.0× average), ATR % (5% → 1.5%, calmer is better); relative strength = 3-month return minus Nifty's (−10% → +20%); fundamentals = mean of ROE (12 → 30%), sales and profit growth (0 → 30%), D/E (1 → 0); smart money = delivery % vs 20-day average (0.8 → 1.5×). Top 5.
 
-**Step 2.7 — Risk engine (unit-test heavy)**
+- [x] **Step 2.7 — Risk engine (unit-test heavy)**
 - Stop: tighter of swing low or entry − 1.5×ATR, max 8%.
 - Target: 2R. Time stop: 7 days.
 - Qty = risk / (entry − stop), floor, cap 20% capital.
@@ -130,25 +138,38 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 - Portfolio caps: 5% open risk, 5 positions, 2 per sector, weekly 3% loss stop, drawdown brake.
 - Output: `TradeCard`.
 - Done when: 100% test coverage on `risk/`, including edge cases (tiny capital, zero qty, gap past stop).
+  - Note: done 2026-12-12 (`domain/risk/`: settings, costs, sizing, portfolio, exits, engine; 100% coverage, hypothesis invariants). Four ASSUMPTIONS in `RiskSettings`, **confirmed by the user 2026-12-12**: (1) "below swing low" = one tick below; (2) 8% max stop clamps rather than rejects; (3) entry zone = close → close + 0.25 ATR, skip above close + 0.5 ATR; (4) cost filter counts charges only: with slippage included, every trade fails the 0.3% rule (STT + slippage ≈ 0.44% of value).
 
 ---
 
 ## Phase 3 — Backtest and validation (Weeks 5–7)
 
-**Step 3.1 — Fast research backtest (vectorbt)**
-- 2015 → today, all costs, next-day-open fills, gaps past stop filled at open.
-- Done when: trade list + expectancy, profit factor, max DD report.
+- [ ] **Step 3.1 + 3.2 — Event-driven backtester** (merged; no vectorbt, ADR 0004)
+- Day-by-day loop that calls the same domain rules as live: gates 1–5, risk engine, gap-aware exits, time stop, costs. Signal on T, fill at T+1 open (skip above `skip_above` or at/below stop).
+- Done when: trade list + expectancy, profit factor, max DD report on real data.
+  - Note: engine core done and tested (`application/backtest/engine.py`, `domain/journal/stats.py`). v1 exits fully at 2R (trailing = later variant); ASSUMPTION to confirm: safety exit after 15 trading days. Next: data loader from the DB + `backtest run` command; real run needs adjusted prices + universe from the data job.
 
-**Step 3.2 — Event-driven backtester**
-- Day-by-day loop using the *same* signal + risk code as live. Models portfolio caps exactly.
-- Done when: results close to vectorbt (explain any gap).
+- [ ] **Step 3.3 — Validation suite**
+- Walk-forward (tune 3y, test 1y, roll) → `backtest walk-forward`.
+- Regime split report → printed by `backtest run` and `walk-forward`.
+- Monte Carlo 1,000 reshuffles → 95th pct drawdown and losing streak.
+- Parameter ±20% stability grid → `backtest stability`.
+  - Note: code done and tested 2026-12-12 (`walk_forward.py`, `domain/journal/validation.py`, injectable `PullbackParams`). Variants = base + each setup setting ±20% (8); overfitting guard raises the expectancy bar to 0.4R above 20 variants. Real runs after the first backtest.
 
-**Step 3.3 — Validation suite**
-- Walk-forward (tune 3y, test 1y, roll).
-- Regime split report.
-- Monte Carlo 1,000 reshuffles → 95th pct drawdown.
-- Parameter ±20% stability grid.
-
+> **GATE B, trend pullback: FAILED (2026-12-12).** Full period 2016 → 2026-11: 1,265 trades, −0.04R, PF 0.93, MC 95% DD 69%, profitable only in neutral (+0.08R). Walk-forward OOS 2019–2026: 806 trades, −0.08R, PF 0.86. Stability: flat negative across ±20% (no edge, not overfit). Costs ≈ 0.12R/trade (median stop 4%). Pullback does not go live. User chose next: test the breakout setup on its own.
+>
+> **GATE B, breakout: FAILED (2026-12-12).** Full period: 867 trades, −0.10R, PF 0.83, MC 95% DD 71%. Walk-forward OOS 2019–2026: 580 trades, −0.23R, PF 0.65. Stability: negative across ±20%. Before costs +0.02R; costs 0.12R/trade (median stop 4.1%). 49% of trades stopped out at −1.14R. Note: the "profitable in 2 of 3 regimes" criterion cannot apply to a bullish-only setup.
+>
+> **Exit/stop study (2026-12-12, in-sample 2016 → 2026-11, 7 variants per setup):** every variant is negative after costs. Pullback best: no time stop −0.010R (before costs +0.106R); breakout best: half at 2R + trail −0.032R (+0.091R). Wider stops halve the stop-out rate but shrink the edge before costs to ~0. Conclusion: exits are not the main problem; the entry signals carry at most ~0.1R before costs, below the ~0.12R cost per trade. Variants logged: pullback 15 (8 stability + 7 study), breakout 14.
+>
+> **GATE B, RS leader: FAILED (2026-12-12).** Full period: 937 trades, −0.22R, PF 0.69, MC 95% DD 93%. Walk-forward OOS 2019–2026: 590 trades, −0.11R, PF 0.83. Stability: −0.03R to −0.25R. Sector condition left out (no survivorship-free sector source).
+>
+> **Summary: all three spec setups fail Gate B** (pullback −0.08R, breakout −0.23R, RS leader −0.11R out-of-sample), and 14 exit/stop variants are negative. Short holds with tight stops leave ≤ ~0.1R before costs vs ~0.12R costs. Next direction is the user's decision (strategy rethink, infrastructure, or both).
+>
+> **GATE B v2, monthly momentum (ADR 0005), 2026-12-12: 3 of 4 checks pass, drawdown fails.** In-sample 2016 → 2026-11: CAGR 22.0% vs Nifty 200 12.2%, Sharpe 1.03 vs 0.80, max DD 44.1%, MC 95% DD 38.5%, turnover 7.4×/yr. **Walk-forward OOS 2019–2026: CAGR 16.6% vs 12.6%, Sharpe 0.89 vs 0.79, max DD 29.5% vs 38.2%, profitable 7/8 years; MC 95% DD 33.9% (needs < 30%) → FAIL.** Stability ±20%: all variants CAGR 16–22%, Sharpe 0.81–1.03 (no cliff); lookback +20% has the lowest DD (30.5%). Variants logged: 7. Next: a drawdown-control variant (user decision).
+>
+> **GATE B v2 PASSED (relative drawdown, ADR 0005 amendment), **APPROVED by the user 2026-12-12.** Walk-forward 2019–2026: CAGR 16.5% vs Nifty 200 12.6% (+3.8%), Sharpe 0.89 vs 0.79, MC 95% DD 33.4% vs benchmark 40.1%, profitable 7/8 years, max DD 29.5% vs 38.2%.
+>
 > **GATE B — Backtest pass:** OOS expectancy > +0.3R, PF > 1.4, > 200 trades, MC 95% DD < 20%, profitable in 2 of 3 regimes.
 > Fail → revise setup and retest. Do not build UI or AI on a setup with no edge.
 
@@ -156,44 +177,44 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ## Phase 4 — Daily pipeline, API, alerts (Weeks 7–8)
 
-**Step 4.1 — Daily job chain**
+- [ ] **Step 4.1 — Daily job chain**
 - 4:30 PM data → validate → 5:00 PM signals → 5:30 PM risk/cards → 6:00 PM alert.
 - 8:00 AM news recheck, 3:30 PM open-trade update.
 - Daily collectors for FII/DII (`api/fiidiiTradeReact`) and bulk/block deals (`bulk.csv`, `block.csv`): latest day only, so start them early.
 - Weekly fundamentals snapshot job (point-in-time history of our own, ADR 0003).
 - APScheduler (or cron). Every run logged in `job_runs`.
+  - Note: data part done 2026-12-12: `swing-edge daily` runs load → symbols → adjust → universe → events → surveillance → validate, stops at the first failure or blocking check, logs every step (`swing-edge jobs`). Done since: FII/DII + bulk/block collectors (`flows` step), weekly fundamentals step, launchd schedule template (`make schedule-install`, weekdays 18:30, not installed by Claude). v2 monthly rebalance cards and paper fills are in the chain (`paper_fill`, `rebalance` steps).
 
-**Step 4.2 — Telegram bot**
+- [x] **Step 4.2 — Telegram bot**
 - Send trade cards, open-trade updates, failure alerts.
 - Done when: failed job → Telegram message within 1 min.
+  - Note: done 2026-12-12: `swing-edge daily` sends its summary (OK / STOPPED + failing step + backup) right after the chain; needs `SWING_TELEGRAM_BOT_TOKEN` and `SWING_TELEGRAM_CHAT_ID` in `.env`. Card messages come with v2 rebalance cards.
 
-**Step 4.3 — Journal backend**
+- [x] **Step 4.3 — Journal backend**
 - Log trades (plan + actual), mistake tags, skipped signals with "would have" result.
 - Broker tradebook CSV import.
+  - Note: v2 version done 2026-12-12: `journal add` / `journal list` log real fills against a card (note field for mistakes); daily `paper_mark` saves paper equity; `paper report` = Gate C (paper vs backtest on the same days vs Nifty 200, real-fill slippage vs card). Gate C v2 criteria confirmed by the user 2026-12-13 (domain/portfolio/gate_c.py). Tradebook CSV import still to do (needs a sample file from the broker).
 
-**Step 4.4 — FastAPI**
+- [x] **Step 4.4 — FastAPI**
 - Endpoints: `/today`, `/regime`, `/portfolio`, `/trades`, `/performance`, `/health`, `/backtest`.
 - Localhost only. `.env` for secrets.
 - Done when: `/docs` OpenAPI page shows all routes, tests pass.
+  - Note: done 2026-12-13 for v2: `swing-edge api` serves `/health`, `/regime`, `/paper/status`, `/paper/card`, `/paper/equity`, `/journal/fills` on 127.0.0.1 only, read-only; money as strings. `/docs` tested.
 
-**Step 4.5 — Backup**
+- [x] **Step 4.5 — Backup**
 - Nightly SQLite copy to cloud storage.
+  - Note: done 2026-12-12: `swing-edge backup` (SQLite online backup, keeps 7) and after every `daily` run, into `data/backups/`. Copying to cloud storage is the user's choice (e.g. a synced folder).
 
 ---
 
 ## Phase 5 — React dashboard (Weeks 8–10)
 
-**Step 5.1 — Scaffold**
+- [x] **Step 5.1 — Scaffold**
 - Vite + React + TypeScript, Tailwind + shadcn/ui, TanStack Query, generate API types from OpenAPI.
+  - Note: done 2026-12-13 (TypeScript pinned to 5.9 for openapi-typescript; shadcn not added: plain Tailwind components were enough).
 
-**Step 5.2 — Pages (in this order)**
-1. Today: trade cards, regime, data freshness
-2. Portfolio: open trades, open risk, sector exposure
-3. Journal: trade log + filters + log-a-fill form + mistake tags
-4. Performance: equity curve, drawdown, stats by setup (Recharts), before/after tax
-5. System health: last runs, failures, data gaps
-6. Backtest lab: run + compare versions
-- Charts: TradingView Lightweight Charts with entry / stop / target lines.
+- [x] **Step 5.2 — Pages**
+  - Note: done 2026-12-13 for v2: Today (regime, data date, rebalance card), Portfolio (stat tiles + holdings), Performance (paper vs Nifty 200 rebased to 100: one axis, validated palette, legend + end values, tooltip, table view), Journal (fills), System health (job log, status as text + colour). Backtest lab not built (CLI covers it). `make web-dev` + `make api`.
 - Done when: full daily flow works from browser without touching code.
 
 ---

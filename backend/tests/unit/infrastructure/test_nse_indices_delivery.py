@@ -88,3 +88,8 @@ def test_sources_fetch_through_cache(tmp_path: Path) -> None:
     assert delivery.delivery_for(date(2015, 1, 3)) is None
     assert index_url(DAY).endswith("ind_close_all_02012015.csv")
     assert delivery_url(DAY).endswith("MTO_02012015.DAT")
+
+
+def test_mto_misspelled_trade_date_uses_header_record() -> None:
+    raw = MTO_RAW.replace(b"Trade Date <", b"rade Date <")  # real NSE typo (e.g. 2017-03-30)
+    assert {r.symbol for r in parse_mto(raw, DAY)} == {"20MICRONS", "RELIANCE"}

@@ -1,23 +1,36 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from sqlalchemy import inspect
 
-from swing_edge.application.ports.repositories import PriceRepository
+from swing_edge.application.jobs import StepRecord
+from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
+from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
+from swing_edge.domain.market.flows import Deal, DealKind, DealSide, FiiDiiFlow, FlowCategory
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
-from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar
+from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
+from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
+    SqlBanRepository,
     SqlDeliveryRepository,
     SqlEventRepository,
+    SqlFlowRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
+    SqlJobLog,
+    SqlJournalRepository,
+    SqlPaperRepository,
     SqlPriceRepository,
+    SqlSurveillanceRepository,
+    SqlSymbolRepository,
     SqlUniverseRepository,
 )
 
@@ -39,6 +52,14 @@ EXPECTED_TABLES = {
     "trades",
     "job_runs",
     "universe_daily",
+    "fno_ban",
+    "surveillance",
+    "deals",
+    "paper_account",
+    "paper_positions",
+    "rebalance_cards",
+    "paper_equity",
+    "fills",
 }
 
 
@@ -218,3 +239,93 @@ def test_fundamentals_repository(db_url: str) -> None:
     assert repo.latest_known("ABC", date(2026, 1, 11)) == a
     assert repo.latest_known("ABC", date(2026, 2, 1)).roe_pct == 12.0  # type: ignore[union-attr]
     assert repo.latest_known("ABC", date(2026, 1, 1)) is None
+    assert repo.latest_as_of() == date(2026, 1, 12)
+
+
+def test_ban_and_surveillance_repositories(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    bans, surv = SqlBanRepository(sessions), SqlSurveillanceRepository(sessions)
+    assert bans.upsert_bans([BanEntry(D0, "ABC"), BanEntry(D0, "XYZ")]) == 2
+    bans.upsert_bans([BanEntry(D0, "ABC")])  # duplicate ignored
+    assert bans.banned_on(D0) == {"ABC", "XYZ"}
+    assert bans.trade_dates(D0, D0) == {D0}
+
+    assert surv.symbols_on(D0) is None  # no snapshot yet
+    surv.replace_day(D0, [SurveillanceEntry(D0, "ABC", "GSM Stage I")])
+    assert surv.symbols_on(D0 + timedelta(5)) == {"ABC"}  # latest snapshot carries forward
+    assert surv.symbols_on(D0 - timedelta(1)) is None
+    surv.replace_day(D0, [])
+    assert surv.symbols_on(D0) == set()
+
+
+def test_members_and_bans_between(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    universe, bans = SqlUniverseRepository(sessions), SqlBanRepository(sessions)
+    members = pd.DataFrame(
+        {
+            "trade_date": [D0, D0],
+            "symbol": ["ABC", "XYZ"],
+            "avg_turnover": [3e8, 3e8],
+            "close": [100.0, 100.0],
+        }
+    )
+    universe.replace_range(D0, D0, members)
+    assert universe.members_between(D0, D0) == {D0: frozenset({"ABC", "XYZ"})}
+    bans.upsert_bans([BanEntry(D0, "ABC")])
+    assert bans.bans_between(D0, D0 + timedelta(3)) == {D0: frozenset({"ABC"})}
+
+
+def test_symbol_repository(db_url: str) -> None:
+    repo = SqlSymbolRepository(make_session_factory(make_engine(db_url)))
+    assert repo.upsert_symbols([Symbol("ABC", isin="INE1"), Symbol("GOLDBEES", isin="INF1")]) == 2
+    repo.upsert_symbols([Symbol("ABC", isin="INE2")])
+    assert repo.isins() == {"ABC": "INE2", "GOLDBEES": "INF1"}
+
+
+def test_job_log(db_url: str) -> None:
+    log = SqlJobLog(make_session_factory(make_engine(db_url)), "daily")
+    at = datetime(2026, 12, 12, 13, tzinfo=UTC)
+    log.record(StepRecord("load", "ok", "loaded 1", at, at))
+    log.record(StepRecord("validate", "blocked", "stale", at, at))
+    rows = log.recent(5)
+    assert [(n, s) for n, s, _ in rows] == [("daily:validate", "blocked"), ("daily:load", "ok")]
+
+
+def test_flow_repository(db_url: str) -> None:
+    repo = SqlFlowRepository(make_session_factory(make_engine(db_url)))
+    flow = FiiDiiFlow(D0, FlowCategory.FII, 100.0, 150.0, -50.0)
+    assert repo.upsert_fii_dii([flow]) == 1
+    assert repo.upsert_fii_dii([FiiDiiFlow(D0, FlowCategory.FII, 110.0, 150.0, -40.0)]) == 1
+    deal = Deal(D0, "ABC", DealKind.BULK, "SOME FUND", DealSide.BUY, 1000, 50.0)
+    assert repo.upsert_deals([deal, deal]) == 2  # same key twice -> one row, updated
+
+
+def test_paper_repository(db_url: str) -> None:
+    repo = SqlPaperRepository(make_session_factory(make_engine(db_url)))
+    assert repo.account() is None and repo.latest_card() is None
+    repo.open_account(D0, Decimal(100_000))
+    repo.save_state(Decimal(50_000), [PaperPosition("ABC", 10, D0, Decimal("100.50"))])
+    assert repo.account().cash == Decimal("50000.00")  # type: ignore[union-attr]
+    assert repo.positions()["ABC"].quantity == 10
+    card = RebalanceCard(
+        D0, "bullish", (CardLine("XYZ", 5, Decimal("10.5")),), (), ("ABC",), ("note",)
+    )
+    repo.save_card(card)
+    assert repo.pending_card() == card
+    repo.mark_filled(D0, D0 + timedelta(1))
+    assert repo.pending_card() is None and repo.latest_card() == (card, "filled")
+    repo.open_account(D0, Decimal(1))  # reset clears positions
+    assert repo.positions() == {}
+
+
+def test_paper_equity_and_journal(db_url: str) -> None:
+    sessions = make_session_factory(make_engine(db_url))
+    paper, journal = SqlPaperRepository(sessions), SqlJournalRepository(sessions)
+    paper.record_equity(D0, Decimal(100_000), Decimal(5_000))
+    paper.record_equity(D0, Decimal(101_000), Decimal(5_000))  # same day replaces
+    assert paper.equity_curve() == {D0: Decimal("101000.00")}
+    paper.save_card(RebalanceCard(D0, None, (), (), ()))
+    assert [c.as_of for c in paper.cards()] == [D0]
+    fill = Fill(D0, "ABC", "buy", 10, Decimal("100.25"), D0, "chased entry")
+    journal.add_fill(fill)
+    assert journal.fills() == [fill]

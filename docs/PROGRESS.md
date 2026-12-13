@@ -5,30 +5,33 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ---
 
-## Current state (updated 2026-12-12)
+## Current state (updated 2026-12-12, end of session)
 
-**Where we are:** Roadmap Phase 1, build Phase 1 (data layer). Steps 1.1–1.6 are **coded and tested** but **not ticked**: their "Done when" checks need the real data runs below.
+**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). v2 momentum passed Gate B; paper trading (Gate C) is ready to start.
 
-**Running / pending data work**
-1. A background job (started 2026-12-12 ~11:00 IST) runs, in order: `data load --start 2015-01-01` (prices resume from 2020-07-13, then indices, then delivery) → `data adjust` → `data universe --start 2015-01-01`. Log: `data/pipeline.log` (lines with `exit=` show each command's result).
-2. **After that job finishes** (check `data/pipeline.log` for three `exit=` lines):
-   - `cd backend && uv run swing-edge db upgrade` (two migrations are pending: events, fundamentals)
-   - `uv run swing-edge data events --from-year 2015`
-   - `uv run swing-edge data fundamentals`
-   - `uv run swing-edge data validate --start 2015-01-01` gives the **Gate A** numbers
-   - Spot-check: ~245 trading days per year; adjusted charts of 3 known split stocks are smooth (e.g. RELIANCE 2024-10-28 bonus); universe size per day (expect a few hundred)
-   - The user reviews `data/review/corp_action_suspects.csv`
-3. Then tick Steps 1.1–1.6 in `docs/BUILD_STEPS.md` if their checks pass, and present **Gate A** to the user. **Wait for approval** before build Phase 2.
+_Older detail:_ Roadmap Phase 1. Build Phase 1 (data) code done; build Phase 2 (signals + risk, Steps 2.1–2.7) done; build Phase 3 backtest engine + loader + `backtest run` done (commit `8e62cc2`, pushed). **First real backtest not run yet.**
 
-**Next step to build:** none in Phase 1. After Gate A: build Phase 2, Step 2.1 (indicators).
+**Data status (real DB `data/swing_edge.db`)**
+- Prices 2015-01-01 → 2026-12: complete (3.03M rows, 0 failed days). Indices + VIX complete, gaps backfilled (regime from 2015-10-21).
+- All migrations applied (head `59defb7b4b58`).
+- `data adjust` (rerun with gap classifier): 1,543 actions (655 auto `auto_gap`), 1,695 crash-like gaps kept, 653 unclear (68 in universe stocks).
+- `data symbols`: 3,894 symbols with ISIN; 541 ETF/fund units excluded from the universe.
+- `data universe` (ETFs excluded): 2,941 days, median 284 stocks/day (min 140, max 733).
+- **Gate A numbers:** 0.036% missing universe candles, 0 blocking days (2016–2026). **Passed, approved by the user.**
+- `data events` done: 120,786 events (2015 → 2026).
+- **Not done:** delivery download (stopped at 2017; resume with `data load --what delivery --start 2015-01-01`), F&O ban download (`data load --what fno-ban --start 2015-01-01`, ~40 min), first `data surveillance`, `data fundamentals`.
+
+**Next steps, in order**
+1. **User:** `cd backend && uv run swing-edge paper init --capital 1000000`, then `make schedule-install` (daily at 18:30), optional Telegram keys in `.env`. First rebalance card at the next month-end close.
+2. **Gate C** after 2–3 months: `swing-edge paper report`.
+3. Dashboard: `make api` + `make web-dev` → http://127.0.0.1:5173.
+4. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 1.5 alerts and Phase 2 AI plans for v2 momentum; optional review of 653 unclear gaps (68 in universe stocks).
 
 **Waiting on the user**
-- OK on the FII/DII proposal: use FII/DII only as an extra regime-gate input, not in the stock score (ADR 0003). Needed before build Phase 2.
 - Missing plan text: Phase 1.5 "Module structure"; Phase 2 AI plan section 9 (rest) and "Build order".
-- Open points at the top of `docs/phase-2-ai-decision-engine.md` (10-day label barrier vs 7-day time stop, etc.).
-- Commit: the user committed Phases 0–1 as `e3b53f2`, `67c6134`, `52f55c0` on `phase-0-setup`. Uncommitted: the pre-commit fix (below) and the three restored `noqa` lines. Commit only when the user asks.
+- Open points at the top of `docs/phase-2-ai-decision-engine.md`.
 
-**Health:** `make check` green, 236 tests, coverage 99.8%.
+**Health:** `make check` green, 458 tests, coverage 99%; `domain/risk/` 100%.
 
 ---
 
@@ -46,6 +49,12 @@ Other agreed points:
 
 ## Data facts learned (save re-discovery)
 
+- F&O ban: `nsearchives…/archives/fo/sec_ban/fo_secban_DDMMYYYY.csv` from 2015 ("NIL" when none; weekends 404). ASM `api/reportASM` (longterm/shortterm) and GSM `api/reportGSM`: current lists only, no session needed.
+- yfinance index backfill (2026-12-12, to 2024-06-30): NIFTY 50 filled 57/58 (2015-04-15 missing everywhere), VIX 60/60. Regime available from 2015-10-21.
+
+- NSE's index archive (`ind_close_all`) has no files for 54 trading days in Mar–Jun 2015, plus NIFTY 50 missing 2016 (1) and 2023 (3), VIX missing 2016 (1), 2021 (2: 2021-02-12, 2021-03-30), 2023 (3). Regime starts Jan 2016.
+- Price download complete 2015-01-01 → 2026-12: 3.03M rows, 0 failed days.
+
 - Bhavcopy: old format `nsearchives…/content/historical/EQUITIES/YYYY/MON/cmDDMONYYYYbhav.csv.zip` to 2024-07-05; UDiFF `…/content/cm/BhavCopy_NSE_CM_0_0_0_YYYYMMDD_F_0000.csv.zip` from 2024-07-08. Old files date rows as `10-JUL-2020`, but some use `13-Jul-20`.
 - NSE does **not** adjust prev close on ex-dates (UDiFF), so factors need an actions source.
 - `ind_close_all_DDMMYYYY.csv` includes India VIX; old names "CNX …" are mapped to "NIFTY …".
@@ -56,6 +65,99 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 5 dashboard + first real daily run
+- Delivery download done (MTO "rade Date" typo fixed); migrations applied; first real `daily`: all steps OK, fundamentals 667 saved.
+- React dashboard (Today, Portfolio, Performance chart, Journal, Health), generated API types, `/index/{name}` endpoint, 9 frontend tests, CI web job, CLAUDE.md frontend rules.
+
+### 2026-12-13 — FastAPI (4.4)
+- User confirmed Gate C v2 criteria. Read-only local API (`swing-edge api`), schemas with money as strings, tests incl. `/docs`.
+
+### 2026-12-12 — Journal + Gate C report
+- `paper_equity` + `fills` tables, `paper_mark` daily step, `journal add|list`, `paper report` with Gate C v2 checks (assumption to confirm).
+
+### 2026-12-12 — Gate B v2 approved; rebalance cards + paper trading
+- User approved Gate B v2. Rebalance card domain (shared sizing with the backtest), paper account/positions/cards tables, `make_card` / `fill_card` / `paper_status`, daily steps `paper_fill` + `rebalance`, CLI `paper init|status|card`.
+
+### 2026-12-12 — Drawdown study, relative gate, Telegram, backup
+- Brake rejected (CAGR 22% → 6.8%); Nifty itself scores ~40% on the MC drawdown test → user made the check relative (`1a55819`).
+- Telegram summary + weekly fundamentals (`c09c20d`); backup + launchd template.
+
+### 2026-12-12 — Momentum v2 results + flow collectors
+- Momentum backtest (`2e23697`): in-sample CAGR 22% / Sharpe 1.03; walk-forward OOS CAGR 16.6% / Sharpe 0.89 / DD 29.5%; MC DD 33.9% fails. Stability holds.
+- FII/DII + bulk/block collectors and `deals` table (`51e6ea9`).
+
+### 2026-12-12 — Strategy proposal v2 + Step 4.1 data chain
+- `docs/strategy-proposal-v2.md`: monthly momentum ranking with portfolio Gate B (waiting for user).
+- `application/jobs.py` (run_chain, stop on failure/block), `SqlJobLog`, `entrypoints/jobs/daily.py`, CLI `daily` and `jobs`.
+
+### 2026-12-12 — RS leader built and tested: Gate B failed (all 3 setups fail)
+- RS leader (cross-sectional, no sector filter), shared iterative cooldown fix (`e7285db`). Full −0.22R; walk-forward OOS −0.11R; stability −0.03R to −0.25R.
+
+### 2026-12-12 — Exit/stop study: no fix
+- ATR-only stop switch, PARTIAL_TRAIL exit mode, `backtest study` (`8a9cc48`). All 14 variants negative after costs; exits are not the main problem.
+
+### 2026-12-12 — Breakout setup built and tested: Gate B failed
+- Breakout + setup registry + `--setup` flag (`3574ce1`). Full −0.10R / PF 0.83; walk-forward OOS −0.23R / PF 0.65; stability negative. Before costs +0.02R.
+
+### 2026-12-12 — Gate B failed for trend pullback
+- Pause fix (`1483927`): backtests keep trading at 15% DD and list would-be pauses (23, from Aug 2021).
+- Full run −0.04R / PF 0.93; walk-forward OOS −0.08R / PF 0.86; stability flat negative. No edge after costs. User chose to test breakout next.
+
+### 2026-12-12 — Step 3.3 code (walk-forward, stability)
+- `PullbackParams` (defaults unchanged), `compute_triggers` reuse, `walk_forward` (3y train / 1y test / roll), `stability_variants` (±20% one at a time), overfitting guard; CLI `backtest walk-forward` / `backtest stability`.
+
+### 2026-12-12 — Monte Carlo + Gate B checklist
+- `domain/journal/validation.py`: 1,000-reshuffle Monte Carlo (95th pct drawdown, losing streak) and `gate_b` criteria; printed by `backtest run` (`72e6839`).
+- Started background chain: F&O bans → first backtest → delivery.
+
+### 2026-12-12 — Gap fixes + Gate A passed
+- User approved Gate A and the 15-day safety exit.
+- Gap classifier (split-like → auto adjust, crash-like → keep, unclear → review) and ETF exclusion via ISIN (`b0c7b9c`). Reran symbols/adjust/universe.
+- `data validate 2016→2026`: 0.036% missing, 0 blocking days. Known splits smooth. Ticked Steps 1.1, 1.2, 1.4, 1.5, 1.6 (1.3 waits for delivery).
+
+### 2026-12-12 — Backtest loader + real data runs
+- `prepare_backtest_data`, `backtest run` (stats overall / by year / by regime, CSVs). Committed `8e62cc2`.
+- Stopped the slow delivery download; applied migrations; ran adjust (888 actions, 3,003 suspects), universe (median 287/day), events (120,786), index backfill (nothing left).
+
+### 2026-12-12 — Backtest engine core
+- ADR 0004: one event-driven backtester reusing domain rules, no vectorbt. Engine (`_Simulation`), `r_stats`/`max_drawdown`. Tests cover target, stop, gap through stop, same-day stop, time stop, max hold, entry skips and every signal filter.
+- Step 2.6 committed and pushed as `3c900c5`; score scales confirmed.
+
+### 2026-12-12 — Step 2.6 score (done); build Phase 2 complete
+- User confirmed the score scales.
+- `component_scores`, `total_score` (weights rescale over available parts), `score_signal`, `rank_signals` (top 5).
+- Step 2.5 committed and pushed as `ed10983`.
+
+### 2026-12-12 — Step 2.5 event filter (done)
+- User confirmed one weekday of holiday slack.
+- `holding_window`, `event_reasons` (results / board meeting / ex-date known by T inside the window; news and sentiment hooks for the AI phase).
+- Step 2.4 committed and pushed as `7a003eb`; pullback assumptions confirmed.
+
+### 2026-12-12 — Step 2.4 trend pullback (done)
+- User confirmed all four pullback assumptions.
+- Vectorised setup with features; added one-signal-per-pullback after real data showed back-to-back triggers. ~5 signals per stock per year on three no-split stocks.
+- Step 2.3 committed and pushed as `9345b54`; Financial Services exempt from D/E.
+
+### 2026-12-12 — Index backfill + Step 2.3 quality filter (done)
+- `data backfill-indices` (yfinance ^NSEI/^INDIAVIX, only missing days, never overwrites NSE); ran to 2024-06-30.
+- Gate 2: `quality_reasons` (universe, F&O ban, ASM/GSM, fundamentals with live-only switch); ban archive ingest (`--what fno-ban`); daily surveillance snapshot with a snapshots table so an empty list is distinguishable from "never checked".
+- User decision: "Financial Services" exempt from the D/E < 1 rule.
+- Step 2.2 committed and pushed as `4e43bee`.
+
+### 2026-12-12 — Step 2.2 regime (done)
+- `classify_regime` / `regime_series` (spec rules, missing input = no trades), `regime_history` use case, `signals regime` CLI. Checked on real data: 2020 crash bearish Mar–Jul; 2022 mixed. Found the 2015 index-file gap.
+- Step 2.1 committed and pushed as `64bdd55`.
+
+### 2026-12-12 — Step 2.1 indicators (done)
+- User confirmed: swing low = 10 bars; regime v1 without FII/DII (FII/DII later as a regime-only input).
+- Own pandas indicators (SMA, Wilder RSI/ATR, volume avg, swing low, 20-day high, 63-day return); pandas-ta moved to dev deps for a cross-check test (matches to 1e-6 after warm-up). Steps 2.7 committed and pushed as `23a3a2a`.
+
+### 2026-12-12 — Step 2.7 risk engine (done)
+- Gate rule relaxed (CLAUDE.md): code may be written before a gate passes; results may not be relied on.
+- `domain/risk/`: `RiskSettings` (spec values + 4 marked assumptions), `CostModel`/`round_trip_costs` (charges vs slippage), stop/target/entry zone/size with tick rounding, portfolio caps and risk budget (regime, drawdown brake, weekly limit, open-risk cap), gap-aware `exit_fill`, `plan_trade` → `TradeCard` or reject reasons.
+- User confirmed all four risk ASSUMPTIONS (swing-low tick buffer, 8% clamp, entry zone, cost filter on charges only).
+- Found a spec contradiction: STT + 0.1% slippage each side ≈ 0.44% of value, so a 0.3% cost filter including slippage rejects every trade. Filter now uses charges only (assumption 4).
 
 ### 2026-12-12 — Pre-commit fix
 - The pre-commit hook pinned ruff v0.6.9; it did not know rule PLC0415, so it deleted valid `noqa` comments on every commit and the committed code failed `make check`. The hook now runs the project's own ruff from inside `backend/` (same version and config as `make check`). Restored the three `noqa` lines.

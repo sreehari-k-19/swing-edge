@@ -1,0 +1,57 @@
+import { useCard, useHealth, useRegime } from "../../shared/api/hooks";
+import type { Card } from "../../shared/api/client";
+import { Panel, QueryState } from "../../shared/ui/Panel";
+
+function CardLines({ title, lines }: { title: string; lines: Card["buys"] }) {
+  if (lines.length === 0) return null;
+  return (
+    <div>
+      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      <ul className="text-sm tabular-nums">
+        {lines.map((l) => (
+          <li key={l.symbol}>
+            {l.symbol} × {l.quantity} <span className="text-[var(--text-secondary)]">(ref ₹{l.ref_price})</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function TodayPage() {
+  const regime = useRegime();
+  const health = useHealth();
+  const card = useCard();
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Panel title="Market">
+        <p className="text-lg">
+          Regime: <strong>{regime.data?.regime ?? "unknown"}</strong>
+        </p>
+        <p className="text-sm text-[var(--text-secondary)]">
+          Latest data: {health.data?.latest_data ?? "none"}
+        </p>
+      </Panel>
+      <Panel title="Rebalance card">
+        {card.data ? (
+          <div className="space-y-3">
+            <p className="text-sm">
+              {card.data.as_of} · <strong>{card.data.status}</strong> · regime {card.data.regime ?? "unknown"}
+            </p>
+            <CardLines title="Sell" lines={card.data.sells} />
+            <CardLines title="Buy" lines={card.data.buys} />
+            <p className="text-sm">Keep: {card.data.keeps.join(", ") || "-"}</p>
+            {card.data.notes.map((n) => (
+              <p key={n} className="text-sm text-[var(--text-secondary)]">
+                {n}
+              </p>
+            ))}
+            <p className="text-xs text-[var(--text-secondary)]">Paper trading only. Orders fill at the next open.</p>
+          </div>
+        ) : (
+          <QueryState isLoading={card.isLoading} error={card.error} empty="No card yet: the first one comes at the next month-end." />
+        )}
+      </Panel>
+    </div>
+  );
+}
