@@ -58,7 +58,7 @@ def build_dataset(
     inputs: DatasetInputs, params: MomentumParams, top_k: int = TOP_K
 ) -> pd.DataFrame:
     """Rows: as_of, symbol, momentum_rank, FEATURES..., fwd_return, label (NaN at the end)."""
-    panels = _stock_features(inputs, params)
+    panels = stock_feature_panels(inputs, params)
     breadth = _breadth(inputs)
     days = list(inputs.closes.index)
     ends = [d for d in month_ends(days) if d in inputs.universe]
@@ -70,7 +70,7 @@ def build_dataset(
         fwd = _forward_returns(inputs, days, t, ends[i + 1] if i + 1 < len(ends) else None, picks)
         for s in picks:
             row: dict[str, object] = {"as_of": t, "symbol": s, "momentum_rank": ranks[s]}
-            row |= {name: _num(panels[name].at[t, s]) for name in _STOCK_FEATURES}
+            row |= {name: _num(panels[name].at[t, s]) for name in STOCK_FEATURES}
             row["rank_change"] = (
                 float(previous_rank[s] - ranks[s]) if s in previous_rank else np.nan
             )
@@ -86,7 +86,7 @@ def build_dataset(
     return frame
 
 
-_STOCK_FEATURES = (
+STOCK_FEATURES = (
     "mom_6_1",
     "mom_12_1",
     "ret_3m",
@@ -100,7 +100,8 @@ _STOCK_FEATURES = (
 )
 
 
-def _stock_features(inputs: DatasetInputs, params: MomentumParams) -> dict[str, pd.DataFrame]:
+def stock_feature_panels(inputs: DatasetInputs, params: MomentumParams) -> dict[str, pd.DataFrame]:
+    """Per-stock feature panels (date x symbol), data up to each close only. Shared with the lab."""
     c = inputs.closes
     rets = c.pct_change(fill_method=None)
     nifty_rets = inputs.nifty.reindex(c.index).pct_change(fill_method=None)

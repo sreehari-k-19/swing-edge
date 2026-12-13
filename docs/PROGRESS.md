@@ -21,6 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L2 done (open points answered, spec, composite scores). Next: L3 (`scores` hook in `MomentumConfig`). Research only; does not delay paper trading.
 4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
@@ -57,6 +58,16 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — AI strategy lab L0–L2
+- Branch `phase-lab` from main (PRs #8 phase-2-ai and #9 chore-cleanup merged). L0 answers (ADR 0007): no sector groups in v1; limits MAX_BUFFER_RANK 40, MAX_BLOCKS 4, MIN_DSR 0.95, MIN_GROUP_SIZE 50; news block only after 95% FinBERT coverage; baseline = momentum v2.
+- L1 `domain/lab/spec.py`: Block / Filter / GroupBy catalogue, `StrategySpec` validation, dict round trip, `spec_hash`, `momentum_v2_spec`. L2 `domain/lab/score.py`: z-scored weighted blocks, vol-bucket and regime groups, filters. MOM_6_1-only spec ranks exactly like v2; no look-ahead. 564 tests. Ollama stopped at the user's request.
+
+### 2026-12-13 — ADR 0007: AI strategy lab (Accepted)
+- Read the open-source Vibe-Trading repo (LLM writes strategy code, weak overfitting checks, live orders behind a mandate gate). User liked "AI gives a strategy".
+- Drafted `docs/adr/0007-ai-strategy-lab.md`: research only, LLM fills a typed `StrategySpec` (no code runs), same backtester, every trial logged with a deflated-Sharpe bar, paper trading as the real holdout. **User approved same day:** 50 trials per quarter, monthly rebalance only, screen on v2 walk-forward years 2019–2026; per-group rules (sector, volatility, regime) allowed, per-stock rules not. Nothing built yet.
+- Lab build plan written: `docs/phase-ai-strategy-lab.md` (steps L0–L8, also in BUILD_STEPS; listed in CLAUDE.md read-first). Found: no point-in-time sector history, so sector groups are an open point.
+- Also compared TradingAgents (TauricResearch): research reports only, no backtest, no trading. Advised: use alone as an optional research tool, not inside swing-edge. Paper trading for v2 still comes first.
 
 ### 2026-12-13 — Cleanup + on-demand news tools (branch `chore-cleanup`)
 - Migration `682e52dd0b76`: names the unnamed `signals` unique constraint on older DBs (no-op on fresh ones); real DB now drift-free.

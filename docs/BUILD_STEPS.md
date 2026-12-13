@@ -241,6 +241,25 @@ Folder layout and layer rules: see `docs/ARCHITECTURE.md`. Claude's rules: `CLAU
 
 ---
 
+## AI strategy lab (ADR 0007, research only)
+
+Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
+
+- [x] **Step L0 — Branch + open points** answered (sector groups, limits, news block, baseline)
+  - Note: done 2026-12-13 on branch `phase-lab`; answers in ADR 0007 (no sector, limits as proposed, news block after 95% FinBERT coverage, baseline = momentum v2).
+- [x] **Step L1 — `domain/lab/spec.py`** — Done when: invalid specs raise typed errors, hash stable
+  - Note: done 2026-12-13. Grouped specs score per group only (top-level blocks empty); hash ignores name/idea and block/filter order. 16 tests.
+- [x] **Step L2 — `domain/lab/score.py`** — Done when: MOM_6_1-only spec ranks like `momentum_scores`; no look-ahead test
+  - Note: done 2026-12-13. Reuses `stock_feature_panels` (made public in `domain/ai/dataset.py`). A vol group under 50 stocks is z-scored against the whole universe (merge). News and results panels raise `MissingDataError` until loaded. 8 tests.
+- [ ] **Step L3 — `scores` hook in `MomentumConfig`** — Done when: v2-as-spec equity = plain v2 equity
+- [ ] **Step L4 — Gate (deflated Sharpe) + walk-forward** — Done when: DSR worked example + gate table tests pass
+- [ ] **Step L5 — Trial log + 50/quarter budget** — Done when: 51st counted trial refused
+- [ ] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
+- [ ] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
+- [ ] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end
+
+---
+
 ## Phase 7 — Paper trading (3 months)
 
 - Run full system daily. "Place" trades in journal only (or broker paper account).

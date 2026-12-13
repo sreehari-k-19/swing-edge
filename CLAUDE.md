@@ -10,6 +10,7 @@ Read first, in this order:
 4. `docs/phase-1-5-basic-alerts.md`: basic live alerts (after the core system).
 5. `docs/phase-2-ai-decision-engine.md`: the AI decision engine plan (after Phase 1.5).
 6. `docs/strategy-proposal-v2.md` + ADR 0005: **the live strategy is now monthly momentum (v2)**; the swing setups are research only.
+7. `docs/phase-ai-strategy-lab.md` + ADR 0007: AI strategy lab (research only; the LLM fills a typed spec, never writes code).
 
 ## 1. Working the build steps
 
