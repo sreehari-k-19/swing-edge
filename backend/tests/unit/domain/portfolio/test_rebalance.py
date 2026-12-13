@@ -60,3 +60,34 @@ def test_is_month_end() -> None:
     assert is_month_end(date(2026, 11, 30))  # Monday; next weekday is 1 Dec
     assert is_month_end(date(2026, 10, 30))  # Friday; next weekday is 2 Nov
     assert not is_month_end(date(2026, 11, 27))
+
+
+def test_surveillance_stocks_are_not_newly_bought_but_kept() -> None:
+    restricted = plan_rebalance(
+        DAY,
+        SCORES,
+        universe=set(SCORES.index),
+        holdings={},
+        closes=CLOSES,
+        cash=D(100_000),
+        params=P,
+        costs=COSTS,
+        regime="bullish",
+        restricted=frozenset({"A"}),
+    )
+    assert [c.symbol for c in restricted.buys] == ["B", "C"]  # C takes A's slot
+    assert "Skipped (NSE ASM/GSM surveillance): A" in restricted.notes
+    kept = plan_rebalance(
+        DAY,
+        SCORES,
+        universe=set(SCORES.index),
+        holdings={"A": 10},
+        closes=CLOSES,
+        cash=D(100_000),
+        params=P,
+        costs=COSTS,
+        regime="bullish",
+        restricted=frozenset({"A"}),
+    )
+    assert kept.keeps == ("A",) and not kept.sells  # already held: never force-sold
+    assert not any("Skipped" in n for n in kept.notes)

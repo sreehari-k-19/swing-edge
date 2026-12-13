@@ -41,10 +41,12 @@ def select_portfolio(
     params: MomentumParams,
     *,
     allow_new: bool = True,
+    no_new: Set[str] = frozenset(),
 ) -> list[str]:
     """Target holdings: keep held stocks ranked within the buffer, fill up to top_n.
 
     `allow_new=False` (weak market) keeps qualifying holdings but buys nothing new.
+    `no_new` (e.g. NSE ASM/GSM surveillance) may be kept if held, never newly bought.
     """
     ranked = scores[[s for s in scores.index if s in eligible]].dropna()
     order = list(ranked.sort_values(ascending=False).index)
@@ -56,7 +58,7 @@ def select_portfolio(
     for s in order:
         if len(target) >= params.top_n:
             break
-        if s not in target:
+        if s not in target and s not in no_new:
             target.append(s)
     return target
 

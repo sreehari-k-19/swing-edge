@@ -65,3 +65,28 @@ def sentiment_text(item: NewsItem) -> str:
     """What FinBERT reads: the filing category, then its summary text."""
     parts = [p for p in (item.category.strip(), item.text.strip()) if p]
     return ". ".join(parts) or item.title
+
+
+# Routine compliance filings: they say nothing about risk or business, and some distort
+# FinBERT (a "Trading Window" closure notice scores about -0.4). Kept out of AI prompts,
+# filing counts and mood on cards. Matched on the category, case-insensitive.
+ROUTINE_FILINGS = (
+    "analysts/institutional investor meet",
+    "copy of newspaper publication",
+    "shareholders meeting",
+    "trading window",
+    "certificate under sebi (depositories",
+    "esop/esos/esps",
+    "record date",
+    "monitoring agency report",
+)
+
+
+def is_routine_filing(category: str) -> bool:
+    text = category.lower()
+    return any(text.startswith(r) for r in ROUTINE_FILINGS)
+
+
+def material(items: list[NewsItem]) -> list[NewsItem]:
+    """Filings that may matter: routine compliance notices removed."""
+    return [i for i in items if not is_routine_filing(i.category)]

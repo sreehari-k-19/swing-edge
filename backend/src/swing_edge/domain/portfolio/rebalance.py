@@ -83,11 +83,18 @@ def plan_rebalance(
     params: MomentumParams,
     costs: CostModel,
     regime: str | None,
+    restricted: Set[str] = frozenset(),
 ) -> RebalanceCard:
-    """Targets by the backtest's rule; buy sizes from equity after the planned sells."""
+    """Targets by the backtest's rule; buy sizes from equity after the planned sells.
+
+    `restricted` (NSE ASM/GSM surveillance that day) are never newly bought; holdings stay.
+    """
+    allow = not is_weak_market(regime)
     targets = select_portfolio(
-        scores, universe, set(holdings), params, allow_new=not is_weak_market(regime)
+        scores, universe, set(holdings), params, allow_new=allow, no_new=restricted
     )
+    unrestricted = select_portfolio(scores, universe, set(holdings), params, allow_new=allow)
+    skipped = sorted(s for s in unrestricted if s not in targets and s in restricted)
     sells = tuple(
         CardLine(s, q, closes.get(s, Decimal(0)))
         for s, q in sorted(holdings.items())
@@ -106,6 +113,8 @@ def plan_rebalance(
     notes: list[str] = []
     if is_weak_market(regime):
         notes.append("Weak market (Nifty < 200 DMA or VIX > 24): no new buys.")
+    if skipped:
+        notes.append(f"Skipped (NSE ASM/GSM surveillance): {', '.join(skipped)}")
     for s in [t for t in targets if t not in holdings]:
         price = closes.get(s)
         qty = buy_quantity(slot, free, price, costs) if price is not None else 0

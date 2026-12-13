@@ -21,7 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **Paper trading: deferred by the user** until all features are complete (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L8 done. Next: L9 (guard ideas: pump filter, market-fall early warning) + real trials, then compressed backups. Research only; does not delay paper trading.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L9 done. **First lab candidate: v2 + rising-VIX guard** (OOS 18.5% vs 17.2%, Sharpe 1.05 vs 0.91, max DD 22.0% vs 34.5%); not live: needs forward paper tracking, then its own ADR and the user's approval. Research only; does not delay paper trading.
 4. Open items: **tradebook CSV import: waiting for the user's broker CSV sample (user will give it later; keep on the pending list)**; (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
@@ -58,6 +58,17 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — News freshness + routine-filing filter
+- `ai news` / `ai check` refetch today's NSE filings when the saved copy is older than 15 minutes (`refresh_after`); the evening job stays once a day. Found while answering the user: before, a second run the same day showed the morning copy.
+- Routine filings (investor meets, newspaper copies, shareholder meetings, trading window, depository certificates, ESOP, record dates, monitoring-agency reports; ~40% of filings) are left out of AI prompts, card filing counts and mood ("Trading Window" notices averaged −0.40 mood). Lab NEWS_MOOD_30D block unchanged (keeps lab results comparable). Vector DB discussed: not needed now (prompts ~2–3k tokens, exact SQL retrieval); revisit for full filing PDFs (sqlite-vec).
+
+### 2026-12-14 — L9 trials: first lab CANDIDATE (rising-VIX guard)
+- Pump filter: OOS 13.4%, Sharpe 0.76, DD 32.3% → FAIL (drops real winners too). Breadth guard: 14.6%, 0.80, 39.4% → FAIL. **Rising-VIX guard (no new buys while VIX +20% in 10 days): 18.5%, 1.05, DD 22.0% → all 7 checks pass, CANDIDATE**; helped in 2020 (+19.9 vs +12.3) and 2022 (+3.8 vs −5.1), lost in 2026 (0.0 vs +11.6). Thresholds were fixed before testing. Trials 4/50 this quarter. Lab phase complete.
+
+### 2026-12-14 — ASM/GSM risk rule + docs housekeeping
+- User approved: no new buys of stocks on NSE's ASM/GSM lists that day, for the monthly card (note "Skipped (NSE ASM/GSM surveillance)"), AI picks and AI plan (pool excludes them); held stocks kept (urgent alert already exists); unknown list → nothing skipped + warning. Live only (no list history), backtests unchanged. Rule added to CLAUDE.md §5.
+- BUILD_STEPS: stale early steps (1.3, 3.1–3.3, 4.1, week-1 checklist) ticked with notes; only L9 open (trial results pending).
 
 ### 2026-12-14 — L9 guards + compressed backups
 - L9: `no_pump` filter (one-day jump > 10% + volume > 3x 20-day average + delivery < 30%, flags last 20 days; no delivery data = not flagged) and `market_guard` breadth (< 50% above 200-day average) / vix_rising (VIX +20% in 10 days) as extra no-new-buys days. Commit `8c8c161`. Three real trials running.

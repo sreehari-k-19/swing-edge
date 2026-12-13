@@ -16,7 +16,7 @@ from swing_edge.application.ports.repositories import (
 from swing_edge.application.use_cases.alerts import momentum_ranks
 from swing_edge.application.use_cases.paper import adjusted_closes
 from swing_edge.domain.ai.explainer import Action, LineFacts, explain
-from swing_edge.domain.market.news import NewsItem
+from swing_edge.domain.market.news import NewsItem, material
 from swing_edge.domain.portfolio.momentum import MomentumParams, momentum_scores
 from swing_edge.domain.portfolio.rebalance import RebalanceCard
 
@@ -44,7 +44,7 @@ def card_reasons(
     actions |= dict.fromkeys(card.keeps, Action.KEEP)
     ranks = momentum_ranks(stores.prices, stores.universe, day, params)
     stats = _price_facts(adjusted_closes(stores.prices, set(actions), day), params)
-    news = stores.news.news_for(set(actions), day - timedelta(days=LOOK_DAYS), day)
+    news = material(stores.news.news_for(set(actions), day - timedelta(days=LOOK_DAYS), day))
     events = [
         e
         for e in stores.events.events_between(

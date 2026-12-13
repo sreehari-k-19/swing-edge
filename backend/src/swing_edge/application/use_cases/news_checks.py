@@ -21,6 +21,7 @@ from swing_edge.domain.ai.news_check import (
     build_prompt,
     prompt_hash,
 )
+from swing_edge.domain.market.news import material
 from swing_edge.domain.portfolio.rebalance import RebalanceCard
 
 log = get_logger(__name__)
@@ -61,7 +62,7 @@ def inputs_for(
     today's close, which count as known tomorrow.
     """
     last = day + timedelta(days=1) if live else day
-    news = stores.news.news_for(symbols, day - timedelta(days=NEWS_DAYS), last)
+    news = material(stores.news.news_for(symbols, day - timedelta(days=NEWS_DAYS), last))
     events = stores.events.events_between(day, day + timedelta(days=EVENT_DAYS))
     out = []
     for s in sorted(symbols):

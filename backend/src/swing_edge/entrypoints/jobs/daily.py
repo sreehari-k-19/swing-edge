@@ -201,7 +201,9 @@ def daily_chain(
         return StepOutcome(f"{report.saved} saved, {len(report.failed)} failed")
 
     paper = SqlPaperRepository(sessions)
-    paper_fill, paper_mark, rebalance = paper_steps(prices, universe, indices, paper, messages)
+    paper_fill, paper_mark, rebalance = paper_steps(
+        prices, universe, indices, paper, messages, surveillance=SqlSurveillanceRepository(sessions)
+    )
     stores = AlertStores(
         prices=prices,
         indices=indices,
@@ -247,6 +249,8 @@ def paper_steps(
     indices: SqlIndexRepository,
     paper: SqlPaperRepository,
     messages: list[str] | None,
+    *,
+    surveillance: SqlSurveillanceRepository | None = None,
 ) -> tuple[Step, Step, Step]:
     """Paper fill (next day), equity mark, month-end rebalance card (v2 momentum, Gate C)."""
     outbox = messages if messages is not None else []
@@ -279,6 +283,7 @@ def paper_steps(
             paper=paper,
             params=DEFAULT_MOMENTUM,
             costs=CostModel(),
+            surveillance=surveillance,
         )
         outbox.append(card.text())
         return StepOutcome(f"card {day}: {len(card.sells)} sells, {len(card.buys)} buys")
@@ -383,6 +388,7 @@ def news_steps(
         stores = PickStores(
             prices, universe, SqlIndexRepository(ctx.sessions), repo,
             SqlEventRepository(ctx.sessions), SqlPickListRepository(ctx.sessions),
+            SqlSurveillanceRepository(ctx.sessions),
         )  # fmt: skip
         picks = make_pick_list(latest[0].as_of, stores, pickers, DEFAULT_MOMENTUM)
         if picks is None:
@@ -402,6 +408,7 @@ def news_steps(
         stores = PickStores(
             prices, universe, SqlIndexRepository(ctx.sessions), repo,
             SqlEventRepository(ctx.sessions), SqlPickListRepository(ctx.sessions),
+            SqlSurveillanceRepository(ctx.sessions),
         )  # fmt: skip
         plan = make_plan(
             latest[0].as_of, stores, SqlPlanRepository(ctx.sessions), planners, DEFAULT_MOMENTUM

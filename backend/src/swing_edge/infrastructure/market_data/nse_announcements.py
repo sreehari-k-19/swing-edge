@@ -73,10 +73,21 @@ def _item(row: dict[str, Any]) -> NewsItem | None:
 class NseAnnouncementSource:
     """`NewsSource` over the NSE announcements endpoint, with a polite cache."""
 
-    def __init__(self, fetcher: FileFetcher, cache: RawCache, clock: Clock) -> None:
+    def __init__(
+        self,
+        fetcher: FileFetcher,
+        cache: RawCache,
+        clock: Clock,
+        refresh_after: timedelta | None = None,
+    ) -> None:
+        """`refresh_after`: refetch a window reaching today once its copy is this old.
+
+        None (the evening job) = at most once a day; on-demand commands pass 15 minutes.
+        """
         self._fetcher = fetcher
         self._cache = cache
         self._clock = clock
+        self._refresh_after = refresh_after
 
     def window(self, start: date, end: date) -> list[NewsItem]:
         """All filings announced from `start` to `end` (inclusive)."""
@@ -86,7 +97,8 @@ class NseAnnouncementSource:
         today = market_date(self._clock.now())
         settled = end < today - SETTLED_AFTER
         suffix = f".to{end:%Y%m%d}" + ("" if settled else f".asof{today:%Y%m%d}") + ".json.gz"
-        if (cached := self._cache.read(KIND, start, suffix)) is not None:
+        cached = self._cache.read(KIND, start, suffix)
+        if cached is not None and not self._stale(start, end, suffix, today):
             return gzip.decompress(cached)
         data = self._fetcher.get(announcements_url(start, end))
         if data is None:
@@ -94,3 +106,11 @@ class NseAnnouncementSource:
         parse_announcements(data)  # validate before caching: never cache a broken file
         self._cache.write(KIND, start, suffix, gzip.compress(data))
         return data
+
+    def _stale(self, start: date, end: date, suffix: str, today: date) -> bool:
+        """A copy of a window reaching today, older than `refresh_after`."""
+        if self._refresh_after is None or end < today:
+            return False
+        saved = self._cache.path(KIND, start, suffix).stat().st_mtime
+        age = self._clock.now().timestamp() - saved
+        return age > self._refresh_after.total_seconds()
