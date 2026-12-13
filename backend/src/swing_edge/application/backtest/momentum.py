@@ -44,6 +44,9 @@ class MomentumConfig:
     # Phase 2 re-ranker: per month-end, symbols best first. They rank above every other
     # stock, in this order; the top-n and buffer rules then apply as usual.
     rerank: Mapping[date, Sequence[str]] | None = None
+    # AI strategy lab (ADR 0007): rank by this date x symbol panel instead of momentum.
+    # Top-n, buffer, regime rule, costs and fills stay exactly the same.
+    scores: pd.DataFrame | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,7 +94,10 @@ class _MomentumSim:
     def __init__(self, data: BacktestData, config: MomentumConfig) -> None:
         self.data, self.config = data, config
         closes = pd.DataFrame({s: f["close"] for s, f in data.bars.items()})
-        self.scores = momentum_scores(closes, config.params)
+        if config.scores is not None:
+            self.scores = config.scores.reindex(index=closes.index, columns=closes.columns)
+        else:
+            self.scores = momentum_scores(closes, config.params)
         if config.rerank:
             _apply_rerank(self.scores, config.rerank)
         self.closes = _price_map(data.bars, "close")

@@ -251,7 +251,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-13. Grouped specs score per group only (top-level blocks empty); hash ignores name/idea and block/filter order. 16 tests.
 - [x] **Step L2 — `domain/lab/score.py`** — Done when: MOM_6_1-only spec ranks like `momentum_scores`; no look-ahead test
   - Note: done 2026-12-13. Reuses `stock_feature_panels` (made public in `domain/ai/dataset.py`). A vol group under 50 stocks is z-scored against the whole universe (merge). News and results panels raise `MissingDataError` until loaded. 8 tests.
-- [ ] **Step L3 — `scores` hook in `MomentumConfig`** — Done when: v2-as-spec equity = plain v2 equity
+- [x] **Step L3 — `scores` hook in `MomentumConfig`** — Done when: v2-as-spec equity = plain v2 equity
+  - Note: done 2026-12-13. `MomentumConfig.scores` replaces the momentum panel; `lab_data.lab_inputs_from(BacktestData)` builds lab inputs from the same bars. Test: 30-stock random market, 4 years, equity, costs and exits identical.
 - [ ] **Step L4 — Gate (deflated Sharpe) + walk-forward** — Done when: DSR worked example + gate table tests pass
 - [ ] **Step L5 — Trial log + 50/quarter budget** — Done when: 51st counted trial refused
 - [ ] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
