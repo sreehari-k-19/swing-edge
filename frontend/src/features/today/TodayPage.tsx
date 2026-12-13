@@ -1,4 +1,5 @@
 import { useCard, useHealth, useRegime } from "../../shared/api/hooks";
+import { AiPanel } from "../ai/AiPanel";
 import { AlertsPanel } from "../alerts/AlertsPanel";
 import type { Card } from "../../shared/api/client";
 import { Panel, QueryState } from "../../shared/ui/Panel";
@@ -53,6 +54,9 @@ export function TodayPage() {
           <QueryState isLoading={card.isLoading} error={card.error} empty="No card yet: the first one comes at the next month-end." />
         )}
       </Panel>
+      <div className="md:col-span-2">
+        <AiPanel />
+      </div>
       <div className="md:col-span-2">
         <AlertsPanel />
       </div>

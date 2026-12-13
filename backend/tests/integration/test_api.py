@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from swing_edge.application.ports.repositories import PaperPosition
 from swing_edge.core.config import Settings
+from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
@@ -18,6 +19,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlAlertLog,
     SqlIndexRepository,
     SqlJournalRepository,
+    SqlNewsCheckRepository,
     SqlPaperRepository,
     SqlPriceRepository,
 )
@@ -43,6 +45,8 @@ def test_empty_database(client: TestClient) -> None:
     assert client.get("/paper/equity").json() == []
     assert client.get("/journal/fills").json() == []
     assert client.get("/alerts").json() == []
+    assert client.get("/ai/card").status_code == 404
+    assert client.get("/ai/news/status").json() == {"filings": 0, "scored": 0, "latest": None}
 
 
 def test_with_data(tmp_path: Path) -> None:
@@ -67,6 +71,20 @@ def test_with_data(tmp_path: Path) -> None:
     )
     paper.record_equity(D0, Decimal(100_000), Decimal(90_000))
     SqlJournalRepository(sessions).add_fill(Fill(D0, "ABC", "buy", 100, Decimal("100.1"), D0, "ok"))
+    SqlNewsCheckRepository(sessions).add(
+        NewsCheck(
+            "XYZ",
+            DAYS[-1],
+            Verdict.RISK_FLAG,
+            (RedFlag.PLEDGE,),
+            (),
+            ("pledge up",),
+            0.6,
+            "Promoter pledge rose.",
+            "ollama:qwen3:8b",
+            "h1",
+        )
+    )
     SqlAlertLog(sessions).record(
         [
             Alert(AlertKind.HOLDING_CRASH, DAYS[-1], "ABC", Urgency.URGENT, "ABC fell 12%."),
@@ -101,3 +119,20 @@ def test_with_data(tmp_path: Path) -> None:
         }
     ]  # the 90-day-old alert is outside the default 30 days
     assert len(client.get("/alerts", params={"days": 120}).json()) == 2
+    ai = client.get("/ai/card").json()
+    assert ai["as_of"] == str(DAYS[-1])
+    assert {(r["symbol"], r["action"]) for r in ai["reasons"]} == {("XYZ", "buy"), ("ABC", "keep")}
+    keep = next(r for r in ai["reasons"] if r["symbol"] == "ABC")
+    assert keep["text"].startswith("Keep: momentum rank")
+    assert ai["checks"] == [
+        {
+            "symbol": "XYZ",
+            "verdict": "risk_flag",
+            "red_flags": ["pledge"],
+            "evidence_for": [],
+            "evidence_against": ["pledge up"],
+            "confidence": 0.6,
+            "summary": "Promoter pledge rose.",
+            "model": "ollama:qwen3:8b",
+        }
+    ]

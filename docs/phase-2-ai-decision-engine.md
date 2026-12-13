@@ -129,7 +129,7 @@ New settings in `.env.example`: `SWING_GEMINI_API_KEY`, `SWING_GEMINI_MODEL`.
 5. ✅ **LightGBM re-ranker + purged walk-forward + Gate AI-1 report** (code 2026-12-13; `ai rerank-gate`). **Gate AI-1 FAILED** (2026-12-13): OOS 2019–2026 CAGR 17.2% vs 17.2%, Sharpe 0.99 vs 0.91, max DD 19.7% vs 34.5%, better in 4 of 8 years, 3 of 7 ±20% variants lose. Not used; plain momentum stays. 7 variants logged.
 6. ✅ **News check in shadow mode** (2026-12-13): Gemini first, Ollama (`qwen3:8b`, local) as backup, order in `SWING_LLM_ORDER`; strict Pydantic JSON; cached by prompt hash in `news_checks`; `news_check` step on card days (Telegram text says it changes nothing); `ai check-card` command.
 7. ✅ **Template explainer** (2026-12-13): `domain/ai/explainer.py`, `card_reasons` step after `rebalance`, reasons in `paper card`. Facts: rank of N, 6-1 return, distance from the 52-week high, volatility, filings and FinBERT mood (30 days), next known event. No SHAP (re-ranker not used).
-8. **Dashboard and API**: AI panel (verdicts, sentiment, ranker status).
+8. ✅ **Dashboard and API** (2026-12-13): `/ai/card` (reasons + verdicts), `/ai/news/status`; "Why this card · AI news check" panel on the Today page (verdict label + colour, shadow-mode note, news-data line). Ranker status: not used (Gate AI-1 failed), stated in the docs.
 9. **Gate AI-2 report**: after 6 months of verdicts.
 
 ## Open points (answered 2026-12-13)

@@ -236,10 +236,77 @@
           }
         }
       }
+    },
+    "/ai/card": {
+      "get": {
+        "summary": "Ai Card",
+        "description": "Why the latest card holds what it holds, plus the AI news check (shadow mode).",
+        "operationId": "ai_card_ai_card_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCardOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/news/status": {
+      "get": {
+        "summary": "News Status",
+        "operationId": "news_status_ai_news_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsStatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AiCardOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonOut"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/NewsCheckOut"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "reasons",
+          "checks"
+        ],
+        "title": "AiCardOut"
+      },
       "AlertOut": {
         "properties": {
           "day": {
@@ -522,6 +589,94 @@
         ],
         "title": "JobStep"
       },
+      "NewsCheckOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "verdict": {
+            "type": "string",
+            "title": "Verdict"
+          },
+          "red_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Red Flags"
+          },
+          "evidence_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence For"
+          },
+          "evidence_against": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Against"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "verdict",
+          "red_flags",
+          "evidence_for",
+          "evidence_against",
+          "confidence",
+          "summary",
+          "model"
+        ],
+        "title": "NewsCheckOut"
+      },
+      "NewsStatusOut": {
+        "properties": {
+          "filings": {
+            "type": "integer",
+            "title": "Filings"
+          },
+          "scored": {
+            "type": "integer",
+            "title": "Scored"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filings",
+          "scored",
+          "latest"
+        ],
+        "title": "NewsStatusOut"
+      },
       "PaperStatusOut": {
         "properties": {
           "as_of": {
@@ -586,6 +741,29 @@
           "last_close"
         ],
         "title": "PositionOut"
+      },
+      "ReasonOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "action",
+          "text"
+        ],
+        "title": "ReasonOut"
       },
       "RegimeOut": {
         "properties": {

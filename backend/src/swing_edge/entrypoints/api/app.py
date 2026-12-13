@@ -8,11 +8,14 @@ from datetime import date, timedelta
 from fastapi import FastAPI, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
 
+from swing_edge.application.use_cases.explain_card import ExplainStores, card_reasons
 from swing_edge.application.use_cases.paper import paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.config import Settings
+from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import CardLine
 from swing_edge.entrypoints.api.schemas import (
+    AiCardOut,
     AlertOut,
     CardLineOut,
     CardOut,
@@ -21,18 +24,25 @@ from swing_edge.entrypoints.api.schemas import (
     Health,
     IndexPoint,
     JobStep,
+    NewsCheckOut,
+    NewsStatusOut,
     PaperStatusOut,
     PositionOut,
+    ReasonOut,
     RegimeOut,
 )
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlAlertLog,
+    SqlEventRepository,
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
+    SqlNewsCheckRepository,
+    SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
+    SqlUniverseRepository,
 )
 
 
@@ -40,6 +50,7 @@ def create_app(settings: Settings) -> FastAPI:
     sessions = make_session_factory(make_engine(settings.database_url))
     app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs")
     _routes(app, sessions)
+    _ai_routes(app, sessions)
     return app
 
 
@@ -143,3 +154,49 @@ def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
             )
             for a in SqlAlertLog(sessions).recent(last - timedelta(days=days))
         ]
+
+
+def _ai_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
+    paper, news = SqlPaperRepository(sessions), SqlNewsRepository(sessions)
+    stores = ExplainStores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        news,
+        SqlEventRepository(sessions),
+    )
+    cache: dict[date, list[ReasonOut]] = {}  # reasons are fixed once a card exists
+
+    @app.get("/ai/card", response_model=AiCardOut)
+    def ai_card() -> AiCardOut:
+        """Why the latest card holds what it holds, plus the AI news check (shadow mode)."""
+        latest = paper.latest_card()
+        if latest is None:
+            raise HTTPException(status_code=404, detail="no card yet")
+        card = latest[0]
+        if card.as_of not in cache:
+            reasons = card_reasons(card, stores, DEFAULT_MOMENTUM)
+            actions = {line.symbol: "sell" for line in card.sells}
+            actions |= {line.symbol: "buy" for line in card.buys}
+            actions |= dict.fromkeys(card.keeps, "keep")
+            cache[card.as_of] = [
+                ReasonOut(symbol=s, action=actions[s], text=reasons[s]) for s in actions
+            ]
+        checks = [
+            NewsCheckOut(
+                symbol=c.symbol,
+                verdict=c.verdict.value,
+                red_flags=[f.value for f in c.red_flags],
+                evidence_for=list(c.evidence_for),
+                evidence_against=list(c.evidence_against),
+                confidence=c.confidence,
+                summary=c.summary,
+                model=c.model,
+            )
+            for c in SqlNewsCheckRepository(sessions).for_day(card.as_of)
+        ]
+        return AiCardOut(as_of=card.as_of, reasons=cache[card.as_of], checks=checks)
+
+    @app.get("/ai/news/status", response_model=NewsStatusOut)
+    def news_status() -> NewsStatusOut:
+        filings, scored = news.counts()
+        return NewsStatusOut(filings=filings, scored=scored, latest=news.latest_known())

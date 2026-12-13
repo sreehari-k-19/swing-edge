@@ -266,3 +266,7 @@ class NewsRepository(Protocol):
     def set_sentiment(self, scores: Mapping[str, Sentiment]) -> None:
         """Store sentiment by item uid."""
         ...
+
+    def counts(self) -> tuple[int, int]:
+        """(items stored, items with a sentiment)."""
+        ...

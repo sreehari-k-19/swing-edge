@@ -8,6 +8,8 @@ export type EquityPoint = components["schemas"]["EquityPoint"];
 export type IndexPoint = components["schemas"]["IndexPoint"];
 export type FillRow = components["schemas"]["FillOut"];
 export type AlertRow = components["schemas"]["AlertOut"];
+export type AiCard = components["schemas"]["AiCardOut"];
+export type NewsStatus = components["schemas"]["NewsStatusOut"];
 
 /** Error carrying the HTTP status, so a 404 ("nothing yet") can be shown as an empty state. */
 export class ApiError extends Error {
