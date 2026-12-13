@@ -18,6 +18,7 @@ from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import CardLine
 from swing_edge.domain.risk.costs import CostModel
 from swing_edge.entrypoints.api.schemas import (
+    AdviceGroupOut,
     AiCardOut,
     AiPickListOut,
     AiPickOut,
@@ -32,6 +33,7 @@ from swing_edge.entrypoints.api.schemas import (
     NewsCheckOut,
     NewsStatusOut,
     PaperStatusOut,
+    PickAdviceOut,
     PickPeriodOut,
     PickScorecardOut,
     PositionOut,
@@ -243,6 +245,18 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
                     reasons_against=list(p.reasons_against),
                     risks=list(p.risks),
                     summary=p.summary,
+                    advice=(
+                        PickAdviceOut(
+                            timing=p.advice.timing.value,
+                            timing_why=p.advice.timing_why,
+                            size=p.advice.size.value,
+                            size_why=p.advice.size_why,
+                            stop_idea=p.advice.stop_idea,
+                            hold_idea=p.advice.hold_idea,
+                        )
+                        if p.advice is not None
+                        else None
+                    ),
                 )
                 for p in sorted(latest.picks, key=lambda p: -p.conviction)
             ],
@@ -268,4 +282,13 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
             benchmark_total=(
                 float(card.benchmark.iloc[-1] - 1) if not card.benchmark.empty else None
             ),
+            advice=[
+                AdviceGroupOut(
+                    label=g.label,
+                    count=g.count,
+                    mean_return=g.mean_return,
+                    worst_return=g.worst_return,
+                )
+                for g in card.advice
+            ],
         )

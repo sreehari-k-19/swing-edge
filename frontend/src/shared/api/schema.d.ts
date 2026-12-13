@@ -227,6 +227,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdviceGroupOut */
+        AdviceGroupOut: {
+            /** Label */
+            label: string;
+            /** Count */
+            count: number;
+            /** Mean Return */
+            mean_return: number;
+            /** Worst Return */
+            worst_return: number;
+        };
         /** AiCardOut */
         AiCardOut: {
             /**
@@ -269,6 +280,7 @@ export interface components {
             risks: string[];
             /** Summary */
             summary: string;
+            advice: components["schemas"]["PickAdviceOut"] | null;
         };
         /** AlertOut */
         AlertOut: {
@@ -422,6 +434,21 @@ export interface components {
             /** Positions */
             positions: components["schemas"]["PositionOut"][];
         };
+        /** PickAdviceOut */
+        PickAdviceOut: {
+            /** Timing */
+            timing: string;
+            /** Timing Why */
+            timing_why: string;
+            /** Size */
+            size: string;
+            /** Size Why */
+            size_why: string;
+            /** Stop Idea */
+            stop_idea: string;
+            /** Hold Idea */
+            hold_idea: string;
+        };
         /** PickPeriodOut */
         PickPeriodOut: {
             /**
@@ -454,6 +481,8 @@ export interface components {
             ai_total: number | null;
             /** Benchmark Total */
             benchmark_total: number | null;
+            /** Advice */
+            advice: components["schemas"]["AdviceGroupOut"][];
         };
         /** PositionOut */
         PositionOut: {

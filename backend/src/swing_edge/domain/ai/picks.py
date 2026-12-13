@@ -9,6 +9,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 
 import pandas as pd
 
@@ -37,6 +38,28 @@ class PickFacts:
     next_event: tuple[date, str] | None
 
 
+class TimingHint(StrEnum):
+    NOW = "now"
+    WAIT = "wait"
+
+
+class SizeHint(StrEnum):
+    NORMAL = "normal"
+    SMALLER = "smaller"
+
+
+@dataclass(frozen=True, slots=True)
+class PickAdvice:
+    """ADR 0009 option A: advice shown to the human; never changes the fixed plan."""
+
+    timing: TimingHint
+    timing_why: str
+    size: SizeHint
+    size_why: str
+    stop_idea: str  # in words, never a price
+    hold_idea: str
+
+
 @dataclass(frozen=True, slots=True)
 class AiPick:
     symbol: str
@@ -45,6 +68,7 @@ class AiPick:
     reasons_against: tuple[str, ...]
     risks: tuple[str, ...]
     summary: str
+    advice: PickAdvice | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.conviction <= 1.0:
@@ -67,11 +91,14 @@ class AiPickList:
 
 _RULES = """Rules:
 - Choose only from the stocks listed below. Use only these facts, no outside knowledge.
-- Do not give any quantity, price target or stop: those are fixed by formulas.
+- Do not give any quantity, price target or stop price: those are fixed by formulas.
 - Prefer steady, broad strength; be wary of one-off spikes, very high volatility, many
   negative filings and results due within days.
 - For each pick give reasons for, reasons against, risks, a conviction from 0 to 1 and a
-  one-line summary. Answer with JSON only, matching the schema you were given."""
+  one-line summary.
+- Also give advice for each pick (shown to a human; it never changes the plan): timing
+  "now" or "wait" with why, size "normal" or "smaller" with why, a stop idea in words
+  (no price) and a holding idea. Answer with JSON only, matching the schema you were given."""
 
 
 def _pct(x: float | None) -> str:
@@ -117,6 +144,7 @@ class PickPeriod:
     symbols: tuple[str, ...]
     ret: float  # equal-weight return after round-trip costs
     is_open: bool  # still held (no later list yet): marked at the latest close
+    stock_returns: tuple[tuple[str, float], ...] = ()  # per stock, before costs
 
 
 def scorecard(
@@ -142,7 +170,10 @@ def scorecard(
         valid = [r for r in rets if r is not None]
         if valid:
             ret = sum(valid) / len(valid) - round_trip_cost
-            periods.append(PickPeriod(as_of, fill, exit_day, tuple(symbols), ret, nxt is None))
+            each = tuple((s, r) for s, r in zip(symbols, rets, strict=True) if r is not None)
+            periods.append(
+                PickPeriod(as_of, fill, exit_day, tuple(symbols), ret, nxt is None, each)
+            )
     equity = pd.Series(
         [math.prod(1 + p.ret for p in periods[: i + 1]) for i in range(len(periods))],
         index=[p.exit_day for p in periods],
@@ -201,7 +232,39 @@ def pick_list_text(picks: AiPickList) -> str:
             lines.append(f"    against: {'; '.join(p.reasons_against)}")
         if p.risks:
             lines.append(f"    risks: {'; '.join(p.risks)}")
+        if p.advice is not None:
+            a = p.advice
+            lines.append(
+                f"    AI advice (plan unchanged): timing {a.timing.value} ({a.timing_why}); "
+                f"size {a.size.value} ({a.size_why}); stop idea: {a.stop_idea}; hold: {a.hold_idea}"
+            )
     if not picks.picks:
         lines.append("- The model picked nothing this time.")
     lines.append("AI text can be wrong. Not tested on history. Paper trading only.")
     return "\n".join(lines)
+
+
+@dataclass(frozen=True, slots=True)
+class AdviceGroup:
+    label: str  # e.g. "timing: wait"
+    count: int
+    mean_return: float
+    worst_return: float
+
+
+def advice_summary(lists: Sequence[AiPickList], periods: Sequence[PickPeriod]) -> list[AdviceGroup]:
+    """Per advice value: how the advised stocks did (before costs). Measures option A."""
+    advice = {
+        (pl.as_of, p.symbol): p.advice for pl in lists for p in pl.picks if p.advice is not None
+    }
+    groups: dict[str, list[float]] = {}
+    for period in periods:
+        for symbol, ret in period.stock_returns:
+            a = advice.get((period.as_of, symbol))
+            if a is None:
+                continue
+            groups.setdefault(f"timing: {a.timing.value}", []).append(ret)
+            groups.setdefault(f"size: {a.size.value}", []).append(ret)
+    return [
+        AdviceGroup(label, len(r), sum(r) / len(r), min(r)) for label, r in sorted(groups.items())
+    ]

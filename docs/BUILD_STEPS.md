@@ -266,7 +266,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
 
 ## AI trade plan (ADR 0009)
 
-- [ ] **Step T1 — Advice notes (A)** — Done when: picks carry timing/size/stop/hold notes, stored and shown; formula values unchanged
+- [x] **Step T1 — Advice notes (A)** — Done when: picks carry timing/size/stop/hold notes, stored and shown; formula values unchanged
+  - Note: done 2026-12-13. `PickAdvice` (timing now/wait, size normal/smaller, stop idea in words, hold idea), strict parsing, stored in the list JSON, shown in Telegram/CLI/dashboard. Scorecard measures each advice value (`advice_summary`). Plan values untouched.
 - [ ] **Step T2 — Lab exit/size rules (B)** — Done when: spec has stop %, hold months, size mode; defaults reproduce v2 exactly; trailing stop gap-fill test
 - [ ] **Step T3 — AI full plan model + limits (C)** — Done when: out-of-bounds size/stop/hold/entry rejected; totals ≤ 100%
 - [ ] **Step T4 — Plan simulator + scorecard (C)** — Done when: stop at next open (gap at open), multi-month holds, weights, costs; tested on fixtures

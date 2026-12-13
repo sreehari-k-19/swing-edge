@@ -6,12 +6,12 @@ whole (the caller then tries the next model). Over-long text is cut.
 
 import json
 from collections.abc import Sequence
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from swing_edge.core.errors import DataSourceError
-from swing_edge.domain.ai.picks import AiPick
+from swing_edge.domain.ai.picks import AiPick, PickAdvice, SizeHint, TimingHint
 
 MAX_ITEM = 200
 MAX_ITEMS = 4
@@ -25,6 +25,22 @@ class _Text(BaseModel):
         return [str(i)[:MAX_ITEM] for i in items[:MAX_ITEMS]]
 
 
+class AdviceOut(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    timing: Literal["now", "wait"]
+    timing_why: str = ""
+    size: Literal["normal", "smaller"]
+    size_why: str = ""
+    stop_idea: str = ""
+    hold_idea: str = ""
+
+    @field_validator("timing_why", "size_why", "stop_idea", "hold_idea")
+    @classmethod
+    def _cut(cls, text: str) -> str:
+        return text[:MAX_ITEM]
+
+
 class PickOut(_Text):
     model_config = ConfigDict(extra="ignore")
 
@@ -34,6 +50,7 @@ class PickOut(_Text):
     reasons_against: list[str] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
     summary: str = ""
+    advice: AdviceOut | None = None
 
     @field_validator("symbol")
     @classmethod
@@ -77,8 +94,17 @@ def parse_picks(raw: str, pool: Sequence[str], n: int, model: str) -> tuple[AiPi
             tuple(p.reasons_against),
             tuple(p.risks),
             p.summary,
+            _advice(p.advice),
         )
         for p in out.picks
+    )
+
+
+def _advice(a: AdviceOut | None) -> PickAdvice | None:
+    if a is None:
+        return None
+    return PickAdvice(
+        TimingHint(a.timing), a.timing_why, SizeHint(a.size), a.size_why, a.stop_idea, a.hold_idea
     )
 
 

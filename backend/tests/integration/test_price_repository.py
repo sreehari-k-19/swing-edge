@@ -9,7 +9,7 @@ from sqlalchemy import inspect
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
-from swing_edge.domain.ai.picks import AiPick, AiPickList
+from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
@@ -425,6 +425,10 @@ def test_pick_list_repository(db_url: str) -> None:
     assert repo.get(D0) is None and repo.all() == []
     repo.save(first)
     assert repo.get(D0) == first
+    advice = PickAdvice(TimingHint.WAIT, "results", SizeHint.SMALLER, "volatile", "50 DMA", "1m")
+    advised = AiPickList(D0, None, (AiPick("ABC", 0.5, (), (), (), "x", advice),), "m", "h0")
+    repo.save(advised)
+    assert repo.get(D0) == advised
     rerun = AiPickList(D0, "bullish", (), "gemini:y", "h2")
     repo.save(rerun)  # same day: replaced
     later = AiPickList(D0 + timedelta(days=30), None, (), "m", "h3")

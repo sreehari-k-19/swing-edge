@@ -48,7 +48,8 @@ const RESPONSES: Record<string, [number, unknown]> = {
       model: "ollama:qwen3:8b",
       weight: 0.2,
       picks: [
-        { symbol: "XYZ", conviction: 0.8, reasons_for: ["steady trend"], reasons_against: ["high volatility"], risks: ["results soon"], summary: "Strong and steady." },
+        { symbol: "XYZ", conviction: 0.8, reasons_for: ["steady trend"], reasons_against: ["high volatility"], risks: ["results soon"], summary: "Strong and steady.",
+          advice: { timing: "wait", timing_why: "results in 4 days", size: "smaller", size_why: "volatile", stop_idea: "a close below the 50-day average", hold_idea: "about a month" } },
       ],
     },
   ],
@@ -58,6 +59,7 @@ const RESPONSES: Record<string, [number, unknown]> = {
       periods: [{ as_of: "2026-10-30", fill_day: "2026-11-02", exit_day: "2026-12-01", symbols: ["XYZ"], ret: 0.031, is_open: false }],
       ai_total: 0.031,
       benchmark_total: 0.012,
+      advice: [{ label: "timing: wait", count: 3, mean_return: -0.02, worst_return: -0.09 }],
     },
   ],
   "/api/alerts": [
@@ -118,6 +120,11 @@ test("AI picks page shows the untested banner, picks and scorecard", async () =>
   expect(screen.getByText("high volatility")).toBeInTheDocument();
   expect(await screen.findByText("+1.2%")).toBeInTheDocument();
   expect(screen.getAllByText("+3.1%").length).toBeGreaterThan(0);
+  expect(screen.getByText("AI advice (your plan is unchanged)")).toBeInTheDocument();
+  expect(screen.getByText("Wait")).toBeInTheDocument();
+  expect(screen.getByText("a close below the 50-day average")).toBeInTheDocument();
+  expect(screen.getByText("timing: wait")).toBeInTheDocument();
+  expect(screen.getByText("-9.0%")).toBeInTheDocument();
 });
 
 test("API down shows an alert", async () => {

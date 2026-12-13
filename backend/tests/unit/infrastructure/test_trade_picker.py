@@ -74,3 +74,20 @@ def test_picker_sends_schema() -> None:
     assert picker.name == "fake:1"
     assert [p.symbol for p in picker.pick("facts", POOL, 5)] == ["PQR"]
     assert llm.prompts[0].startswith("facts\n\nJSON schema:")
+
+
+def test_advice_is_optional_and_strict() -> None:
+    advice = {
+        "timing": "wait",
+        "timing_why": "results in 4 days",
+        "size": "smaller",
+        "size_why": "volatile",
+        "stop_idea": "x" * 500,
+        "hold_idea": "1 month",
+    }
+    pick = parse_picks(answer("ABC", advice=advice), POOL, 5, "m")[0]
+    assert pick.advice is not None and pick.advice.timing.value == "wait"
+    assert len(pick.advice.stop_idea) == 200
+    assert parse_picks(answer("ABC"), POOL, 5, "m")[0].advice is None
+    with pytest.raises(DataSourceError):
+        parse_picks(answer("ABC", advice=advice | {"timing": "buy at 432"}), POOL, 5, "m")

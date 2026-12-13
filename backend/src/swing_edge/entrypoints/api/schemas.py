@@ -109,6 +109,22 @@ class NewsStatusOut(BaseModel):
     latest: date | None
 
 
+class PickAdviceOut(BaseModel):
+    timing: str  # now | wait
+    timing_why: str
+    size: str  # normal | smaller
+    size_why: str
+    stop_idea: str
+    hold_idea: str
+
+
+class AdviceGroupOut(BaseModel):
+    label: str
+    count: int
+    mean_return: float
+    worst_return: float
+
+
 class AiPickOut(BaseModel):
     symbol: str
     conviction: float
@@ -116,6 +132,7 @@ class AiPickOut(BaseModel):
     reasons_against: list[str]
     risks: list[str]
     summary: str
+    advice: PickAdviceOut | None  # ADR 0009 A: advice only, the plan is unchanged
 
 
 class AiPickListOut(BaseModel):
@@ -139,3 +156,4 @@ class PickScorecardOut(BaseModel):
     periods: list[PickPeriodOut]
     ai_total: float | None
     benchmark_total: float | None  # Nifty 200 over the same span
+    advice: list[AdviceGroupOut]

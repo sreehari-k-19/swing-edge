@@ -37,6 +37,39 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+type Pick = AiPickList["picks"][number];
+
+function Advice({ advice }: { advice: Pick["advice"] }) {
+  if (!advice) return null;
+  return (
+    <div className="rounded border border-[var(--grid)] p-2 text-sm">
+      <h4 className="mb-1 text-xs font-semibold text-[var(--text-secondary)]">AI advice (your plan is unchanged)</h4>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt className="text-[var(--text-secondary)]">Timing</dt>
+        <dd>
+          <strong>{advice.timing === "wait" ? "Wait" : "Now"}</strong> {advice.timing_why && `- ${advice.timing_why}`}
+        </dd>
+        <dt className="text-[var(--text-secondary)]">Size</dt>
+        <dd>
+          <strong>{advice.size === "smaller" ? "Smaller" : "Normal"}</strong> {advice.size_why && `- ${advice.size_why}`}
+        </dd>
+        {advice.stop_idea && (
+          <>
+            <dt className="text-[var(--text-secondary)]">Stop idea</dt>
+            <dd>{advice.stop_idea}</dd>
+          </>
+        )}
+        {advice.hold_idea && (
+          <>
+            <dt className="text-[var(--text-secondary)]">Hold</dt>
+            <dd>{advice.hold_idea}</dd>
+          </>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 function PickCards({ data }: { data: AiPickList }) {
   return (
     <>
@@ -58,6 +91,7 @@ function PickCards({ data }: { data: AiPickList }) {
               <List title="Why" items={p.reasons_for} />
               <List title="Watch out" items={p.reasons_against} />
               <List title="Risks" items={p.risks} />
+              <Advice advice={p.advice} />
             </article>
           ))}
         </div>
@@ -96,6 +130,31 @@ function Scorecard({ data }: { data: PickScorecard }) {
           ))}
         </tbody>
       </table>
+      {data.advice.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-sm font-semibold">How the AI's advice turned out (before costs)</h3>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-[var(--text-secondary)]">
+                <th className="py-1 pr-3 font-normal">Advice</th>
+                <th className="py-1 pr-3 text-right font-normal">Stocks</th>
+                <th className="py-1 pr-3 text-right font-normal">Average</th>
+                <th className="py-1 text-right font-normal">Worst</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.advice.map((g) => (
+                <tr key={g.label} className="border-t border-[var(--grid)]">
+                  <td className="py-1 pr-3">{g.label}</td>
+                  <td className="py-1 pr-3 text-right tabular-nums">{g.count}</td>
+                  <td className="py-1 pr-3 text-right tabular-nums">{pct(g.mean_return)}</td>
+                  <td className="py-1 text-right tabular-nums">{pct(g.worst_return)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

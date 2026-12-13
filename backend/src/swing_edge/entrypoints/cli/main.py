@@ -634,6 +634,11 @@ def _echo_scorecard(card: PickScorecard) -> None:
     ai = card.equity.iloc[-1] - 1
     bench = card.benchmark.iloc[-1] - 1 if not card.benchmark.empty else float("nan")
     typer.echo(f"AI picks total {ai:+.1%} vs Nifty 200 {bench:+.1%} (after costs; untested).")
+    for g in card.advice:
+        typer.echo(
+            f"  advice {g.label:14s}: {g.count} stocks, mean {g.mean_return:+.1%}, "
+            f"worst {g.worst_return:+.1%} (before costs)"
+        )
 
 
 @ai_app.command("check-card")

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
-from swing_edge.domain.ai.picks import AiPick, AiPickList
+from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
@@ -990,6 +990,7 @@ class SqlPickListRepository:
                     "reasons_against": list(p.reasons_against),
                     "risks": list(p.risks),
                     "summary": p.summary,
+                    "advice": _advice_dict(p.advice),
                 }
                 for p in picks.picks
             ],
@@ -1022,9 +1023,36 @@ def _pick_list(r: AiPickListRow) -> AiPickList:
                 tuple(p["reasons_against"]),
                 tuple(p["risks"]),
                 p["summary"],
+                _advice_from(p.get("advice")),
             )
             for p in r.picks
         ),
         model=r.model,
         prompt_hash=r.prompt_hash,
+    )
+
+
+def _advice_dict(a: PickAdvice | None) -> dict[str, str] | None:
+    if a is None:
+        return None
+    return {
+        "timing": a.timing.value,
+        "timing_why": a.timing_why,
+        "size": a.size.value,
+        "size_why": a.size_why,
+        "stop_idea": a.stop_idea,
+        "hold_idea": a.hold_idea,
+    }
+
+
+def _advice_from(data: dict[str, str] | None) -> PickAdvice | None:
+    if not data:
+        return None
+    return PickAdvice(
+        TimingHint(data["timing"]),
+        data["timing_why"],
+        SizeHint(data["size"]),
+        data["size_why"],
+        data["stop_idea"],
+        data["hold_idea"],
     )

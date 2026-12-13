@@ -24,9 +24,11 @@ from swing_edge.domain.ai.news_check import prompt_hash
 from swing_edge.domain.ai.picks import (
     N_PICKS,
     POOL_SIZE,
+    AdviceGroup,
     AiPickList,
     PickFacts,
     PickPeriod,
+    advice_summary,
     build_picks_prompt,
     scorecard,
 )
@@ -127,6 +129,7 @@ class PickScorecard:
     periods: tuple[PickPeriod, ...]
     equity: pd.Series  # AI picks, starting at 1
     benchmark: pd.Series  # Nifty 200 over the same span, starting at 1
+    advice: tuple[AdviceGroup, ...] = ()  # how each kind of AI advice turned out (option A)
 
 
 def pick_scorecard(stores: PickStores, costs: CostModel, benchmark: str) -> PickScorecard:
@@ -145,7 +148,7 @@ def pick_scorecard(stores: PickStores, costs: CostModel, benchmark: str) -> Pick
     bars = stores.indices.get_bars(benchmark, first, last)
     index = pd.Series([b.close for b in bars], index=[b.trade_date for b in bars], dtype=float)
     bench = index / index.iloc[0] if not index.empty else index
-    return PickScorecard(tuple(periods), equity, bench)
+    return PickScorecard(tuple(periods), equity, bench, tuple(advice_summary(lists, periods)))
 
 
 def _panels(

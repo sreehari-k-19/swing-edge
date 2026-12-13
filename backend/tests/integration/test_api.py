@@ -53,6 +53,7 @@ def test_empty_database(client: TestClient) -> None:
         "periods": [],
         "ai_total": None,
         "benchmark_total": None,
+        "advice": [],
     }
     assert client.get("/ai/news/status").json() == {"filings": 0, "scored": 0, "latest": None}
 

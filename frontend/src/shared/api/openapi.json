@@ -315,6 +315,34 @@
   },
   "components": {
     "schemas": {
+      "AdviceGroupOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "mean_return": {
+            "type": "number",
+            "title": "Mean Return"
+          },
+          "worst_return": {
+            "type": "number",
+            "title": "Worst Return"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "count",
+          "mean_return",
+          "worst_return"
+        ],
+        "title": "AdviceGroupOut"
+      },
       "AiCardOut": {
         "properties": {
           "as_of": {
@@ -423,6 +451,16 @@
           "summary": {
             "type": "string",
             "title": "Summary"
+          },
+          "advice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PickAdviceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -432,7 +470,8 @@
           "reasons_for",
           "reasons_against",
           "risks",
-          "summary"
+          "summary",
+          "advice"
         ],
         "title": "AiPickOut"
       },
@@ -848,6 +887,44 @@
         ],
         "title": "PaperStatusOut"
       },
+      "PickAdviceOut": {
+        "properties": {
+          "timing": {
+            "type": "string",
+            "title": "Timing"
+          },
+          "timing_why": {
+            "type": "string",
+            "title": "Timing Why"
+          },
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "size_why": {
+            "type": "string",
+            "title": "Size Why"
+          },
+          "stop_idea": {
+            "type": "string",
+            "title": "Stop Idea"
+          },
+          "hold_idea": {
+            "type": "string",
+            "title": "Hold Idea"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timing",
+          "timing_why",
+          "size",
+          "size_why",
+          "stop_idea",
+          "hold_idea"
+        ],
+        "title": "PickAdviceOut"
+      },
       "PickPeriodOut": {
         "properties": {
           "as_of": {
@@ -922,13 +999,21 @@
               }
             ],
             "title": "Benchmark Total"
+          },
+          "advice": {
+            "items": {
+              "$ref": "#/components/schemas/AdviceGroupOut"
+            },
+            "type": "array",
+            "title": "Advice"
           }
         },
         "type": "object",
         "required": [
           "periods",
           "ai_total",
-          "benchmark_total"
+          "benchmark_total",
+          "advice"
         ],
         "title": "PickScorecardOut"
       },

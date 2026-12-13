@@ -7,7 +7,11 @@ from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.ai.picks import (
     AiPick,
     AiPickList,
+    PickAdvice,
     PickFacts,
+    SizeHint,
+    TimingHint,
+    advice_summary,
     build_picks_prompt,
     pick_list_text,
     scorecard,
@@ -106,3 +110,48 @@ def test_pick_list_text_is_labelled_untested() -> None:
     assert "for: strong trend" in text and "against: very volatile" in text
     empty = pick_list_text(AiPickList(D, None, (), "m", "h"))
     assert "picked nothing" in empty and empty.endswith("Paper trading only.")
+
+
+def advised(symbol: str, timing: TimingHint, size: SizeHint) -> AiPick:
+    a = PickAdvice(
+        timing, "results soon", size, "volatile", "a close below the 50-day average", "1 month"
+    )
+    return AiPick(symbol, 0.6, (), (), (), "ok", a)
+
+
+def test_advice_text_and_summary() -> None:
+    lst = AiPickList(D, "bullish", (advised("A", TimingHint.WAIT, SizeHint.SMALLER),), "m", "h")
+    text = pick_list_text(lst)
+    assert "AI advice (plan unchanged): timing wait (results soon); size smaller (volatile)" in text
+    assert "stop idea: a close below the 50-day average" in text
+    dd = days(90)
+    opens = pd.DataFrame({"A": 100.0, "B": 100.0}, index=dd)
+    t1, t2 = dd[10], dd[40]
+    opens.loc[dd[11] :, "A"] = 100.0
+    opens.loc[dd[41] :, "A"] = 90.0  # the "wait" stock fell 10% in the first month
+    opens.loc[dd[41] :, "B"] = 105.0
+    lists = [
+        AiPickList(
+            t1,
+            None,
+            (
+                advised("A", TimingHint.WAIT, SizeHint.SMALLER),
+                advised("B", TimingHint.NOW, SizeHint.NORMAL),
+            ),
+            "m",
+            "h1",
+        ),
+        AiPickList(t2, None, (advised("B", TimingHint.NOW, SizeHint.NORMAL),), "m", "h2"),
+    ]
+    periods, _ = scorecard(
+        [(pl.as_of, tuple(p.symbol for p in pl.picks)) for pl in lists],
+        opens,
+        opens,
+        dd,
+        round_trip_cost=0.0,
+    )
+    assert dict(periods[0].stock_returns) == pytest.approx({"A": -0.10, "B": 0.05})
+    by = {g.label: g for g in advice_summary(lists, periods)}
+    assert by["timing: wait"].mean_return == pytest.approx(-0.10) and by["timing: wait"].count == 1
+    assert by["size: normal"].count == 2  # B in both lists
+    assert by["size: smaller"].worst_return == pytest.approx(-0.10)
