@@ -16,6 +16,7 @@ from swing_edge.application.use_cases.strategy_lab import (
     LabSources,
     TrialRequest,
     lab_inputs_for,
+    report_markdown,
     run_lab_trial,
 )
 from swing_edge.core.clock import SystemClock, market_date
@@ -188,6 +189,16 @@ def _run(
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     _echo_report(report)
+    path = _save_report(report)
+    typer.echo(f"Report: {path}")
+
+
+def _save_report(report: LabReport) -> Path:
+    folder = get_settings().data_dir / "lab" / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{report.key}-{report.trial.run_at:%Y%m%d-%H%M%S}.md"
+    path.write_text(report_markdown(report))
+    return path
 
 
 def _index(indices: SqlIndexRepository, name: str, start: date, end: date) -> pd.Series:

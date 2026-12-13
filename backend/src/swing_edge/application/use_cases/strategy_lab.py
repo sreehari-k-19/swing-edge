@@ -5,7 +5,7 @@ Nothing here writes cards, signals, alerts or journal rows.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -19,6 +19,7 @@ from swing_edge.application.ports.repositories import EventRepository, NewsRepos
 from swing_edge.application.use_cases.lab_trials import trial_counts, trials_used
 from swing_edge.core.errors import MissingDataError
 from swing_edge.domain.journal.stats import max_drawdown
+from swing_edge.domain.lab.report import YearRow, trial_report
 from swing_edge.domain.lab.score import LabInputs
 from swing_edge.domain.lab.spec import Block, Filter, StrategySpec, spec_hash
 from swing_edge.domain.lab.trials import LabTrial, TrialSource, quarter_start
@@ -45,6 +46,7 @@ class LabReport:
     checks: tuple[GateCheck, ...]
     trial: LabTrial
     used: tuple[int, int]  # (counted this quarter, budget)
+    benchmark_oos: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
 
     @property
     def passed(self) -> bool:
@@ -153,4 +155,28 @@ def run_lab_trial(
         verdict,
     )  # fmt: skip
     log.append(trial)
-    return LabReport(spec, key, result, checks, trial, trials_used(log, request.today))
+    bench_oos = benchmark.loc[result.oos.index[0] : result.oos.index[-1]]
+    return LabReport(spec, key, result, checks, trial, trials_used(log, request.today), bench_oos)
+
+
+def report_markdown(report: LabReport) -> str:
+    """The trial report (L8) as Markdown."""
+    years = [
+        YearRow(w.test_year, w.chosen, w.spec_return, w.v2_return) for w in report.result.windows
+    ]
+    stats = (
+        portfolio_stats(report.result.oos),
+        portfolio_stats(report.result.v2_oos),
+        portfolio_stats(report.benchmark_oos),
+    )
+    return trial_report(
+        report.spec,
+        report.key,
+        run_at=report.trial.run_at,
+        source=report.trial.source_detail,
+        years=years,
+        stats=stats,
+        checks=report.checks,
+        verdict=report.trial.verdict,
+        used=report.used,
+    )

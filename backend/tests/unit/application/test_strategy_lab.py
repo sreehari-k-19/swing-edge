@@ -11,6 +11,7 @@ from swing_edge.application.use_cases.strategy_lab import (
     TrialRequest,
     lab_inputs_for,
     news_mood_panel,
+    report_markdown,
     results_soon_panel,
     run_lab_trial,
 )
@@ -113,6 +114,9 @@ def test_baseline_trial_is_logged_not_counted(tmp_path: Path) -> None:
     )
     assert manual.trial.counted and manual.used == (1, 50) and manual.trial.verdict == "fail"
     assert [t.source for t in st.log.all()] == [TrialSource.BASELINE, TrialSource.MANUAL]
+    text = report_markdown(manual)
+    assert text.startswith("# Lab trial: Momentum v2") and "**FAIL**" in text
+    assert "| 2023 |" in text and "| Nifty 200 |" in text
 
 
 def test_over_budget_refused_before_running(tmp_path: Path) -> None:
