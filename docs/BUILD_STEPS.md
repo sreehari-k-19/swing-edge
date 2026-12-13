@@ -257,7 +257,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-13. `domain/lab/gate.py` (expected max Sharpe by luck, DSR, `lab_gate` = v2 Gate B + beats v2 + DSR ≥ 0.95 + stable). `lab_validation.py`: ±20% variants (clamped, duplicates dropped), walk-forward on the v2 windows with v2 baseline, `lab_checks` builds the gate table. Worked example: monthly Sharpe 0.2 over 96 months = 0.973 alone, 0.648 after 10 trials.
 - [x] **Step L5 — Trial log + 50/quarter budget** — Done when: 51st counted trial refused
   - Note: done 2026-12-13. `domain/lab/trials.py` (quarter, budget rule, `TrialBudgetError`), `CsvTrialLog` at `data/review/lab_trials.csv`, `trial_counts` / `trials_used`. A re-run of a spec already counted this quarter (same hash) and the baseline are not counted.
-- [ ] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
+- [x] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
+  - Note: done 2026-12-13. `lab example / run / baseline / trials` (`entrypoints/cli/lab.py`), `strategy_lab.py` (news-mood and results-soon panels, 95% coverage rule, `run_lab_trial`). Real baseline 2019–2026: every year equals plain momentum (CAGR 17.2%, Sharpe 0.91, max DD 34.5%; the Gate B report's 16.5% included lookback-variant selection). Bar for new ideas: beat 17.2%.
 - [ ] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
 - [ ] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end
 

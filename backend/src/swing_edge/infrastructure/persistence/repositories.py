@@ -885,6 +885,15 @@ class SqlNewsRepository:
             total, scored = session.execute(query).one()
         return int(total), int(scored)
 
+    def score_frame(self, start: date, end: date) -> pd.DataFrame:
+        t = NewsRow
+        query = select(t.known_from, t.symbol, t.sentiment_score).where(
+            t.known_from.between(start, end), t.sentiment_score.is_not(None)
+        )
+        with self._sessions() as session:
+            rows = session.execute(query).all()
+        return pd.DataFrame(rows, columns=["known_from", "symbol", "score"])
+
     def _items(self, query: Any) -> list[NewsItem]:
         with self._sessions() as session:
             rows = session.scalars(query).all()

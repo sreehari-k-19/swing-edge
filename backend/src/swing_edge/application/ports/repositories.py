@@ -270,3 +270,7 @@ class NewsRepository(Protocol):
     def counts(self) -> tuple[int, int]:
         """(items stored, items with a sentiment)."""
         ...
+
+    def score_frame(self, start: date, end: date) -> pd.DataFrame:
+        """Scored items known in [start, end]: columns known_from, symbol, score."""
+        ...

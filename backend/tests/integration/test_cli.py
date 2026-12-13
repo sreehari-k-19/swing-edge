@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from typer.testing import CliRunner
 
 from swing_edge.core.config import get_settings
 from swing_edge.core.errors import DataSourceError
+from swing_edge.domain.lab.spec import spec_from_dict
 from swing_edge.entrypoints.cli import main as cli_main
 from swing_edge.entrypoints.cli.main import app
 from swing_edge.entrypoints.jobs import daily as daily_job
@@ -274,3 +276,22 @@ def test_paper_commands(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert "No AI pick lists to score" in runner.invoke(app, ["ai", "picks", "--score"]).output
     quiet = runner.invoke(app, ["morning"])
     assert quiet.exit_code == 0 and "No pending card" in quiet.output
+
+
+def test_lab_commands_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SWING_DATA_DIR", str(tmp_path / "data"))
+    get_settings.cache_clear()
+    runner = CliRunner()
+    runner.invoke(app, ["db", "upgrade"])
+    example = runner.invoke(app, ["lab", "example"])
+    assert example.exit_code == 0
+    assert spec_from_dict(json.loads(example.output)).name == "Calm momentum"
+    assert "No lab trials yet" in runner.invoke(app, ["lab", "trials"]).output
+    bad = tmp_path / "bad.json"
+    bad.write_text('{"name": "x", "blocks": [{"block": "nope", "weight": 1}]}')
+    result = runner.invoke(app, ["lab", "run", str(bad)])
+    assert result.exit_code == 1 and "Bad spec file" in result.output
+    good = tmp_path / "good.json"
+    good.write_text(example.output)
+    nodata = runner.invoke(app, ["lab", "run", str(good)])
+    assert nodata.exit_code == 1 and "No price data" in nodata.output

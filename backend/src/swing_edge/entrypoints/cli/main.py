@@ -100,6 +100,7 @@ from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
+from swing_edge.entrypoints.cli.lab import lab_app
 from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
@@ -163,6 +164,7 @@ app.add_typer(data_app, name="data")
 app.add_typer(signals_app, name="signals")
 backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
 app.add_typer(backtest_app, name="backtest")
+app.add_typer(lab_app, name="lab")
 ai_app = typer.Typer(
     help="Phase 2 AI tools (optional `ai` group: make setup-ai).", no_args_is_help=True
 )
