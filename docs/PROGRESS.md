@@ -21,7 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **Paper trading: deferred by the user** until all features are complete (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). Next: T4–T5 (ADR 0009), then L7–L8. T1–T3 done. Research only; does not delay paper trading.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). Next: T5 (ADR 0009 wiring + dashboard), then L7–L9. T1–T4 done. Research only; does not delay paper trading.
 4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
@@ -58,6 +58,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — T4: AI plan simulator + scorecard
+- Pure simulator with stops (gap fills at the open), 1–3 month holds, weights and costs; `make_plan` and `plan_scorecard` use cases. L9 ideas spelled out (pump filter = big one-day jump + volume burst + low delivery; market-fall early warning = falling breadth / rising VIX added to the weak-market rule). Commit before: `a74500e` (T3).
 
 ### 2026-12-14 — Lab trial 1: v2 + 20% trailing stop = FAIL
 - OOS 2019–2026: CAGR 13.2% vs v2 17.2%, Sharpe 0.78 vs 0.91, max DD 24.8% vs 34.5%, profitable 5/8. 2020: −1.0% vs +12.3% (stopped out in the COVID crash, missed the rebound). Fails excess, Sharpe, years, beats-v2, stability. Trials used 1/50 this quarter. User asked about fake-bullish moves and market-fall prediction: guards exist (liquidity, ASM/GSM/ban alerts, regime rule, 6-1 skip, AI one-off-spike flag); proposed lab tests: low-delivery pump filter, breadth/VIX-trend regime, ASM/GSM exclusion (live only).

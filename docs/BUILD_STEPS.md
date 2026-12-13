@@ -262,8 +262,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
 - [ ] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
 - [ ] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end
 - [ ] **Step L9 — Guard ideas (user, 2026-12-14)**, each as lab blocks/filters, judged by the lab gate:
-  - Pump filter: drop stocks whose recent rise came with low delivery % (delivery history from 2015) or a single huge one-day jump
-  - Earlier market-risk signal: breadth (share of the universe above its 200-day average) or a rising VIX added to the weak-market rule
+  - Pump filter: drop stocks whose recent rise shows the pump pattern: a big one-day jump, a volume burst (volume many times its 20-day average) and low delivery % (mostly same-day trading); delivery history from 2015
+  - Market-fall early warning: breadth (share of the universe above its 200-day average) falling, or VIX rising, added to the weak-market rule; tested on 2019–2026 like any rule (not a crash forecast)
   - ASM/GSM exclusion at buy time: live only (NSE has no history of the lists), so not testable; decide separately
 
 ---
@@ -276,7 +276,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-14. `MomentumConfig.stop_pct / rebalance_every / size_mode`; spec `stop_pct` (10–30%), `hold_months` (1–3), `size_mode` (equal | inverse_vol); new fields enter the hash only when not default (baseline hash unchanged). Tests: gap below the stop fills at the open; defaults identical; 2-month hold trades less; inverse-vol falls back to equal until 60 days of history. First real trial: v2 + 20% trailing stop (`data/lab/ideas/v2_stop20.json`).
 - [x] **Step T3 — AI full plan model + limits (C)** — Done when: out-of-bounds size/stop/hold/entry rejected; totals ≤ 100%
   - Note: done 2026-12-14. `domain/ai/plan.py` (PlanLine, AiPlan, Entry next_open | skip, limits, `stop_price` by formula rounded down to 5 paise, prompt, text), strict `parse_plan` / `LlmTradePlanner` (any break rejects the whole answer, never clipped), `TradePlanner` / `PlanRepository` ports.
-- [ ] **Step T4 — Plan simulator + scorecard (C)** — Done when: stop at next open (gap at open), multi-month holds, weights, costs; tested on fixtures
+- [x] **Step T4 — Plan simulator + scorecard (C)** — Done when: stop at next open (gap at open), multi-month holds, weights, costs; tested on fixtures
+  - Note: done 2026-12-14. `domain/ai/plan_sim.py` (fixed stop below the fill, sell at the next open on a close below it; hold to the first plan fill ≥ N months later; weights of current value capped by cash; held stocks not bought twice; open positions marked at the last close) and `application/use_cases/ai_plans.py` (`make_plan`, `plan_scorecard` vs Nifty 200). SQL storage comes in T5.
 - [ ] **Step T5 — Wiring + dashboard (C)** — Done when: `ai plan --make/--score`, month-end step, API, dashboard section
 
 ---
