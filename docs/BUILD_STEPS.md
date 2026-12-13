@@ -255,7 +255,8 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
   - Note: done 2026-12-13. `MomentumConfig.scores` replaces the momentum panel; `lab_data.lab_inputs_from(BacktestData)` builds lab inputs from the same bars. Test: 30-stock random market, 4 years, equity, costs and exits identical.
 - [x] **Step L4 — Gate (deflated Sharpe) + walk-forward** — Done when: DSR worked example + gate table tests pass
   - Note: done 2026-12-13. `domain/lab/gate.py` (expected max Sharpe by luck, DSR, `lab_gate` = v2 Gate B + beats v2 + DSR ≥ 0.95 + stable). `lab_validation.py`: ±20% variants (clamped, duplicates dropped), walk-forward on the v2 windows with v2 baseline, `lab_checks` builds the gate table. Worked example: monthly Sharpe 0.2 over 96 months = 0.973 alone, 0.648 after 10 trials.
-- [ ] **Step L5 — Trial log + 50/quarter budget** — Done when: 51st counted trial refused
+- [x] **Step L5 — Trial log + 50/quarter budget** — Done when: 51st counted trial refused
+  - Note: done 2026-12-13. `domain/lab/trials.py` (quarter, budget rule, `TrialBudgetError`), `CsvTrialLog` at `data/review/lab_trials.csv`, `trial_counts` / `trials_used`. A re-run of a spec already counted this quarter (same hash) and the baseline are not counted.
 - [ ] **Step L6 — CLI `lab run / trials / baseline`** — Done when: real baseline matches v2 Gate B numbers
 - [ ] **Step L7 — LLM proposer (Gemini → Ollama)** — Done when: recorded-response tests; LLM down → clear message
 - [ ] **Step L8 — Trial report + docs** — Done when: user ran one idea end to end

@@ -9,6 +9,7 @@ import pandas as pd
 from swing_edge.domain.ai.news_check import NewsCheck, NewsCheckInput
 from swing_edge.domain.ai.picks import AiPick, AiPickList
 from swing_edge.domain.ai.ranker import RankerParams
+from swing_edge.domain.lab.trials import LabTrial
 
 
 class Ranker(Protocol):
@@ -62,5 +63,19 @@ class PickListRepository(Protocol):
     def get(self, as_of: date) -> AiPickList | None: ...
 
     def all(self) -> list[AiPickList]:
+        """Oldest first."""
+        ...
+
+
+class TrialLog(Protocol):
+    """Every lab run, counted or not (ADR 0007)."""
+
+    def append(self, trial: LabTrial) -> None: ...
+
+    def counted_since(self, day: date) -> set[str]:
+        """Spec hashes of counted trials run on or after `day` (UTC date)."""
+        ...
+
+    def all(self) -> list[LabTrial]:
         """Oldest first."""
         ...

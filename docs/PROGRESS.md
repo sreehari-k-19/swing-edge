@@ -21,7 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **Paper trading: deferred by the user** until all features are complete (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L4 done (open points, spec, scores, backtest hook, gate + walk-forward). Next: L5 (trial log + 50 per quarter budget). Research only; does not delay paper trading.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L5 done (open points, spec, scores, backtest hook, gate + walk-forward, trial log + budget). Next: L6 (CLI `lab run / trials / baseline` + real baseline), then T1–T5 (ADR 0009), then L7–L8. Research only; does not delay paper trading.
 4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
@@ -58,6 +58,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Lab L5: trial log + budget
+- CSV trial log, 50 counted trials per calendar quarter (`TrialBudgetError` on the 51st); re-runs of the same spec hash and the baseline are free. Commits: `c4a981b` (L4), `a5a7f4c` (ADR 0009).
 
 ### 2026-12-13 — ADR 0009: AI advice (A), lab exit/size rules (B), AI full plan (C)
 - User chose all three. C limits (user): size 5–30% (total ≤ 100%), stop 10–25% below entry, hold 1–3 months (month-end exits), entry = next open or skip; limit-price entries wait for the live price API the user will add later. CLAUDE.md §5 has a scoped exception for the separate "AI full plan" list. Steps T1–T5 in BUILD_STEPS. Lab L4 done but not committed yet.
