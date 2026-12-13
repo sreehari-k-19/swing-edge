@@ -70,3 +70,11 @@ class FillOut(BaseModel):
 class IndexPoint(BaseModel):
     day: date
     close: float
+
+
+class AlertOut(BaseModel):
+    day: date
+    kind: str
+    symbol: str | None
+    urgency: str  # info | important | urgent
+    text: str

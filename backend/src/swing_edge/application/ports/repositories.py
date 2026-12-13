@@ -8,6 +8,7 @@ from typing import Protocol
 
 import pandas as pd
 
+from swing_edge.domain.alerts.rules import Alert
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent
@@ -232,3 +233,15 @@ class JournalRepository(Protocol):
     def add_fill(self, fill: Fill) -> None: ...
 
     def fills(self) -> list[Fill]: ...
+
+
+class AlertLog(Protocol):
+    def record(self, alerts: Sequence[Alert]) -> None: ...
+
+    def last_sent(self, since: date) -> dict[tuple[str, str | None], tuple[date, int]]:
+        """Newest (day, level) per alert key sent on or after `since`."""
+        ...
+
+    def recent(self, since: date) -> list[Alert]:
+        """Alerts sent on or after `since`, newest first."""
+        ...

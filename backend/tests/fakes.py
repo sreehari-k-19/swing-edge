@@ -5,6 +5,7 @@ from datetime import date
 
 import pandas as pd
 
+from swing_edge.domain.alerts.rules import Alert
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
 from swing_edge.domain.market.models import Candle, IndexBar
 
@@ -154,3 +155,33 @@ class MemorySymbols:
 
     def isins(self) -> dict[str, str | None]:
         return dict(self.map)
+
+
+class MemorySurveillance:
+    def __init__(self, by_day: dict[date, set[str]] | None = None) -> None:
+        self.by_day = by_day or {}
+
+    def replace_day(self, as_of: date, entries: Sequence[object]) -> int:
+        raise NotImplementedError
+
+    def symbols_on(self, day: date) -> set[str] | None:
+        known = [d for d in self.by_day if d <= day]
+        return set(self.by_day[max(known)]) if known else None
+
+
+class MemoryAlertLog:
+    def __init__(self) -> None:
+        self.sent: list[Alert] = []
+
+    def record(self, alerts: Sequence[Alert]) -> None:
+        self.sent.extend(alerts)
+
+    def last_sent(self, since: date) -> dict[tuple[str, str | None], tuple[date, int]]:
+        out: dict[tuple[str, str | None], tuple[date, int]] = {}
+        for a in sorted(self.sent, key=lambda a: a.day):
+            if a.day >= since:
+                out[a.key] = (a.day, a.level)
+        return out
+
+    def recent(self, since: date) -> list[Alert]:
+        return sorted((a for a in self.sent if a.day >= since), key=lambda a: a.day, reverse=True)
