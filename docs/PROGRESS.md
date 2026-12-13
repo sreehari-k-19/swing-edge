@@ -21,7 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
+4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
 
@@ -57,6 +57,12 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Cleanup + on-demand news tools (branch `chore-cleanup`)
+- Migration `682e52dd0b76`: names the unnamed `signals` unique constraint on older DBs (no-op on fresh ones); real DB now drift-free.
+- Gap review with filings evidence: 17 unclear gaps touch universe stocks. User approved: manual `demerger` QUESS 2025-04-30, STAR 2024-12-20, HERCULES 2024-10-25 and `special_dividend` ASTERDM 2024-04-23 (new action kinds); `data/manual/confirmed_gaps.csv` = IIFL, PAYTM (RBI actions), WENDT kept as real moves. Re-adjusted: 1,547 actions, 646 gaps left to review. Unadjusted gaps can only make results look worse.
+- FinBERT now scores newest first (restarted). New `ai news SYMBOL` (fetch + score + 30-day list, ~11 s) and `ai check SYMBOL` (live facts incl. after-close filings, ~36 s with Ollama). `/ai/card` shows only the card's own checks. Test DB copy deleted. 540 tests.
+- Decisions explained to the user: keep 2016+ news (needed to walk-forward-test mood); plain SQLite, not a vector DB (exact symbol + date lookups, point-in-time).
 
 ### 2026-12-13 — Phase 2 step 8: AI in the API and dashboard
 - `/ai/card` (reasons per line + shadow-mode verdicts, reasons cached per card day), `/ai/news/status` (filings, scored, latest). `NewsRepository.counts()`.

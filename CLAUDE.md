@@ -99,7 +99,9 @@ cd backend && uv run swing-edge data events  # results, board meetings, ex-dates
 cd backend && uv run swing-edge data fundamentals  # weekly snapshot
 cd backend && uv run swing-edge data news --start 2016-01-01  # NSE filings as news (resumable)
 make setup-ai   # optional AI libraries (torch, transformers); make check-ai runs real-model tests
-cd backend && uv run --group ai swing-edge ai sentiment  # FinBERT on unscored news (resumable)
+cd backend && uv run --group ai swing-edge ai sentiment  # FinBERT on unscored news, newest first (resumable)
+cd backend && uv run --group ai swing-edge ai news INFY   # one stock: latest filings + mood (informs only)
+cd backend && uv run --group ai swing-edge ai check INFY  # one stock: AI news check (informs only)
 cd backend && uv run swing-edge ai dataset --start 2016-01-01 --end 2026-11-30  # re-ranker training rows
 cd backend && uv run --group ai swing-edge ai rerank-gate --start 2016-01-01 --end 2026-11-30  # Gate AI-1
 # torch (FinBERT) and LightGBM must never load in the same process on macOS (OpenMP clash).

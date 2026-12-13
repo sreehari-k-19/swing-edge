@@ -24,8 +24,9 @@ class Repo:
         self.items = [item(i) for i in range(n)]
         self.scores: dict[str, Sentiment] = {}
 
-    def unscored(self, limit: int) -> list[NewsItem]:
-        return [i for i in self.items if i.uid not in self.scores][:limit]
+    def unscored(self, limit: int, symbols: object = None) -> list[NewsItem]:
+        todo = [i for i in self.items if i.uid not in self.scores]
+        return todo[::-1][:limit]  # newest first
 
     def set_sentiment(self, scores: Mapping[str, Sentiment]) -> None:
         self.scores.update(scores)

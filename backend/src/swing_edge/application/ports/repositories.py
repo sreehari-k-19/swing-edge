@@ -259,8 +259,8 @@ class NewsRepository(Protocol):
 
     def latest_known(self) -> date | None: ...
 
-    def unscored(self, limit: int) -> list[NewsItem]:
-        """Up to `limit` items without a sentiment yet, oldest first."""
+    def unscored(self, limit: int, symbols: Set[str] | None = None) -> list[NewsItem]:
+        """Up to `limit` items without a sentiment yet, newest first (recent news matters most)."""
         ...
 
     def set_sentiment(self, scores: Mapping[str, Sentiment]) -> None:

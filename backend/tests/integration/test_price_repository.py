@@ -383,7 +383,8 @@ def test_news_repository(db_url: str) -> None:
     assert repo.news_for(None, D0, D0) == [morning]
     assert repo.news_for({"XYZ"}, D0, D0 + timedelta(days=1)) == [evening]
     assert repo.latest_known() == D0 + timedelta(days=1)
-    assert [i.uid for i in repo.unscored(10)] == ["nse:1", "nse:2"]
+    assert [i.uid for i in repo.unscored(10)] == ["nse:2", "nse:1"]  # newest first
+    assert [i.uid for i in repo.unscored(10, {"ABC"})] == ["nse:1"]
     repo.set_sentiment({"nse:1": Sentiment(SentimentLabel.POSITIVE, 0.8)})
     assert [i.uid for i in repo.unscored(10)] == ["nse:2"]
 

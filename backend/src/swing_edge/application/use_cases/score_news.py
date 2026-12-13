@@ -1,5 +1,6 @@
 """Use case: FinBERT sentiment for stored news (Phase 2 AI plan, step 3)."""
 
+from collections.abc import Set
 from dataclasses import dataclass
 
 from swing_edge.application.ports.market_data import SentimentScorer
@@ -15,13 +16,16 @@ class SentimentReport:
 
 
 def score_news(
-    repo: NewsRepository, scorer: SentimentScorer, limit: int | None = None
+    repo: NewsRepository,
+    scorer: SentimentScorer,
+    limit: int | None = None,
+    symbols: Set[str] | None = None,
 ) -> SentimentReport:
-    """Score unscored items, oldest first, saving after each chunk (safe to stop and resume)."""
+    """Score unscored items, newest first, saving after each chunk (safe to stop and resume)."""
     scored = 0
     while limit is None or scored < limit:
         size = CHUNK if limit is None else min(CHUNK, limit - scored)
-        items = repo.unscored(size)
+        items = repo.unscored(size, symbols)
         if not items:
             break
         results = scorer.score([sentiment_text(i) for i in items])

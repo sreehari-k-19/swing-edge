@@ -193,6 +193,7 @@ def _ai_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
                 model=c.model,
             )
             for c in SqlNewsCheckRepository(sessions).for_day(card.as_of)
+            if c.symbol in {line.symbol for line in card.buys}  # not ad-hoc `ai check` runs
         ]
         return AiCardOut(as_of=card.as_of, reasons=cache[card.as_of], checks=checks)
 
