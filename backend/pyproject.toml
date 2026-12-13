@@ -25,6 +25,7 @@ dependencies = [
 
 [dependency-groups]
 ai = [
+    "lightgbm>=4.5",
     "torch>=2.5",
     "transformers>=4.46",
 ]

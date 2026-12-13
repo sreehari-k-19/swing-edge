@@ -41,6 +41,9 @@ class MomentumConfig:
     enforce_brake: bool = False
     half_at: float = 0.10
     cash_at: float = BRAKE_LEVEL
+    # Phase 2 re-ranker: per month-end, symbols best first. They rank above every other
+    # stock, in this order; the top-n and buffer rules then apply as usual.
+    rerank: Mapping[date, Sequence[str]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +92,8 @@ class _MomentumSim:
         self.data, self.config = data, config
         closes = pd.DataFrame({s: f["close"] for s, f in data.bars.items()})
         self.scores = momentum_scores(closes, config.params)
+        if config.rerank:
+            _apply_rerank(self.scores, config.rerank)
         self.closes = _price_map(data.bars, "close")
         self.opens = _price_map(data.bars, "open")
         self.cash = config.capital
@@ -225,3 +230,16 @@ def _price_map(bars: Mapping[str, pd.DataFrame], column: str) -> dict[str, dict[
             d: to_decimal(float(v)) for d, v in zip(frame.index, values, strict=True) if pd.notna(v)
         }
     return out
+
+
+RERANK_TOP = 1e9  # above any real momentum score
+
+
+def _apply_rerank(scores: pd.DataFrame, order: Mapping[date, Sequence[str]]) -> None:
+    for day, symbols in order.items():
+        if day not in scores.index:
+            continue
+        for i, s in enumerate(symbols):
+            # only stocks momentum can rank (enough history), as in the training data
+            if s in scores.columns and pd.notna(scores.at[day, s]):
+                scores.at[day, s] = RERANK_TOP - i

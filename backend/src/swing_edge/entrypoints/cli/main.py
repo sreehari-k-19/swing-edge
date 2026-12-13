@@ -1,9 +1,11 @@
 """`swing-edge` command line. Commands parse input, call one function, report the result."""
 
+import csv
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated
 
 import pandas as pd
@@ -19,6 +21,11 @@ from swing_edge.application.backtest.momentum_validation import (
     run_on,
 )
 from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
+from swing_edge.application.backtest.rerank_validation import (
+    RerankResult,
+    better_years,
+    variant_results,
+)
 from swing_edge.application.backtest.study import run_study
 from swing_edge.application.backtest.walk_forward import (
     stability,
@@ -51,6 +58,7 @@ from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import Settings, get_settings
 from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.ai.ranker import DEFAULT_RANKER, gate_ai1, ranker_variants
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
@@ -72,6 +80,7 @@ from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
+from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -414,6 +423,71 @@ def ai_dataset(
     missing = data.drop(columns=["fwd_return", "label"]).isna().mean().sort_values(ascending=False)
     for name, share in missing.head(5).items():
         typer.echo(f"  missing {name}: {share:.1%}")
+
+
+@ai_app.command("rerank-gate")
+def ai_rerank_gate(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+) -> None:
+    """Gate AI-1: LightGBM-re-ranked momentum vs plain momentum, walk-forward + stability."""
+    try:
+        LightGbmRanker(DEFAULT_RANKER)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    data = _backtest_data(start, end, SetupChoice.PULLBACK)
+    stores = DatasetStores(
+        SqlPriceRepository(sessions), SqlUniverseRepository(sessions), SqlIndexRepository(sessions)
+    )
+    dataset = momentum_dataset(stores, start.date(), end.date(), DEFAULT_MOMENTUM)
+    variants = ranker_variants()
+    results = variant_results(data, dataset, LightGbmRanker, variants, MomentumConfig())
+    tried = _log_variants(settings.data_dir / "review" / "ai_variants.csv", results)
+    _echo_rerank(results, tried)
+
+
+def _log_variants(path: Path, results: dict[str, RerankResult]) -> int:
+    """Append every variant run (overfitting guard); return how many distinct ever ran."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = not path.exists()
+    with path.open("a", newline="") as f:
+        writer = csv.writer(f)
+        if new:
+            writer.writerow(["run_at", "variant", "rerank_cagr", "plain_cagr"])
+        for name, r in results.items():
+            stamp = datetime.now(UTC).isoformat(timespec="seconds")
+            writer.writerow(
+                [stamp, name, portfolio_stats(r.rerank).cagr, portfolio_stats(r.plain).cagr]
+            )
+    with path.open() as f:
+        return len({row["variant"] for row in csv.DictReader(f)})
+
+
+def _echo_rerank(results: dict[str, RerankResult], tried: int) -> None:
+    base = results["base"]
+    for y in base.years:
+        mark = "better" if y.rerank_return > y.plain_return else "worse"
+        typer.echo(
+            f"  {y.year}: momentum {y.plain_return:+6.1%} | re-ranked {y.rerank_return:+6.1%}"
+            f"  ({mark}; trained on {y.train_rows} rows)"
+        )
+    plain, rerank = portfolio_stats(base.plain), portfolio_stats(base.rerank)
+    _echo_portfolio("momentum OOS", plain)
+    _echo_portfolio("re-ranked OOS", rerank)
+    stable = True
+    for name, r in results.items():
+        excess = portfolio_stats(r.rerank).cagr - portfolio_stats(r.plain).cagr
+        stable &= excess > 0
+        typer.echo(f"  variant {name:20s} excess CAGR vs momentum {excess:+6.2%}")
+    mc = (mc_drawdown(monthly_returns(base.rerank)), mc_drawdown(monthly_returns(base.plain)))
+    typer.echo(f"Gate AI-1 (out-of-sample, {tried} variants logged):")
+    for c in gate_ai1(rerank, plain, mc, better_years(base), stable=stable, variants_tried=tried):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
 
 
 @data_app.command("fundamentals")

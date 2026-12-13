@@ -27,8 +27,9 @@ check: lint typecheck arch test
 setup-ai:  # optional AI libraries (torch, transformers): about 1-2 GB
 	cd $(BACKEND) && uv sync --group ai
 
-check-ai:  # tests that load the real FinBERT model
-	cd $(BACKEND) && uv run --group ai pytest -m ai --no-cov
+check-ai:  # real-model tests; torch and LightGBM each bring OpenMP, so separate processes
+	cd $(BACKEND) && uv run --group ai pytest -m ai --no-cov tests/unit/infrastructure/test_finbert.py
+	cd $(BACKEND) && uv run --group ai pytest -m ai --no-cov tests/unit/infrastructure/test_lightgbm_ranker.py
 
 db-upgrade:
 	cd $(BACKEND) && uv run swing-edge db upgrade
