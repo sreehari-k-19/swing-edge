@@ -11,7 +11,8 @@ Read first, in this order:
 5. `docs/phase-2-ai-decision-engine.md`: the AI decision engine plan (after Phase 1.5).
 6. `docs/strategy-proposal-v2.md` + ADR 0005: **the live strategy is now monthly momentum (v2)**; the swing setups are research only.
 7. `docs/phase-ai-strategy-lab.md` + ADR 0007: AI strategy lab (research only; the LLM fills a typed spec, never writes code).
-8. ADR 0008: AI pick list. The AI may choose 5 stocks from the momentum top 40 for a separate, "untested" list tracked on paper; sizing, entry and holding stay fixed formulas.
+8. ADR 0008: AI pick list. ADR 0009: AI advice notes (A), tested exit/size rules in the lab (B), AI full trade plan within hard limits (C).
+   ADR 0008 detail: AI pick list. The AI may choose 5 stocks from the momentum top 40 for a separate, "untested" list tracked on paper; sizing, entry and holding stay fixed formulas.
 
 ## 1. Working the build steps
 
@@ -62,7 +63,7 @@ Read first, in this order:
 - **No look-ahead bias:** a signal on day T uses data up to T's close only. Fills happen at T+1 open or later. Gaps past the stop fill at the open price. Fundamentals count as known 60 days after quarter end.
 - Use the point-in-time universe, including delisted stocks.
 - Risk rules override signals. Never loosen a risk limit to get more trades.
-- The AI never sets entry, stop, target or quantity. (ADR 0008: it may choose stocks for the separate, untested AI pick list only.) LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
+- The AI never sets entry, stop, target or quantity. Scoped exceptions: ADR 0008 (it may choose stocks for the separate, untested AI pick list) and ADR 0009 (in the separate "AI full plan" list only, it may set size 5–30%, stop 10–25% below entry, hold 1–3 months and buy-or-skip, all bounds enforced by code). Never price targets, never orders. LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
 - Do not change strategy weights or thresholds without a walk-forward test and the user's approval.
 - No promises of returns in UI text, alerts or docs.
 

@@ -19,9 +19,9 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
-2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
+2. **Paper trading: deferred by the user** until all features are complete (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L3 done (open points, spec, composite scores, backtest hook). Next: L4 (deflated Sharpe gate + walk-forward). Research only; does not delay paper trading.
+3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L4 done (open points, spec, scores, backtest hook, gate + walk-forward). Next: L5 (trial log + 50 per quarter budget). Research only; does not delay paper trading.
 4. Open items: tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
@@ -58,6 +58,15 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — ADR 0009: AI advice (A), lab exit/size rules (B), AI full plan (C)
+- User chose all three. C limits (user): size 5–30% (total ≤ 100%), stop 10–25% below entry, hold 1–3 months (month-end exits), entry = next open or skip; limit-price entries wait for the live price API the user will add later. CLAUDE.md §5 has a scoped exception for the separate "AI full plan" list. Steps T1–T5 in BUILD_STEPS. Lab L4 done but not committed yet.
+
+### 2026-12-13 — User decision: paper trading last
+- The user will start paper trading (`paper init`, `make schedule-install`) only after all planned features are complete. Do not prompt for it before then. Consequence noted to the user: Gate C (2–3 months of paper results) and any real money start only after that.
+
+### 2026-12-13 — Lab L4: gate + walk-forward
+- Deflated Sharpe (Bailey & López de Prado) with a worked example; `lab_gate`; spec ±20% variants; `lab_walk_forward` on the v2 windows with v2 baseline; `lab_checks` gate table. v2-as-spec alone reproduces the v2 baseline exactly. 594 tests. Commits before this: `61ba602` (L3), `adc4368` (ADR 0008 AI picks).
 
 ### 2026-12-13 — ADR 0008: AI pick list (branch `phase-lab`, uncommitted with lab L3)
 - User wants the AI to pick trades and will check each by hand. ADR 0008 (Accepted): AI chooses 5 stocks from the momentum top 40; sizing (equal weight), entry (next open) and holding (to the next list) are fixed; separate "untested" list; tracked on paper vs Nifty 200.
