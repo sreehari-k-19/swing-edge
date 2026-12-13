@@ -18,7 +18,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **Next build step:** Phase 2 step 4, the month-end dataset builder (features + labels). Step 3 (FinBERT) built; after the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
+1. **Next build step:** Phase 2 step 5, LightGBM re-ranker + purged walk-forward + Gate AI-1 report (adds `lightgbm` to the `ai` group). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
 2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
@@ -57,6 +57,11 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 2 step 4: dataset builder
+- `domain/ai/dataset.py`: month-end momentum top 40; 14 point-in-time features (momentum 6-1/12-1/3m, rank change, DMA 50/200 distance, 52-week-high distance, 60-day vol, 6-month max drawdown, 126-day beta, log turnover, regime, VIX, breadth); label = open after T to open after next month-end (the card's fills), minus the month's median. Delisted = last close. Tests prove no future data in features.
+- `ai dataset` command → `data/ai/momentum_dataset.csv.gz`. Real: 5,240 rows, 131 month-ends, 44 s. Fix on the way: pandas `rolling().cov(Series)` misaligned; beta now computed directly.
+- FinBERT runs via Hugging Face `transformers`, not Ollama (user asked); model cached in `~/.cache/huggingface`.
 
 ### 2026-12-13 — Phase 2 step 3: FinBERT sentiment
 - `torch` 2.15 + `transformers` 5.27 in the optional `ai` group (`make setup-ai`); M4 GPU (MPS) works, about 400 filings/s.

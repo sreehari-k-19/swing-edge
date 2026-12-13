@@ -26,6 +26,7 @@ from swing_edge.application.backtest.walk_forward import (
     walk_forward,
 )
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
+from swing_edge.application.use_cases.ai_dataset import DatasetStores, momentum_dataset
 from swing_edge.application.use_cases.alerts import morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
@@ -388,6 +389,31 @@ def ai_sentiment(
     repo = SqlNewsRepository(make_session_factory(make_engine(settings.database_url)))
     report = score_news(repo, scorer, limit)
     typer.echo(f"{report.scored} filings scored.")
+
+
+@ai_app.command("dataset")
+def ai_dataset(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First month-end.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day.")],
+) -> None:
+    """Build the month-end training dataset for the re-ranker (CSV in data/ai/)."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    stores = DatasetStores(
+        SqlPriceRepository(sessions), SqlUniverseRepository(sessions), SqlIndexRepository(sessions)
+    )
+    data = momentum_dataset(stores, start.date(), end.date(), DEFAULT_MOMENTUM)
+    out = settings.data_dir / "ai" / "momentum_dataset.csv.gz"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    data.to_csv(out, index=False)
+    labelled = data["label"].notna()
+    typer.echo(
+        f"{len(data)} rows, {data['as_of'].nunique()} month-ends, "
+        f"{int(labelled.sum())} with a label. Saved: {out}"
+    )
+    missing = data.drop(columns=["fwd_return", "label"]).isna().mean().sort_values(ascending=False)
+    for name, share in missing.head(5).items():
+        typer.echo(f"  missing {name}: {share:.1%}")
 
 
 @data_app.command("fundamentals")
