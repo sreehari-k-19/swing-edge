@@ -1,13 +1,16 @@
 """`swing-edge` command line. Commands parse input, call one function, report the result."""
 
+import csv
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from pathlib import Path
 from typing import Annotated
 
 import pandas as pd
 import typer
+from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
 from swing_edge.application.backtest.momentum import MomentumConfig, run_momentum
@@ -19,6 +22,11 @@ from swing_edge.application.backtest.momentum_validation import (
     run_on,
 )
 from swing_edge.application.backtest.prepare import Stores, prepare_backtest_data
+from swing_edge.application.backtest.rerank_validation import (
+    RerankResult,
+    better_years,
+    variant_results,
+)
 from swing_edge.application.backtest.study import run_study
 from swing_edge.application.backtest.walk_forward import (
     stability,
@@ -26,11 +34,18 @@ from swing_edge.application.backtest.walk_forward import (
     walk_forward,
 )
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
-from swing_edge.application.use_cases.alerts import morning_reminder
+from swing_edge.application.use_cases.ai_dataset import DatasetStores, momentum_dataset
+from swing_edge.application.use_cases.alerts import momentum_ranks, morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
+from swing_edge.application.use_cases.collect_news import collect_news, news_symbols
 from swing_edge.application.use_cases.daily_summary import summary_text
+from swing_edge.application.use_cases.explain_card import (
+    ExplainStores,
+    card_reasons,
+    reasons_text,
+)
 from swing_edge.application.use_cases.ingest_prices import (
     IngestReport,
     ingest_bans,
@@ -39,8 +54,14 @@ from swing_edge.application.use_cases.ingest_prices import (
     ingest_indices,
 )
 from swing_edge.application.use_cases.load_events import load_events
+from swing_edge.application.use_cases.news_checks import (
+    NewsCheckStores,
+    checks_text,
+    run_news_checks,
+)
 from swing_edge.application.use_cases.paper import make_card, paper_report, paper_status
 from swing_edge.application.use_cases.regime_history import regime_history
+from swing_edge.application.use_cases.score_news import score_news
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
 from swing_edge.application.use_cases.validate_data import validate_day, validate_range
@@ -48,11 +69,13 @@ from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import Settings, get_settings
 from swing_edge.core.errors import ConfigError, DataSourceError
 from swing_edge.core.log import configure_logging, get_logger
+from swing_edge.domain.ai.ranker import DEFAULT_RANKER, gate_ai1, ranker_variants
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.journal.stats import PerformanceStats, r_stats
 from swing_edge.domain.journal.validation import gate_b, monte_carlo
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, is_equity_isin
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
+from swing_edge.domain.portfolio.rebalance import RebalanceCard
 from swing_edge.domain.portfolio.stats import (
     PortfolioStats,
     gate_b_v2,
@@ -67,7 +90,10 @@ from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
+from swing_edge.entrypoints.jobs.analysts import build_analysts
 from swing_edge.entrypoints.jobs.daily import run_daily
+from swing_edge.infrastructure.ai.finbert import FinbertScorer
+from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -75,6 +101,7 @@ from swing_edge.infrastructure.market_data.manual_actions import (
     write_manual_template,
     write_suspects,
 )
+from swing_edge.infrastructure.market_data.nse_announcements import NseAnnouncementSource
 from swing_edge.infrastructure.market_data.nse_bhavcopy import (
     CachedBhavcopySymbols,
     NseBhavcopySource,
@@ -105,6 +132,8 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
+    SqlNewsCheckRepository,
+    SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
@@ -122,6 +151,10 @@ app.add_typer(data_app, name="data")
 app.add_typer(signals_app, name="signals")
 backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
 app.add_typer(backtest_app, name="backtest")
+ai_app = typer.Typer(
+    help="Phase 2 AI tools (optional `ai` group: make setup-ai).", no_args_is_help=True
+)
+app.add_typer(ai_app, name="ai")
 paper_app = typer.Typer(help="v2 momentum paper trading (no real orders).", no_args_is_help=True)
 app.add_typer(paper_app, name="paper")
 journal_app = typer.Typer(help="Journal of your real fills (paper or live).", no_args_is_help=True)
@@ -340,6 +373,158 @@ def events(
     if not report.ok:
         typer.echo(f"Failed years: {list(report.failed_years)}; run again.", err=True)
         raise typer.Exit(code=1)
+
+
+@data_app.command("news")
+def news(
+    start: Annotated[
+        datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD (e.g. 2016-01-01).")
+    ],
+) -> None:
+    """Load NSE company filings as news, week by week (resumable: cached per window)."""
+    settings, clock = get_settings(), SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    first, today = start.date(), market_date(clock.now())
+    keep = news_symbols(SqlUniverseRepository(sessions), SqlPaperRepository(sessions), first, today)
+    with ArchiveClient() as client:
+        source = NseAnnouncementSource(client, RawCache(settings.data_dir / "raw"), clock)
+        report = collect_news(source, SqlNewsRepository(sessions), keep, first, today)
+    typer.echo(
+        f"{report.windows} weeks, {report.fetched} filings seen, "
+        f"{report.added} new for {len(keep)} universe stocks."
+    )
+    if not report.ok:
+        typer.echo(f"Failed weeks: {list(report.failed)}; run again.", err=True)
+        raise typer.Exit(code=1)
+
+
+@ai_app.command("sentiment")
+def ai_sentiment(
+    limit: Annotated[int | None, typer.Option(min=1, help="Score at most this many.")] = None,
+) -> None:
+    """Score unscored news with FinBERT on this Mac (resumable)."""
+    settings = get_settings()
+    try:
+        scorer = FinbertScorer(settings.finbert_model)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    repo = SqlNewsRepository(make_session_factory(make_engine(settings.database_url)))
+    report = score_news(repo, scorer, limit)
+    typer.echo(f"{report.scored} filings scored.")
+
+
+@ai_app.command("dataset")
+def ai_dataset(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First month-end.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day.")],
+) -> None:
+    """Build the month-end training dataset for the re-ranker (CSV in data/ai/)."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    stores = DatasetStores(
+        SqlPriceRepository(sessions), SqlUniverseRepository(sessions), SqlIndexRepository(sessions)
+    )
+    data = momentum_dataset(stores, start.date(), end.date(), DEFAULT_MOMENTUM)
+    out = settings.data_dir / "ai" / "momentum_dataset.csv.gz"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    data.to_csv(out, index=False)
+    labelled = data["label"].notna()
+    typer.echo(
+        f"{len(data)} rows, {data['as_of'].nunique()} month-ends, "
+        f"{int(labelled.sum())} with a label. Saved: {out}"
+    )
+    missing = data.drop(columns=["fwd_return", "label"]).isna().mean().sort_values(ascending=False)
+    for name, share in missing.head(5).items():
+        typer.echo(f"  missing {name}: {share:.1%}")
+
+
+@ai_app.command("rerank-gate")
+def ai_rerank_gate(
+    start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
+    end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
+) -> None:
+    """Gate AI-1: LightGBM-re-ranked momentum vs plain momentum, walk-forward + stability."""
+    try:
+        LightGbmRanker(DEFAULT_RANKER)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    data = _backtest_data(start, end, SetupChoice.PULLBACK)
+    stores = DatasetStores(
+        SqlPriceRepository(sessions), SqlUniverseRepository(sessions), SqlIndexRepository(sessions)
+    )
+    dataset = momentum_dataset(stores, start.date(), end.date(), DEFAULT_MOMENTUM)
+    variants = ranker_variants()
+    results = variant_results(data, dataset, LightGbmRanker, variants, MomentumConfig())
+    tried = _log_variants(settings.data_dir / "review" / "ai_variants.csv", results)
+    _echo_rerank(results, tried)
+
+
+def _log_variants(path: Path, results: dict[str, RerankResult]) -> int:
+    """Append every variant run (overfitting guard); return how many distinct ever ran."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = not path.exists()
+    with path.open("a", newline="") as f:
+        writer = csv.writer(f)
+        if new:
+            writer.writerow(["run_at", "variant", "rerank_cagr", "plain_cagr"])
+        for name, r in results.items():
+            stamp = datetime.now(UTC).isoformat(timespec="seconds")
+            writer.writerow(
+                [stamp, name, portfolio_stats(r.rerank).cagr, portfolio_stats(r.plain).cagr]
+            )
+    with path.open() as f:
+        return len({row["variant"] for row in csv.DictReader(f)})
+
+
+def _echo_rerank(results: dict[str, RerankResult], tried: int) -> None:
+    base = results["base"]
+    for y in base.years:
+        mark = "better" if y.rerank_return > y.plain_return else "worse"
+        typer.echo(
+            f"  {y.year}: momentum {y.plain_return:+6.1%} | re-ranked {y.rerank_return:+6.1%}"
+            f"  ({mark}; trained on {y.train_rows} rows)"
+        )
+    plain, rerank = portfolio_stats(base.plain), portfolio_stats(base.rerank)
+    _echo_portfolio("momentum OOS", plain)
+    _echo_portfolio("re-ranked OOS", rerank)
+    stable = True
+    for name, r in results.items():
+        excess = portfolio_stats(r.rerank).cagr - portfolio_stats(r.plain).cagr
+        stable &= excess > 0
+        typer.echo(f"  variant {name:20s} excess CAGR vs momentum {excess:+6.2%}")
+    mc = (mc_drawdown(monthly_returns(base.rerank)), mc_drawdown(monthly_returns(base.plain)))
+    typer.echo(f"Gate AI-1 (out-of-sample, {tried} variants logged):")
+    for c in gate_ai1(rerank, plain, mc, better_years(base), stable=stable, variants_tried=tried):
+        typer.echo(
+            f"  {'PASS' if c.passed else 'FAIL'} {c.name}: {c.value:.3f} (needs {c.required})"
+        )
+
+
+@ai_app.command("check-card")
+def ai_check_card() -> None:
+    """News check (shadow mode) on the latest rebalance card's buys; prints the verdicts."""
+    settings = get_settings()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    latest = SqlPaperRepository(sessions).latest_card()
+    if latest is None:
+        typer.echo("No card yet: make one with `swing-edge paper card --make`.", err=True)
+        raise typer.Exit(code=1)
+    analysts = build_analysts(settings)
+    if not analysts:
+        typer.echo("No analyst configured: set SWING_LLM_ORDER and a Gemini key.", err=True)
+        raise typer.Exit(code=1)
+    card = latest[0]
+    stores = NewsCheckStores(
+        SqlNewsRepository(sessions), SqlEventRepository(sessions), SqlNewsCheckRepository(sessions)
+    )
+    universe = SqlUniverseRepository(sessions)
+    ranks = momentum_ranks(SqlPriceRepository(sessions), universe, card.as_of, DEFAULT_MOMENTUM)
+    report = run_news_checks(card, stores, analysts, ranks)
+    typer.echo(checks_text(card.as_of, report))
 
 
 @data_app.command("fundamentals")
@@ -791,6 +976,7 @@ def paper_card(
             costs=CostModel(),
         )
         typer.echo(card.text())
+        _echo_reasons(sessions, card)
         return
     latest = paper.latest_card()
     if latest is None:
@@ -798,6 +984,17 @@ def paper_card(
         return
     card, status = latest
     typer.echo(f"[{status}]\n{card.text()}")
+    _echo_reasons(sessions, card)
+
+
+def _echo_reasons(sessions: sessionmaker[Session], card: RebalanceCard) -> None:
+    stores = ExplainStores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlNewsRepository(sessions),
+        SqlEventRepository(sessions),
+    )
+    typer.echo(reasons_text(card, card_reasons(card, stores, DEFAULT_MOMENTUM)))
 
 
 @journal_app.command("add")

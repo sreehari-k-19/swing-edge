@@ -12,7 +12,7 @@ from swing_edge.application.backtest.momentum_validation import (
     momentum_walk_forward,
 )
 from swing_edge.domain.market.models import Regime
-from swing_edge.domain.portfolio.momentum import MomentumParams
+from swing_edge.domain.portfolio.momentum import MomentumParams, month_ends
 from swing_edge.domain.risk.costs import CostModel, side_costs
 
 DAYS = [date(2019, 1, 1) + timedelta(days=i) for i in range(4 * 365)]
@@ -95,3 +95,14 @@ def test_drawdown_configs_and_walk_forward() -> None:
     assert configs["brake + 8m"].enforce_brake and configs["lookback 8m"].params.lookback == 151
     oos, windows = config_walk_forward(data(), {"base": MomentumConfig(params=P)})
     assert [w.test_year for w in windows] == [2022] and not oos.empty
+
+
+def test_rerank_order_replaces_momentum_order() -> None:
+    ends = month_ends(DAYS)
+    plain = run_momentum(data(), MomentumConfig(params=P))
+    flipped = {t: ["DOWN", "FLAT"] for t in ends}  # the model prefers the weakest two
+    reranked = run_momentum(data(), MomentumConfig(params=P, rerank=flipped))
+    assert reranked.equity.iloc[-1] < 1_000_000 < plain.equity.iloc[-1]
+    same = {t: ["UP", "MID"] for t in ends}  # same as momentum: same result
+    again = run_momentum(data(), MomentumConfig(params=P, rerank=same))
+    assert again.equity.iloc[-1] == plain.equity.iloc[-1]

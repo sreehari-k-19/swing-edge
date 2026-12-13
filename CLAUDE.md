@@ -88,6 +88,7 @@ make fmt       # auto-format
 make arch      # import-linter layer check
 make db-upgrade  # apply DB migrations
 make schedule-install  # launchd: daily 18:30 + morning reminder 08:45 (user runs it)
+make dev        # API + dashboard together (Ctrl+C stops both)
 make api        # read-only API on 127.0.0.1:8000 (docs at /docs)
 make web-dev    # dashboard on http://127.0.0.1:5173 (needs `make api`)
 make web-check  # frontend typecheck + lint + tests
@@ -96,6 +97,12 @@ cd backend && uv run swing-edge data adjust  # splits/bonus factors
 cd backend && uv run swing-edge data universe --start 2015-01-01  # point-in-time universe
 cd backend && uv run swing-edge data events  # results, board meetings, ex-dates
 cd backend && uv run swing-edge data fundamentals  # weekly snapshot
+cd backend && uv run swing-edge data news --start 2016-01-01  # NSE filings as news (resumable)
+make setup-ai   # optional AI libraries (torch, transformers); make check-ai runs real-model tests
+cd backend && uv run --group ai swing-edge ai sentiment  # FinBERT on unscored news (resumable)
+cd backend && uv run swing-edge ai dataset --start 2016-01-01 --end 2026-11-30  # re-ranker training rows
+cd backend && uv run --group ai swing-edge ai rerank-gate --start 2016-01-01 --end 2026-11-30  # Gate AI-1
+# torch (FinBERT) and LightGBM must never load in the same process on macOS (OpenMP clash).
 cd backend && uv run swing-edge data validate  # exit 1 if signals must be blocked
 cd backend && uv run alembic revision --autogenerate -m "msg"  # new migration after ORM change
 ```

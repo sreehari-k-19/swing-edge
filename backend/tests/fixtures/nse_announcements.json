@@ -1,0 +1,62 @@
+[
+ {
+  "an_dt": "13-Dec-2026 04:03:18",
+  "attchmntFile": "https://nsearchives.nseindia.in/corporate/GLENMARK_13122026040300_SEPressRelease13122026.pdf",
+  "attchmntText": "Glenmark Pharmaceuticals Limited has informed the Exchange regarding a press release dated December 13, 2026, titled \"Ichnos Glenmark Innovation (IGI) Announces Updated Clinical Data of ISB 2001 (ABBV-2001) Trispecific T-Cell Engager in Heavily Pretreated Patients with Relapsed/Refractory Multiple Myeloma at the 68th ASH Annual Meeting\".",
+  "desc": "Press Release",
+  "seq_id": "106885764",
+  "sm_isin": "INE935A01035",
+  "sm_name": "Glenmark Pharmaceuticals Limited",
+  "symbol": "GLENMARK"
+ },
+ {
+  "an_dt": "13-Dec-2026 00:32:43",
+  "attchmntFile": "https://nsearchives.nseindia.in/corporate/JINDALPOLY_13122026003226_JPFLSEIntimationLegal.pdf",
+  "attchmntText": "Jindal Poly Films Limited has informed the Exchange about Pendency of Litigation(s)/dispute(s)",
+  "desc": "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
+  "seq_id": "106885762",
+  "sm_isin": "INE197D01010",
+  "sm_name": "Jindal Poly Films Limited",
+  "symbol": "JINDALPOLY"
+ },
+ {
+  "an_dt": "13-Dec-2026 04:03:18",
+  "attchmntFile": "https://nsearchives.nseindia.in/corporate/GLENMARK_13122026040300_SEPressRelease13122026.pdf",
+  "attchmntText": "Glenmark Pharmaceuticals Limited has informed the Exchange regarding a press release dated December 13, 2026, titled \"Ichnos Glenmark Innovation (IGI) Announces Updated Clinical Data of ISB 2001 (ABBV-2001) Trispecific T-Cell Engager in Heavily Pretreated Patients with Relapsed/Refractory Multiple Myeloma at the 68th ASH Annual Meeting\".",
+  "desc": "Press Release",
+  "seq_id": "106885764",
+  "sm_isin": "INE935A01035",
+  "sm_name": "Glenmark Pharmaceuticals Limited",
+  "symbol": "GLENMARK"
+ },
+ {
+  "an_dt": "13-Dec-2026 04:03:18",
+  "attchmntFile": "https://nsearchives.nseindia.in/corporate/GLENMARK_13122026040300_SEPressRelease13122026.pdf",
+  "attchmntText": "Glenmark Pharmaceuticals Limited has informed the Exchange regarding a press release dated December 13, 2026, titled \"Ichnos Glenmark Innovation (IGI) Announces Updated Clinical Data of ISB 2001 (ABBV-2001) Trispecific T-Cell Engager in Heavily Pretreated Patients with Relapsed/Refractory Multiple Myeloma at the 68th ASH Annual Meeting\".",
+  "desc": "Press Release",
+  "seq_id": "106885764",
+  "sm_isin": "INE935A01035",
+  "sm_name": "Glenmark Pharmaceuticals Limited",
+  "symbol": "GLENMARK"
+ },
+ {
+  "an_dt": "not a date",
+  "attchmntFile": "https://nsearchives.nseindia.in/corporate/JINDALPOLY_13122026003226_JPFLSEIntimationLegal.pdf",
+  "attchmntText": "Jindal Poly Films Limited has informed the Exchange about Pendency of Litigation(s)/dispute(s)",
+  "desc": "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
+  "seq_id": "999",
+  "sm_isin": "INE197D01010",
+  "sm_name": "Jindal Poly Films Limited",
+  "symbol": "JINDALPOLY"
+ },
+ {
+  "an_dt": "13-Dec-2026 00:32:43",
+  "attchmntFile": "https://nsearchives.nseindia.in/corporate/JINDALPOLY_13122026003226_JPFLSEIntimationLegal.pdf",
+  "attchmntText": "Jindal Poly Films Limited has informed the Exchange about Pendency of Litigation(s)/dispute(s)",
+  "desc": "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
+  "seq_id": "998",
+  "sm_isin": "INE197D01010",
+  "sm_name": "Jindal Poly Films Limited",
+  "symbol": "bad ticker"
+ }
+]

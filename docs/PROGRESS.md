@@ -7,7 +7,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ## Current state (updated 2026-12-13)
 
-**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). Strategy v2 (monthly momentum) passed Gate B; paper trading (Gate C) is ready to start. **Roadmap Phase 1.5 (alerts) built** on branch `phase-1-5-alerts`, not yet committed (waiting for the user's "commit").
+**Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). Strategy v2 (monthly momentum) passed Gate B; paper trading (Gate C) is ready to start. **Roadmap Phase 1.5 (alerts) built and merged to `main` (PR #6).** **Phase 2 AI plan approved (ADR 0006); step 2 (news collector) built** on branch `phase-2-ai`, uncommitted.
 
 **Data (real DB `data/swing_edge.db`):** prices, indices + VIX, delivery, F&O bans, events, symbols, universe, flows, fundamentals all loaded; first real `daily` ran green. Gate A passed. After pulling this branch run `swing-edge db upgrade` (new table `alerts_sent`).
 
@@ -18,10 +18,10 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
 **Next steps, in order**
-1. **User:** say "commit" for the alerts work; then PR `phase-1-5-alerts` → `main`.
-2. **User:** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
+1. **Next build step:** Phase 2 step 8, dashboard + API for the AI parts (verdicts, reasons, sentiment, Gate AI-1 status). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
+2. **User (recommended now):** `cd backend && uv run swing-edge db upgrade`, `uv run swing-edge paper init --capital 1000000`, `make schedule-install` (18:30 daily + 08:45 morning), Telegram keys in `.env`.
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
-4. Open items: tradebook CSV import (needs a broker sample); revisit the Phase 2 AI plan for v2; optional review of 68 unclear gaps in universe stocks.
+4. Open items: old unnamed unique constraint on the unused `signals` table shows as Alembic drift on the real DB (harmless; tidy later); tradebook CSV import (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
 
@@ -57,6 +57,41 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-13 — Phase 2 step 7: card explainer; CI fix
+- CI failed: mypy could not find the optional `ai` libraries. Fixed with mypy overrides (torch, transformers, lightgbm) and `importlib` for google.genai; verified in a clean env without the `ai` group.
+- `domain/ai/explainer.py` (template reasons from computed facts), `explain_card.py` use case, `card_reasons` step right after `rebalance`, reasons printed by `paper card`. Real test on a DB copy: 20 buys explained (rank of 624, returns, 52-week high, volatility, filings, events). 536 tests.
+
+### 2026-12-13 — Phase 2 step 6: news check (shadow mode)
+- `domain/ai/news_check.py` (verdict confirm/caution/risk_flag, red flags, prompt from public facts only, prompt hash). Adapters `GeminiAnalyst` (google-genai, JSON mode) and `OllamaAnalyst` (`/api/chat`, schema-constrained, `think: false`), 3 tries with backoff, Pydantic-validated (strict enums, long text cut).
+- `news_checks` table (migration `b5f4cf43f86a`), cache by prompt hash; `run_news_checks` (point-in-time facts: filings + FinBERT, events known by the card day, momentum rank); `news_check` step after `sentiment` on card days; `ai check-card`. Settings: `SWING_LLM_ORDER`, `SWING_GEMINI_MODEL`, `SWING_OLLAMA_MODEL` (old unused `SWING_LLM_PROVIDER` removed). NewsItem now carries its sentiment. Ollama `qwen3:8b` pulled. 532 tests.
+
+### 2026-12-13 — Gate AI-1 FAILED
+- OOS 2019–2026: re-ranked CAGR 17.2% = momentum 17.2%; Sharpe 0.99 vs 0.91; max DD 19.7% vs 34.5%; better in 4/8 years (worse in 2024–2026); ±20% variants −1.7% … +1.9% excess. Fails excess ≥ +2%, 5/8 years, stability. Re-ranker not used; nothing tuned to pass. Possible retest with FinBERT features (counts toward the guard, user decides).
+
+### 2026-12-13 — Phase 2 step 5: LightGBM re-ranker + Gate AI-1 (code)
+- `domain/ai/ranker.py`: `RankerParams` (depth 3, lr 0.05, 200 trees, strong regularisation), ±20% variants, purge (last 2 month-ends before a test year), monthly-percentile target, `gate_ai1`.
+- `MomentumConfig.rerank`: per month-end order that outranks momentum (only stocks momentum can rank). `rerank_validation.py`: train 3y purged → predict test year → plain vs re-ranked on the same days, chained. `ai rerank-gate` command; every variant run appended to `data/review/ai_variants.csv` (overfitting guard).
+- `lightgbm` 4.x in the `ai` group via its native API (no scikit-learn); needs Homebrew `libomp` (installed). **Rule: torch (FinBERT) and LightGBM must not load in the same process on macOS** (two OpenMP runtimes abort); `make check-ai` runs them separately. 515 tests.
+
+### 2026-12-13 — Phase 2 step 4: dataset builder
+- `domain/ai/dataset.py`: month-end momentum top 40; 14 point-in-time features (momentum 6-1/12-1/3m, rank change, DMA 50/200 distance, 52-week-high distance, 60-day vol, 6-month max drawdown, 126-day beta, log turnover, regime, VIX, breadth); label = open after T to open after next month-end (the card's fills), minus the month's median. Delisted = last close. Tests prove no future data in features.
+- `ai dataset` command → `data/ai/momentum_dataset.csv.gz`. Real: 5,240 rows, 131 month-ends, 44 s. Fix on the way: pandas `rolling().cov(Series)` misaligned; beta now computed directly.
+- FinBERT runs via Hugging Face `transformers`, not Ollama (user asked); model cached in `~/.cache/huggingface`.
+
+### 2026-12-13 — Phase 2 step 3: FinBERT sentiment
+- `torch` 2.15 + `transformers` 5.27 in the optional `ai` group (`make setup-ai`); M4 GPU (MPS) works, about 400 filings/s.
+- `Sentiment` (label + score = p(pos) − p(neg)), `SentimentScorer` port, `FinbertScorer` (lazy imports), `score_news` (chunks, resumable), `ai sentiment` command, `sentiment` step after `news` in `daily` ("not run" without the `ai` group).
+- Real check: order win 0.88 positive, CFO resignation 0.77 negative, newspaper notice 0.94 neutral. `ai`-marked tests run only with `make check-ai`. 495 tests.
+- User has Ollama installed: an option as a local fallback for the Gemini check (step 6).
+
+### 2026-12-13 — Phase 2 step 2: news collector
+- User approved the AI plan (all 4 points). ADR 0006. Google News RSS dropped (feed terms allow only a personal reader).
+- NSE corporate announcements: no cookies, 7-day windows complete (~2,000 filings), history back to 2016 with exact times. Filing after 15:30 IST = known next day.
+- New: `NewsItem`, `NseAnnouncementSource` (gzip cache; settled windows cached forever), `news` table (drop+create migration `f232c54509ab`: old placeholder was empty and had an unnamed constraint), `SqlNewsRepository`, `collect_news`, `data news --start`, `news` step last in `daily`. Only universe stocks + holdings stored. 490 tests.
+
+### 2026-12-13 — Phase 2 AI plan rewritten for momentum
+- Branch `phase-2-ai`. Models: LightGBM + FinBERT local, Gemini free tier in the cloud (user decision), no-LLM fallback. Gate AI-1 (re-ranker vs plain momentum), Gate AI-2 (news flags, shadow mode first). 4 open points for the user. Also: `make dev` (API + dashboard together). No code until approved.
 
 ### 2026-12-13 — Phase 1.5 alerts built
 - All 6 build-order steps done: rules, storage, evening step, morning command + launchd, `/alerts` + dashboard panel, simulated-month test (no duplicates; a two-week ban re-alerts only after 5 weekdays). Uncommitted: the commit was held for the user's go-ahead.

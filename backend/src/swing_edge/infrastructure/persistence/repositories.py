@@ -1,8 +1,8 @@
 """SQL implementations of the storage ports."""
 
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence
-from datetime import date
+from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
+from datetime import UTC, date
 from decimal import Decimal
 from itertools import batched
 from typing import Any
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
+from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
@@ -21,6 +22,7 @@ from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.market.news import NewsItem, Sentiment, SentimentLabel
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
@@ -36,6 +38,8 @@ from swing_edge.infrastructure.persistence.orm import (
     FundamentalsRow,
     IndexDailyRow,
     JobRunRow,
+    NewsCheckRow,
+    NewsRow,
     PaperAccountRow,
     PaperEquityRow,
     PaperPositionRow,
@@ -817,3 +821,130 @@ class SqlAlertLog:
                 Alert(AlertKind(r.kind), r.day, r.symbol, Urgency(r.urgency), r.text, r.level)
                 for r in session.scalars(query)
             ]
+
+
+class SqlNewsRepository:
+    """`NewsRepository` on SQL. Times are stored in UTC."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def add(self, items: Sequence[NewsItem]) -> int:
+        rows = [
+            {
+                "uid": i.uid,
+                "symbol": i.symbol,
+                "published_at": i.published_at.astimezone(UTC),
+                "known_from": i.known_from,
+                "source": i.source,
+                "category": i.category,
+                "title": i.title,
+                "text": i.text,
+                "url": i.url,
+            }
+            for i in items
+        ]
+        added = 0
+        with self._sessions.begin() as session:
+            for batch in batched(rows, _BATCH_ROWS):
+                stmt = sqlite_insert(NewsRow).values(list(batch))
+                result = session.execute(stmt.on_conflict_do_nothing(index_elements=["uid"]))
+                added += max(result.rowcount, 0)  # type: ignore[attr-defined]
+        return added
+
+    def news_for(self, symbols: Set[str] | None, start: date, end: date) -> list[NewsItem]:
+        t = NewsRow
+        query = select(t).where(t.known_from.between(start, end))
+        if symbols is not None:
+            query = query.where(t.symbol.in_(sorted(symbols)))
+        return self._items(query.order_by(t.published_at, t.uid))
+
+    def unscored(self, limit: int) -> list[NewsItem]:
+        t = NewsRow
+        query = select(t).where(t.sentiment_label.is_(None)).order_by(t.id).limit(limit)
+        return self._items(query)
+
+    def set_sentiment(self, scores: Mapping[str, Sentiment]) -> None:
+        t = NewsRow
+        with self._sessions.begin() as session:
+            for uid, s in scores.items():
+                session.execute(
+                    update(t)
+                    .where(t.uid == uid)
+                    .values(sentiment_label=s.label.value, sentiment_score=s.score)
+                )
+
+    def _items(self, query: Any) -> list[NewsItem]:
+        with self._sessions() as session:
+            rows = session.scalars(query).all()
+        return [
+            NewsItem(
+                uid=r.uid,
+                symbol=r.symbol,
+                published_at=r.published_at.replace(tzinfo=UTC),  # SQLite drops the zone
+                source=r.source,
+                category=r.category,
+                title=r.title,
+                text=r.text,
+                url=r.url,
+                sentiment=(
+                    Sentiment(SentimentLabel(r.sentiment_label), r.sentiment_score)
+                    if r.sentiment_label is not None and r.sentiment_score is not None
+                    else None
+                ),
+            )
+            for r in rows
+        ]
+
+    def latest_known(self) -> date | None:
+        with self._sessions() as session:
+            return session.scalar(select(func.max(NewsRow.known_from)))
+
+
+class SqlNewsCheckRepository:
+    """`NewsCheckRepository` on SQL; one row per prompt hash."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def get(self, key: str) -> NewsCheck | None:
+        with self._sessions() as session:
+            row = session.scalar(select(NewsCheckRow).where(NewsCheckRow.prompt_hash == key))
+            return _check(row) if row is not None else None
+
+    def add(self, check: NewsCheck) -> None:
+        values = {
+            "prompt_hash": check.prompt_hash,
+            "symbol": check.symbol,
+            "as_of": check.as_of,
+            "model": check.model,
+            "verdict": check.verdict.value,
+            "red_flags": [f.value for f in check.red_flags],
+            "evidence_for": list(check.evidence_for),
+            "evidence_against": list(check.evidence_against),
+            "confidence": check.confidence,
+            "summary": check.summary,
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(NewsCheckRow).values(values)
+            session.execute(stmt.on_conflict_do_nothing(index_elements=["prompt_hash"]))
+
+    def for_day(self, as_of: date) -> list[NewsCheck]:
+        query = select(NewsCheckRow).where(NewsCheckRow.as_of == as_of).order_by(NewsCheckRow.id)
+        with self._sessions() as session:
+            return [_check(r) for r in session.scalars(query).all()]
+
+
+def _check(r: NewsCheckRow) -> NewsCheck:
+    return NewsCheck(
+        symbol=r.symbol,
+        as_of=r.as_of,
+        verdict=Verdict(r.verdict),
+        red_flags=tuple(RedFlag(f) for f in r.red_flags),
+        evidence_for=tuple(r.evidence_for),
+        evidence_against=tuple(r.evidence_against),
+        confidence=r.confidence,
+        summary=r.summary,
+        model=r.model,
+        prompt_hash=r.prompt_hash,
+    )

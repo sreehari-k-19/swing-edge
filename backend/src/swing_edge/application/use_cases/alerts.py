@@ -127,8 +127,15 @@ def _crashes(day: date, holdings: set[str], stores: AlertStores) -> list[Alert]:
 
 
 def _ranks(day: date, stores: AlertStores, params: MomentumParams) -> dict[str, int]:
-    members = set(stores.universe.members_on(day))
-    closes = adjusted_closes(stores.prices, members, day)
+    return momentum_ranks(stores.prices, stores.universe, day, params)
+
+
+def momentum_ranks(
+    prices: PriceRepository, universe: UniverseRepository, day: date, params: MomentumParams
+) -> dict[str, int]:
+    """Momentum rank (1 = strongest) of each universe stock on `day`."""
+    members = set(universe.members_on(day))
+    closes = adjusted_closes(prices, members, day)
     scores = momentum_scores(closes, params)
     if scores.empty:
         return {}

@@ -8,6 +8,7 @@ from sqlalchemy import inspect
 
 from swing_edge.application.jobs import StepRecord
 from swing_edge.application.ports.repositories import PaperPosition, PriceRepository
+from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import FactorSegment
@@ -15,6 +16,7 @@ from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, DealKind, DealSide, FiiDiiFlow, FlowCategory
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
+from swing_edge.domain.market.news import NewsItem, Sentiment, SentimentLabel
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence import migrations
@@ -29,6 +31,8 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
+    SqlNewsCheckRepository,
+    SqlNewsRepository,
     SqlPaperRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
@@ -63,6 +67,7 @@ EXPECTED_TABLES = {
     "paper_equity",
     "fills",
     "alerts_sent",
+    "news_checks",
 }
 
 
@@ -348,3 +353,57 @@ def test_alert_log(db_url: str) -> None:
     assert log.last_sent(D0 + timedelta(days=1)) == {("drawdown", None): (later.day, 2)}
     assert log.recent(D0)[0] == later
     assert set(log.recent(D0)) == {first, later, crash}
+
+
+def test_news_repository(db_url: str) -> None:
+    repo = SqlNewsRepository(make_session_factory(make_engine(db_url)))
+    assert repo.latest_known() is None
+    morning = NewsItem(
+        "nse:1",
+        "ABC",
+        datetime(2026, 12, 1, 4, 0, tzinfo=UTC),
+        "nse",
+        "Press Release",
+        "ABC Ltd: Press Release",
+        "Order won.",
+        "https://example.invalid/a.pdf",
+    )
+    evening = NewsItem(
+        "nse:2",
+        "XYZ",
+        datetime(2026, 12, 1, 12, 0, tzinfo=UTC),
+        "nse",
+        "Updates",
+        "XYZ Ltd: Updates",
+        "",
+        None,
+    )  # 17:30 IST: after the close
+    assert repo.add([morning, evening]) == 2
+    assert repo.add([morning]) == 0  # same uid: skipped
+    assert repo.news_for(None, D0, D0) == [morning]
+    assert repo.news_for({"XYZ"}, D0, D0 + timedelta(days=1)) == [evening]
+    assert repo.latest_known() == D0 + timedelta(days=1)
+    assert [i.uid for i in repo.unscored(10)] == ["nse:1", "nse:2"]
+    repo.set_sentiment({"nse:1": Sentiment(SentimentLabel.POSITIVE, 0.8)})
+    assert [i.uid for i in repo.unscored(10)] == ["nse:2"]
+
+
+def test_news_check_repository(db_url: str) -> None:
+    repo = SqlNewsCheckRepository(make_session_factory(make_engine(db_url)))
+    check = NewsCheck(
+        "ABC",
+        D0,
+        Verdict.RISK_FLAG,
+        (RedFlag.PLEDGE,),
+        ("for",),
+        ("against",),
+        0.6,
+        "Pledge rose.",
+        "gemini:x",
+        "h1",
+    )
+    assert repo.get("h1") is None
+    repo.add(check)
+    repo.add(check)  # same hash: ignored
+    assert repo.get("h1") == check
+    assert repo.for_day(D0) == [check] and repo.for_day(D0 + timedelta(days=1)) == []

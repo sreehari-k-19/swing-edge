@@ -14,6 +14,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     MetaData,
     Numeric,
@@ -270,18 +271,41 @@ class FundamentalsRow(Base):
 
 
 class NewsRow(Base):
+    """Company news and filings (Phase 2 AI plan, section 1). Point-in-time via `known_from`."""
+
     __tablename__ = "news"
+    __table_args__ = (Index("ix_news_symbol_known_from", "symbol", "known_from"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    url_hash: Mapped[str] = mapped_column(String(64), unique=True)
-    symbol: Mapped[str | None] = mapped_column(Ticker, index=True)
-    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    uid: Mapped[str] = mapped_column(String(48), unique=True)
+    symbol: Mapped[str] = mapped_column(Ticker)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    known_from: Mapped[date] = mapped_column(Date, index=True)
+    source: Mapped[str] = mapped_column(String(16))
+    category: Mapped[str] = mapped_column(String(160))
     title: Mapped[str] = mapped_column(Text)
-    url: Mapped[str] = mapped_column(Text)
-    source: Mapped[str] = mapped_column(String(64))
-    sentiment: Mapped[float | None] = mapped_column(Float)
-    risk_flag: Mapped[bool | None]
-    risk_reason: Mapped[str | None] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text)
+    sentiment_label: Mapped[str | None] = mapped_column(String(8))  # FinBERT, Phase 2 step 3
+    sentiment_score: Mapped[float | None] = mapped_column(Float)
+
+
+class NewsCheckRow(Base):
+    """LLM news checks on card buys (Phase 2 step 6, shadow mode)."""
+
+    __tablename__ = "news_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    prompt_hash: Mapped[str] = mapped_column(String(32), unique=True)
+    symbol: Mapped[str] = mapped_column(Ticker, index=True)
+    as_of: Mapped[date] = mapped_column(Date, index=True)
+    model: Mapped[str] = mapped_column(String(64))
+    verdict: Mapped[str] = mapped_column(String(12))
+    red_flags: Mapped[list[str]] = mapped_column(JSON)
+    evidence_for: Mapped[list[str]] = mapped_column(JSON)
+    evidence_against: Mapped[list[str]] = mapped_column(JSON)
+    confidence: Mapped[float] = mapped_column(Float)
+    summary: Mapped[str] = mapped_column(Text)
 
 
 class SignalRow(Base):
