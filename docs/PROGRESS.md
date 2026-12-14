@@ -17,7 +17,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - API `/alerts?days=30`; dashboard Alerts panel on the Today page.
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
-**Upstox checks (ADR 0010, branch `upstox-checks`, commit 74e8eed, not pushed):** `swing-edge entry-check` (09:20 live gap check of a waiting card, warns only, 5%); Upstox backup close in `validate`/`daily` (yfinance without a token). **User:** create the Analytics Token (Upstox Developer Apps → Analytics tab, not a normal app) and put it in `.env` as `SWING_UPSTOX_ANALYTICS_TOKEN`; then step U4 (first real call, record a fixture). `make schedule-install` now also installs the 09:20 job.
+**Upstox checks (ADR 0010, merged to `main` in PR #12; U4 verified with a real token 2026-12-14):** `swing-edge entry-check` (09:20 live gap check of a waiting card, warns only, 5%); Upstox backup close in `validate`/`daily` (yfinance without a token). Token is in `.env` (`SWING_UPSTOX_ANALYTICS_TOKEN`; expires in 1 year, renew from Developer Apps → Analytics). `make schedule-install` now also installs the 09:20 job.
 
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
@@ -28,7 +28,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**Health:** `make check` green, 681 tests; `make web-check` green, 9 tests.
+**Health:** `make check` green, 683 tests; `make web-check` green, 9 tests.
 
 ---
 
@@ -62,6 +62,9 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — Upstox U4: first real call
+- Analytics Token in `.env`. LTP V3 data keys are `NSE_EQ:<TICKER>`, `instrument_token` is `NSE_EQ|<ISIN>` (as parsed). Historical close for 2026-12-11 equals NSE (INFY 1204.0, TCS 2646.6); intraday `days/1` gives today's bar. Real replies saved as fixtures.
 
 ### 2026-12-14 — Gemini model pinned
 - Real Gemini key now in `.env` (was the `changeme` placeholder). First real call failed: `gemini-flash-latest` exists only on API v1beta and the SDK calls v1, so every check had fallen back to Ollama. Default pinned to `gemini-3.8-flash` (fixed model keeps verdicts comparable). Verified with a direct call. Old INFY verdict (ollama) stays cached; new news gets Gemini.

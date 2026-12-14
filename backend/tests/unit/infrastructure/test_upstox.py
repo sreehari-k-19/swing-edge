@@ -1,8 +1,9 @@
-"""Upstox parsers on JSON shaped like the V3 docs' examples (ADR 0010). No network."""
+"""Upstox parsers: doc-shaped JSON plus real replies recorded 2026-12-14 (ADR 0010)."""
 
 import json
 from datetime import date
 from decimal import Decimal as D
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -116,3 +117,29 @@ def test_client_sends_bearer_token() -> None:
     with upstox_client("tok", httpx.MockTransport(handler)) as client:
         UpstoxLivePrices(client, ISINS).last_prices(["INFY"])
     assert seen[0]["Authorization"] == "Bearer tok"
+
+
+FIXTURES = Path(__file__).parents[2] / "fixtures"
+
+
+def recorded(name: str) -> Any:
+    return json.loads((FIXTURES / f"upstox_{name}.json").read_text())
+
+
+def test_recorded_ltp_reply() -> None:
+    """Real LTP V3 reply (2026-12-14): keys "NSE_EQ:TCS", token "NSE_EQ|<ISIN>"."""
+    fetch = FakeFetcher({"market-quote/ltp": recorded("ltp")})
+    prices = UpstoxLivePrices(fetch, ISINS).last_prices(["INFY", "TCS"])
+    assert prices == {"INFY": D("1189.2"), "TCS": D("2614.5")}
+
+
+def test_recorded_candles_match_nse_close() -> None:
+    """Real candles: 2026-12-11 close 1204.0 equals the NSE bhavcopy close; intraday = today."""
+    hist = FakeFetcher({"historical-candle": recorded("hist")})
+    assert UpstoxCloseSource(hist, ISINS).closes_for(["INFY"], date(2026, 12, 11)) == {
+        "INFY": 1204.0
+    }
+    intraday = FakeFetcher(
+        {"intraday": recorded("intraday"), "historical-candle": {"status": "success", "data": {}}}
+    )
+    assert UpstoxCloseSource(intraday, ISINS).closes_for(["INFY"], DAY) == {"INFY": 1189.2}
