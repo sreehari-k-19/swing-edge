@@ -147,4 +147,7 @@ def _backup_check(
         backup_closes = backup.closes_for(sample, day)
     except DataSourceError as exc:
         return [DataIssue(IssueKind.BACKUP_UNAVAILABLE, Severity.WARNING, day, None, str(exc))]
+    if sample and not backup_closes:
+        detail = f"backup source returned no closes for {len(sample)} sampled stocks"
+        return [DataIssue(IssueKind.BACKUP_UNAVAILABLE, Severity.WARNING, day, None, detail)]
     return check_source_gap(day, {s: today[s] for s in sample}, backup_closes)

@@ -5,7 +5,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ---
 
-## Current state (updated 2026-12-13)
+## Current state (updated 2026-12-14)
 
 **Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). Strategy v2 (monthly momentum) passed Gate B; paper trading (Gate C) is ready to start. **Roadmap Phase 1.5 (alerts) built and merged to `main` (PR #6).** **Phase 2 AI plan approved (ADR 0006); step 2 (news collector) built** on branch `phase-2-ai`, uncommitted.
 
@@ -17,14 +17,18 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - API `/alerts?days=30`; dashboard Alerts panel on the Today page.
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
+**Upstox checks (ADR 0010, branch `upstox-checks`, commit 74e8eed, not pushed):** `swing-edge entry-check` (09:20 live gap check of a waiting card, warns only, 5%); Upstox backup close in `validate`/`daily` (yfinance without a token). **User:** create the Analytics Token (Upstox Developer Apps → Analytics tab, not a normal app) and put it in `.env` as `SWING_UPSTOX_ANALYTICS_TOKEN`; then step U4 (first real call, record a fixture). `make schedule-install` now also installs the 09:20 job.
+
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
-2. **Paper trading: deferred by the user** until all features are complete (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
+2. **Paper trading: deferred by the user** until the final plan is complete (Upstox checks first, user 2026-12-14) (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L9 done. **First lab candidate: v2 + rising-VIX guard** (OOS 18.5% vs 17.2%, Sharpe 1.05 vs 0.91, max DD 22.0% vs 34.5%); not live: needs forward paper tracking, then its own ADR and the user's approval. Research only; does not delay paper trading.
 4. Open items: **tradebook CSV import: waiting for the user's broker CSV sample (user will give it later; keep on the pending list)**; (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
-**Health:** `make check` green, 476 tests; `make web-check` green, 9 tests.
+**Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
+
+**Health:** `make check` green, 681 tests; `make web-check` green, 9 tests.
 
 ---
 
@@ -58,6 +62,15 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — Gemini model pinned
+- Real Gemini key now in `.env` (was the `changeme` placeholder). First real call failed: `gemini-flash-latest` exists only on API v1beta and the SDK calls v1, so every check had fallen back to Ollama. Default pinned to `gemini-3.8-flash` (fixed model keeps verdicts comparable). Verified with a direct call. Old INFY verdict (ollama) stays cached; new news gets Gemini.
+
+### 2026-12-14 — Upstox read-only checks (ADR 0010)
+- `phase-lab` merged to `main` (PR #11). User chose: Upstox checks before paper trading; Analytics Token (1 year, GET only, no daily login); warn at a 5% gap up, warn only.
+- Built: `LivePriceSource` port, `infrastructure/market_data/upstox.py` (LTP V3, historical + intraday V3 candles, `NSE_EQ|ISIN` keys), `entrypoints/upstox_wiring.py`, `entry-check` command + launchd 09:20, Upstox as validation backup. Empty backup result now warns (was a silent pass). Parsers follow the docs' examples; U4 = confirm with a real call.
+- User plan: Upstox for data/checks; Zerodha for real trades later (orders by hand; Kite API only read-only, e.g. fills into the journal; check static-IP rule first; tradebook CSV is the simpler path).
+- Trades taken in the broker are not read automatically: account APIs need a static IP. Log fills with `journal add`; tradebook CSV import still waits for a broker sample.
 
 ### 2026-12-14 — News freshness + routine-filing filter
 - `ai news` / `ai check` refetch today's NSE filings when the saved copy is older than 15 minutes (`refresh_after`); the evening job stays once a day. Found while answering the user: before, a second run the same day showed the morning copy.

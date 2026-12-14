@@ -19,7 +19,7 @@ class FakeGemini:
 def test_order_and_missing_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wiring, "GeminiAnalyst", FakeGemini)
     names = [a.name for a in build_analysts(settings(gemini_api_key=SecretStr("k")))]
-    assert names == ["gemini:gemini-flash-latest", "ollama:qwen3:8b"]
+    assert names == ["gemini:gemini-3.8-flash", "ollama:qwen3:8b"]
     no_key = [a.name for a in build_analysts(settings(gemini_api_key=SecretStr("changeme")))]
     assert no_key == ["ollama:qwen3:8b"]
     assert build_analysts(settings(llm_order="")) == []

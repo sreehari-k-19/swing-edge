@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
 from typing import Protocol
 
 from swing_edge.domain.market.adjustment import CorporateAction
@@ -61,6 +62,14 @@ class BackupCloseSource(Protocol):
 
     def closes_for(self, symbols: list[str], day: date) -> dict[str, float]:
         """Closes on `day` for the symbols it knows. Raises `DataSourceError`."""
+        ...
+
+
+class LivePriceSource(Protocol):
+    """Last traded prices during market hours (read-only broker data)."""
+
+    def last_prices(self, symbols: Sequence[str]) -> dict[str, Decimal]:
+        """Latest price for the symbols it knows. Raises `DataSourceError`."""
         ...
 
 

@@ -40,10 +40,13 @@ class Settings(BaseSettings):
     # ADR 0006: news check analysts, tried in this order ("" = none)
     llm_order: str = "gemini,ollama"
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-flash-latest"
+    # pinned: API v1 has no "-latest" alias; a fixed model keeps verdicts comparable
+    gemini_model: str = "gemini-3.8-flash"
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen3:8b"
     broker_api_key: SecretStr | None = None
+    # ADR 0010: Upstox Analytics Token (1 year, read-only GET APIs, no daily login)
+    upstox_analytics_token: SecretStr | None = None
 
     @field_validator("data_dir")
     @classmethod

@@ -50,6 +50,7 @@ from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.rebalance import is_month_end
 from swing_edge.domain.risk.costs import CostModel
 from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
+from swing_edge.entrypoints.upstox_wiring import backup_close_source
 from swing_edge.infrastructure.ai.finbert import FinbertScorer, ai_libraries_installed
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
@@ -73,7 +74,6 @@ from swing_edge.infrastructure.market_data.nse_surveillance import (
     NseSurveillanceSource,
 )
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
-from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseSource
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlAlertLog,
@@ -178,9 +178,8 @@ def daily_chain(
         day = prices.latest_trade_date()
         if day is None:
             return StepOutcome("no price data", blocking=True)
-        report = validate_day(
-            day, prices, universe, indices, YFinanceCloseSource(), now=clock.now()
-        )
+        with backup_close_source(settings, sessions) as backup:
+            report = validate_day(day, prices, universe, indices, backup, now=clock.now())
         return StepOutcome(f"{day}: {len(report.issues)} issues", blocking=report.blocking)
 
     def flows() -> StepOutcome:

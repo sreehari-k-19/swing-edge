@@ -36,19 +36,23 @@ db-upgrade:
 
 PLIST := $(HOME)/Library/LaunchAgents/com.swingedge.daily.plist
 MORNING_PLIST := $(HOME)/Library/LaunchAgents/com.swingedge.morning.plist
+ENTRY_PLIST := $(HOME)/Library/LaunchAgents/com.swingedge.entrycheck.plist
 
 schedule-install:
 	mkdir -p data/logs $(HOME)/Library/LaunchAgents
 	sed "s|__REPO__|$(CURDIR)|g" scripts/launchd/com.swingedge.daily.plist > $(PLIST)
 	sed "s|__REPO__|$(CURDIR)|g" scripts/launchd/com.swingedge.morning.plist > $(MORNING_PLIST)
+	sed "s|__REPO__|$(CURDIR)|g" scripts/launchd/com.swingedge.entrycheck.plist > $(ENTRY_PLIST)
 	launchctl load $(PLIST)
 	launchctl load $(MORNING_PLIST)
-	@echo "Scheduled: swing-edge daily (weekdays 18:30) and morning (weekdays 08:45). Logs: data/logs/"
+	launchctl load $(ENTRY_PLIST)
+	@echo "Scheduled: swing-edge daily (weekdays 18:30), morning (08:45) and entry-check (09:20). Logs: data/logs/"
 
 schedule-remove:
 	-launchctl unload $(PLIST)
 	-launchctl unload $(MORNING_PLIST)
-	rm -f $(PLIST) $(MORNING_PLIST)
+	-launchctl unload $(ENTRY_PLIST)
+	rm -f $(PLIST) $(MORNING_PLIST) $(ENTRY_PLIST)
 
 dev:
 	$(MAKE) -j2 api web-dev

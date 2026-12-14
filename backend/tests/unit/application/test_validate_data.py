@@ -43,14 +43,18 @@ def setup(fri_closes: dict[str, float]) -> tuple[MemoryPrices, MemoryUniverse]:
 
 
 class Backup:
-    def __init__(self, closes: dict[str, float] | None = None, fail: bool = False) -> None:
-        self.closes, self.fail = closes or {}, fail
+    def __init__(
+        self, closes: dict[str, float] | None = None, fail: bool = False, empty: bool = False
+    ) -> None:
+        self.closes, self.fail, self.empty = closes or {}, fail, empty
         self.asked: list[str] = []
 
     def closes_for(self, symbols: list[str], day: date) -> dict[str, float]:
         self.asked = symbols
         if self.fail:
             raise DataSourceError("yahoo down")
+        if self.empty:
+            return {}
         return {s: self.closes.get(s, 100.0) for s in symbols}
 
 
@@ -103,6 +107,8 @@ def test_backup_mismatch_and_outage() -> None:
     down = validate_day(FRI, prices, universe, indices, Backup(fail=True), now=FRI_EVENING)
     assert kinds(down) == [IssueKind.BACKUP_UNAVAILABLE]
     assert not down.blocking
+    nothing = validate_day(FRI, prices, universe, indices, Backup(empty=True), now=FRI_EVENING)
+    assert kinds(nothing) == [IssueKind.BACKUP_UNAVAILABLE]  # no closes back: never a silent pass
     assert BACKUP_SAMPLE_SIZE >= 3
 
 

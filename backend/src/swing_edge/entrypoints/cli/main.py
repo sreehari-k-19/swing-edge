@@ -42,7 +42,7 @@ from swing_edge.application.use_cases.ai_picks import (
     pick_scorecard,
 )
 from swing_edge.application.use_cases.ai_plans import PlanScorecard, make_plan, plan_scorecard
-from swing_edge.application.use_cases.alerts import momentum_ranks, morning_reminder
+from swing_edge.application.use_cases.alerts import entry_check, momentum_ranks, morning_reminder
 from swing_edge.application.use_cases.backfill_indices import backfill_indices
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
@@ -105,6 +105,7 @@ from swing_edge.entrypoints.api.app import create_app
 from swing_edge.entrypoints.cli.lab import lab_app
 from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
 from swing_edge.entrypoints.jobs.daily import run_daily
+from swing_edge.entrypoints.upstox_wiring import backup_close_source, live_price_source
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
 from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
@@ -130,7 +131,6 @@ from swing_edge.infrastructure.market_data.nse_surveillance import (
     NseSurveillanceSource,
 )
 from swing_edge.infrastructure.market_data.raw_cache import RawCache
-from swing_edge.infrastructure.market_data.yfinance_closes import YFinanceCloseSource
 from swing_edge.infrastructure.market_data.yfinance_indices import YFinanceIndexSource
 from swing_edge.infrastructure.notifications.telegram import TelegramNotifier
 from swing_edge.infrastructure.persistence import migrations
@@ -337,7 +337,9 @@ def validate(
     end: Annotated[
         datetime | None, typer.Option(formats=[DATE_FMT], help="Range end (default: today).")
     ] = None,
-    backup: Annotated[bool, typer.Option(help="Compare a sample with yfinance.")] = True,
+    backup: Annotated[
+        bool, typer.Option(help="Compare a sample with Upstox (yfinance if no token).")
+    ] = True,
 ) -> None:
     """Check data quality. Exit code 1 if anything blocks signals."""
     settings = get_settings()
@@ -361,8 +363,10 @@ def validate(
         if target is None:
             typer.echo("No price data.", err=True)
             raise typer.Exit(code=1)
-        source = YFinanceCloseSource() if backup else None
-        report = validate_day(target, prices, universe, indices, source, now=clock.now())
+        with backup_close_source(settings, sessions) as source:
+            report = validate_day(
+                target, prices, universe, indices, source if backup else None, now=clock.now()
+            )
         write_issues(review / f"validation_{target:%Y%m%d}.csv", report.issues)
         errors = [i for i in report.issues if i.severity.value == "error"]
         typer.echo(f"{target}: {len(report.issues)} issues, {len(errors)} blocking.")
@@ -993,6 +997,24 @@ def morning() -> None:
         return
     typer.echo(text)
     _notify(settings, text)
+
+
+@app.command("entry-check")
+def entry_check_cmd() -> None:
+    """9:20 AM: live Upstox prices of a waiting card's buys vs the 5% gap rule (warns only)."""
+    settings, clock = get_settings(), SystemClock()
+    sessions = make_session_factory(make_engine(settings.database_url))
+    paper = SqlPaperRepository(sessions)
+    with live_price_source(settings, sessions) as live:
+        if live is None:
+            typer.echo("No Upstox token (SWING_UPSTOX_ANALYTICS_TOKEN): entry check skipped.")
+            return
+        result = entry_check(market_date(clock.now()), paper, live)
+    if result is None:
+        typer.echo("No pending card: nothing to check.")
+        return
+    typer.echo(result.text)
+    _notify(settings, result.text)
 
 
 def _notify(settings: Settings, text: str) -> None:

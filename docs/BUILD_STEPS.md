@@ -290,6 +290,13 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
 
 ---
 
+## Upstox read-only checks (ADR 0010)
+- [x] U1. `LivePriceSource` port; Upstox client (Analytics Token, Bearer, rate limit, retry).
+- [x] U2. `swing-edge entry-check`: live gap check (5%, same `gap_warnings` rule) of a waiting card; launchd 09:20.
+- [x] U3. `UpstoxCloseSource` as the validation backup (yfinance when no token); empty backup now warns.
+- [ ] U4. First real call with the user's token: confirm the response keys, record a fixture.
+  Note: waits on the user putting `SWING_UPSTOX_ANALYTICS_TOKEN` in `.env`.
+
 ## Phase 7 — Paper trading (3 months)
 
 - Run full system daily. "Place" trades in journal only (or broker paper account).

@@ -23,7 +23,7 @@ class LabTrial:
     spec_hash: str
     name: str
     source: TrialSource
-    source_detail: str  # e.g. "llm:gemini-flash-latest"
+    source_detail: str  # e.g. "llm:gemini-3.8-flash"
     counted: bool
     oos_cagr: float | None
     sharpe: float | None
