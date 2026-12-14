@@ -63,6 +63,9 @@ Other agreed points:
 
 ## Log
 
+### 2026-12-14 — Gemini model pinned
+- Real Gemini key now in `.env` (was the `changeme` placeholder). First real call failed: `gemini-flash-latest` exists only on API v1beta and the SDK calls v1, so every check had fallen back to Ollama. Default pinned to `gemini-3.8-flash` (fixed model keeps verdicts comparable). Verified with a direct call. Old INFY verdict (ollama) stays cached; new news gets Gemini.
+
 ### 2026-12-14 — Upstox read-only checks (ADR 0010)
 - `phase-lab` merged to `main` (PR #11). User chose: Upstox checks before paper trading; Analytics Token (1 year, GET only, no daily login); warn at a 5% gap up, warn only.
 - Built: `LivePriceSource` port, `infrastructure/market_data/upstox.py` (LTP V3, historical + intraday V3 candles, `NSE_EQ|ISIN` keys), `entrypoints/upstox_wiring.py`, `entry-check` command + launchd 09:20, Upstox as validation backup. Empty backup result now warns (was a silent pass). Parsers follow the docs' examples; U4 = confirm with a real call.
