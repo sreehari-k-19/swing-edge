@@ -5,6 +5,7 @@ import pytest
 
 from swing_edge.application.use_cases.propose_spec import propose_spec
 from swing_edge.core.errors import DataSourceError
+from swing_edge.domain.lab.propose import TriedSpec
 from swing_edge.domain.lab.spec import Block, Filter, StrategySpec
 from swing_edge.infrastructure.ai.strategy_proposer import LlmStrategyProposer, parse_spec
 
@@ -67,10 +68,12 @@ class Llm:
 def test_fallback_and_none() -> None:
     down = LlmStrategyProposer(Llm("gemini", None))
     ok = LlmStrategyProposer(Llm("ollama:qwen3:8b", json.dumps(RECORDED)))
-    found = propose_spec("calm momentum", [down, ok], ["old idea"])
+    found = propose_spec("calm momentum", [down, ok], [TriedSpec("old idea", None)])
     assert found is not None
-    spec, model = found
-    assert isinstance(spec, StrategySpec) and model == "ollama:qwen3:8b"
+    assert isinstance(found.spec, StrategySpec) and found.model == "ollama:qwen3:8b"
+    assert found.repeat_of is None
+    again = propose_spec("calm momentum", [ok], [TriedSpec("Earlier calm", found.spec)])
+    assert again is not None and again.repeat_of == "Earlier calm"  # same rules, new name
     assert propose_spec("calm momentum", [down], []) is None
     junk = LlmStrategyProposer(
         Llm("bad", '{"name": "x", "blocks": [{"block": "nope", "weight": 1}]}')

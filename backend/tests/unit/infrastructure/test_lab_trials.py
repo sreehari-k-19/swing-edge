@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -5,8 +6,16 @@ import pytest
 
 from swing_edge.application.use_cases.lab_trials import trial_counts, trials_used
 from swing_edge.core.errors import DataSourceError, TrialBudgetError
+from swing_edge.domain.lab.spec import (
+    Block,
+    StrategySpec,
+    WeightedBlock,
+    momentum_v2_spec,
+    spec_hash,
+    spec_to_dict,
+)
 from swing_edge.domain.lab.trials import TRIALS_PER_QUARTER, LabTrial, TrialSource
-from swing_edge.infrastructure.persistence.lab_trials import CsvTrialLog
+from swing_edge.infrastructure.persistence.lab_trials import CsvTrialLog, tried_specs
 
 DAY = datetime(2026, 12, 13, 10, tzinfo=UTC)
 
@@ -50,3 +59,30 @@ def test_bad_row_names_its_line(tmp_path: Path) -> None:
     path.write_text(path.read_text().replace(",manual,", ",nope,"))
     with pytest.raises(DataSourceError, match=":2: bad row"):
         CsvTrialLog(path).all()
+
+
+def test_tried_specs_reads_rules_dedupes_and_skips_bad_files(tmp_path: Path) -> None:
+    specs, ideas = tmp_path / "specs", tmp_path / "ideas"
+    specs.mkdir()
+    ideas.mkdir()
+    v2 = momentum_v2_spec()
+    calm = StrategySpec(
+        name="Calm",
+        idea="",
+        blocks=(WeightedBlock(Block.MOM_6_1, 1.0), WeightedBlock(Block.VOL_60, -0.4)),
+    )
+    # no file for v2: the baseline's rules come from code
+    (ideas / "calm.json").write_text(json.dumps(spec_to_dict(calm)))  # named by idea, not hash
+    (ideas / "broken.json").write_text("{not json")
+    trials = [
+        trial(spec_hash(v2)),
+        trial(spec_hash(calm)),
+        trial("0000000000000000"),  # rules file lost
+        trial(spec_hash(v2)),  # re-run moves to the end
+    ]
+    got = tried_specs(trials, [specs, ideas, tmp_path / "missing"])
+    assert [(t.name, t.spec) for t in got] == [
+        (f"spec {spec_hash(calm)}", calm),
+        ("spec 0000000000000000", None),
+        (f"spec {spec_hash(v2)}", v2),
+    ]

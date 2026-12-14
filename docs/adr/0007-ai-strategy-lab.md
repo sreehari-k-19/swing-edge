@@ -74,3 +74,11 @@ out-of-sample (ADR 0005).
    ≥ 95% of filings from 2016.
 4. **Baseline:** momentum v2. A spec must beat its OOS result after the trial-count
    penalty, and pass v2 Gate B against Nifty 200.
+
+## Amendment 2026-12-14: the proposer sees earlier rules, never results
+User decision: `lab propose` now shows the model each earlier trial's **rules** (one line:
+blocks and weights, filters, top/buffer, stop, hold, size, guard) instead of only names, so
+it stops proposing the same rules under a new name. It still sees **no** scores, pass/fail
+or verdicts (options "rules + pass/fail" and "full scores" were rejected: they would leak
+the test years into the proposals). A proposal with exactly the rules of an earlier trial
+is flagged as a repeat (it would be a re-run, not a new counted trial).

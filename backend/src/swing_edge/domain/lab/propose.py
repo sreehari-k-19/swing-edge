@@ -1,10 +1,12 @@
 """Prompt for an LLM that turns an idea into a lab spec (ADR 0007). Pure.
 
-The model sees the idea, the catalogue, the limits and the names of earlier specs. It
-never sees test results: feeding results back would turn the test years into training.
+The model sees the idea, the catalogue, the limits and the RULES of earlier specs (so it
+does not repeat them under a new name). It never sees test results or pass/fail: feeding
+results back would turn the test years into training (user decision 2026-12-14).
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from swing_edge.domain.lab.spec import (
     MAX_BLOCKS,
@@ -19,6 +21,9 @@ from swing_edge.domain.lab.spec import (
     GroupBy,
     MarketGuard,
     SizeMode,
+    StrategySpec,
+    WeightedBlock,
+    spec_hash,
 )
 
 BLOCK_HELP = {
@@ -48,11 +53,58 @@ GROUP_HELP = {
     GroupBy.VOL_BUCKET: "separate weights for low / mid / high volatility stocks ('group_weights')",
     GroupBy.REGIME: "separate weights for bullish / neutral / bearish markets ('group_weights')",
 }
-MAX_TRIED_NAMES = 40
+MAX_TRIED = 40  # newest earlier specs shown; keeps the prompt short
 
 
-def build_propose_prompt(idea: str, tried: Sequence[str]) -> str:
-    """The task, the catalogue and the limits; earlier spec names to avoid repeats."""
+@dataclass(frozen=True, slots=True)
+class TriedSpec:
+    """An earlier lab trial: its name and rules (None when the spec file was not saved)."""
+
+    name: str
+    spec: StrategySpec | None
+
+
+def _weight(w: float) -> str:
+    text = f"{w:+.2f}"
+    return text[:-1] if text.endswith("0") else text
+
+
+def _blocks(blocks: Sequence[WeightedBlock]) -> str:
+    return ", ".join(f"{b.block.value} {_weight(b.weight)}" for b in blocks)
+
+
+def rules_line(spec: StrategySpec) -> str:
+    """One line with every rule of a spec (no name, idea or result)."""
+    if spec.group_by is GroupBy.NONE:
+        parts = [_blocks(spec.blocks)]
+    else:
+        groups = "; ".join(f"{g}: {_blocks(b)}" for g, b in spec.group_weights)
+        parts = [f"by {spec.group_by.value} ({groups})"]
+    if spec.filters:
+        parts.append("filters: " + ", ".join(f.value for f in spec.filters))
+    parts.append(f"top {spec.top_n}, sell below {spec.buffer_rank}")
+    if spec.stop_pct is not None:
+        parts.append(f"stop {spec.stop_pct:.0%}")
+    if spec.hold_months != 1:
+        parts.append(f"hold {spec.hold_months} months")
+    if spec.size_mode is not SizeMode.EQUAL:
+        parts.append(f"size {spec.size_mode.value}")
+    if spec.market_guard is not MarketGuard.NONE:
+        parts.append(f"guard {spec.market_guard.value}")
+    return " | ".join(parts)
+
+
+def repeat_of(spec: StrategySpec, tried: Sequence[TriedSpec]) -> str | None:
+    """Name of an earlier trial with exactly the same rules, if any (names are ignored)."""
+    key = spec_hash(spec)
+    for t in reversed(tried):
+        if t.spec is not None and spec_hash(t.spec) == key:
+            return t.name
+    return None
+
+
+def build_propose_prompt(idea: str, tried: Sequence[TriedSpec]) -> str:
+    """The task, the catalogue and the limits; earlier specs' rules to avoid repeats."""
     lines = [
         "You design monthly long-only stock-ranking rules for NSE (a research lab).",
         "Turn the user's idea into ONE spec. Use only the blocks, filters and groups below.",
@@ -77,7 +129,11 @@ def build_propose_prompt(idea: str, tried: Sequence[str]) -> str:
         f"- size_mode: {' or '.join(m.value for m in SizeMode)}",
         "- Give a short 'name' and restate the idea in 'idea'. Answer with JSON only.",
     ]
-    recent = list(tried)[-MAX_TRIED_NAMES:]
+    recent = list(tried)[-MAX_TRIED:]
     if recent:
-        lines += ["", "Already tried (do not repeat these):", *(f"- {n}" for n in recent)]
+        lines += [
+            "",
+            "Already tried (rules only; do not propose the same rules again):",
+            *(f"- {t.name}: {rules_line(t.spec) if t.spec else 'rules not saved'}" for t in recent),
+        ]
     return "\n".join(lines)
