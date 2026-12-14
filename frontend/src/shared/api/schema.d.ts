@@ -4,26 +4,6 @@
  */
 
 export interface paths {
-    "/paper/book": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Book
-         * @description Paper holdings with buy price and P&L, closed trades, summary and every fill.
-         */
-        get: operations["book_paper_book_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/health": {
         parameters: {
             query?: never;
@@ -158,6 +138,46 @@ export interface paths {
          * @description Alerts sent in the last `days` calendar days, newest first (Phase 1.5).
          */
         get: operations["alerts_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/paper/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Paper View
+         * @description Paper budget, holdings with buy price and P&L, closed trades and every fill.
+         */
+        get: operations["paper_view_paper_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/real/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Real View
+         * @description The same view for real trades you logged (`journal add`); costs are estimated.
+         */
+        get: operations["real_view_real_book_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -553,31 +573,6 @@ export interface components {
             /** Latest */
             latest: string | null;
         };
-        /** PaperBookOut */
-        PaperBookOut: {
-            /**
-             * As Of
-             * Format: date
-             */
-            as_of: string;
-            /** Capital */
-            capital: string;
-            /** Cash */
-            cash: string;
-            /** Equity */
-            equity: string;
-            /** Return Pct */
-            return_pct: number;
-            /** Unrealised Pnl */
-            unrealised_pnl: string;
-            /** Holdings */
-            holdings: components["schemas"]["HoldingOut"][];
-            /** Closed */
-            closed: components["schemas"]["ClosedTradeOut"][];
-            summary: components["schemas"]["TradeSummaryOut"];
-            /** Fills */
-            fills: components["schemas"]["PaperFillOut"][];
-        };
         /** PaperFillOut */
         PaperFillOut: {
             /**
@@ -743,6 +738,41 @@ export interface components {
             /** Regime */
             regime: string | null;
         };
+        /** TradeBookOut */
+        TradeBookOut: {
+            /** Kind */
+            kind: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Budget */
+            budget: string | null;
+            /** Cash */
+            cash: string | null;
+            /** Invested */
+            invested: string;
+            /** Equity */
+            equity: string;
+            /** Used Pct */
+            used_pct: number | null;
+            /** Return Pct */
+            return_pct: number | null;
+            /** Total Pnl */
+            total_pnl: string;
+            /** Unrealised Pnl */
+            unrealised_pnl: string;
+            /** Costs Estimated */
+            costs_estimated: boolean;
+            /** Holdings */
+            holdings: components["schemas"]["HoldingOut"][];
+            /** Closed */
+            closed: components["schemas"]["ClosedTradeOut"][];
+            summary: components["schemas"]["TradeSummaryOut"];
+            /** Fills */
+            fills: components["schemas"]["PaperFillOut"][];
+        };
         /** TradeSummaryOut */
         TradeSummaryOut: {
             /** Trades */
@@ -782,26 +812,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    book_paper_book_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaperBookOut"];
-                };
-            };
-        };
-    };
     health_health_get: {
         parameters: {
             query?: never;
@@ -983,6 +993,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    paper_view_paper_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeBookOut"];
+                };
+            };
+        };
+    };
+    real_view_real_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeBookOut"];
                 };
             };
         };

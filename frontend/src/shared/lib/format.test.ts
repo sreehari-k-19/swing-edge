@@ -1,4 +1,4 @@
-import { day, pct, price, rebase, rupees, signedRupees, tone } from "./format";
+import { day, pct, price, rebase, rupees, shares, signedRupees, tone } from "./format";
 
 test("rupees uses Indian grouping and no decimals", () => {
   expect(rupees("1000000.00")).toBe("₹10,00,000");
@@ -32,4 +32,9 @@ test("tone colours gains and losses", () => {
 
 test("day reads as a short date", () => {
   expect(day("2027-01-04")).toBe("4 Jan 2027");
+});
+
+test("shares is singular for one", () => {
+  expect(shares(1)).toBe("1 share");
+  expect(shares(4)).toBe("4 shares");
 });

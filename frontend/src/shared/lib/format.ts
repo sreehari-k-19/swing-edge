@@ -51,3 +51,8 @@ const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "sho
 export function day(iso: string): string {
   return dayFormat.format(new Date(`${iso}T00:00:00Z`));
 }
+
+/** "1 share", "4 shares". */
+export function shares(n: number): string {
+  return `${n} share${n === 1 ? "" : "s"}`;
+}

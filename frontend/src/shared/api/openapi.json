@@ -5,25 +5,6 @@
     "version": "0.1.0"
   },
   "paths": {
-    "/paper/book": {
-      "get": {
-        "summary": "Book",
-        "description": "Paper holdings with buy price and P&L, closed trades, summary and every fill.",
-        "operationId": "book_paper_book_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaperBookOut"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -249,6 +230,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/paper/book": {
+      "get": {
+        "summary": "Paper View",
+        "description": "Paper budget, holdings with buy price and P&L, closed trades and every fill.",
+        "operationId": "paper_view_paper_book_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeBookOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/real/book": {
+      "get": {
+        "summary": "Real View",
+        "description": "The same view for real trades you logged (`journal add`); costs are estimated.",
+        "operationId": "real_view_real_book_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeBookOut"
                 }
               }
             }
@@ -1092,73 +1111,6 @@
         ],
         "title": "NewsStatusOut"
       },
-      "PaperBookOut": {
-        "properties": {
-          "as_of": {
-            "type": "string",
-            "format": "date",
-            "title": "As Of"
-          },
-          "capital": {
-            "type": "string",
-            "title": "Capital"
-          },
-          "cash": {
-            "type": "string",
-            "title": "Cash"
-          },
-          "equity": {
-            "type": "string",
-            "title": "Equity"
-          },
-          "return_pct": {
-            "type": "number",
-            "title": "Return Pct"
-          },
-          "unrealised_pnl": {
-            "type": "string",
-            "title": "Unrealised Pnl"
-          },
-          "holdings": {
-            "items": {
-              "$ref": "#/components/schemas/HoldingOut"
-            },
-            "type": "array",
-            "title": "Holdings"
-          },
-          "closed": {
-            "items": {
-              "$ref": "#/components/schemas/ClosedTradeOut"
-            },
-            "type": "array",
-            "title": "Closed"
-          },
-          "summary": {
-            "$ref": "#/components/schemas/TradeSummaryOut"
-          },
-          "fills": {
-            "items": {
-              "$ref": "#/components/schemas/PaperFillOut"
-            },
-            "type": "array",
-            "title": "Fills"
-          }
-        },
-        "type": "object",
-        "required": [
-          "as_of",
-          "capital",
-          "cash",
-          "equity",
-          "return_pct",
-          "unrealised_pnl",
-          "holdings",
-          "closed",
-          "summary",
-          "fills"
-        ],
-        "title": "PaperBookOut"
-      },
       "PaperFillOut": {
         "properties": {
           "fill_date": {
@@ -1596,6 +1548,126 @@
           "regime"
         ],
         "title": "RegimeOut"
+      },
+      "TradeBookOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "cash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash"
+          },
+          "invested": {
+            "type": "string",
+            "title": "Invested"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "used_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used Pct"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "total_pnl": {
+            "type": "string",
+            "title": "Total Pnl"
+          },
+          "unrealised_pnl": {
+            "type": "string",
+            "title": "Unrealised Pnl"
+          },
+          "costs_estimated": {
+            "type": "boolean",
+            "title": "Costs Estimated"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/HoldingOut"
+            },
+            "type": "array",
+            "title": "Holdings"
+          },
+          "closed": {
+            "items": {
+              "$ref": "#/components/schemas/ClosedTradeOut"
+            },
+            "type": "array",
+            "title": "Closed"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TradeSummaryOut"
+          },
+          "fills": {
+            "items": {
+              "$ref": "#/components/schemas/PaperFillOut"
+            },
+            "type": "array",
+            "title": "Fills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "as_of",
+          "budget",
+          "cash",
+          "invested",
+          "equity",
+          "used_pct",
+          "return_pct",
+          "total_pnl",
+          "unrealised_pnl",
+          "costs_estimated",
+          "holdings",
+          "closed",
+          "summary",
+          "fills"
+        ],
+        "title": "TradeBookOut"
       },
       "TradeSummaryOut": {
         "properties": {

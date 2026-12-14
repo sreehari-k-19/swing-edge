@@ -20,7 +20,7 @@ from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.paper_trades import Side, fill_gap
 from swing_edge.domain.portfolio.rebalance import CardLine
 from swing_edge.domain.risk.costs import CostModel
-from swing_edge.entrypoints.api.routers.paper_trades import add_paper_trade_routes
+from swing_edge.entrypoints.api.routers.trade_book import add_trade_book_routes
 from swing_edge.entrypoints.api.schemas import (
     AdviceGroupOut,
     AiCardOut,
@@ -70,6 +70,13 @@ def create_app(settings: Settings) -> FastAPI:
     sessions = make_session_factory(make_engine(settings.database_url))
     app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs")
     _routes(app, sessions)
+    add_trade_book_routes(
+        app,
+        SqlPaperRepository(sessions),
+        SqlJournalRepository(sessions),
+        SqlPriceRepository(sessions),
+        settings.real_budget,
+    )
     _ai_routes(app, sessions)
     _pick_routes(app, sessions)
     return app
@@ -94,7 +101,6 @@ def _lines(lines: tuple[CardLine, ...], fills: dict[str, Decimal]) -> list[CardL
 
 def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
     prices, paper = SqlPriceRepository(sessions), SqlPaperRepository(sessions)
-    add_paper_trade_routes(app, paper, prices)
 
     @app.get("/health", response_model=Health)
     def health() -> Health:

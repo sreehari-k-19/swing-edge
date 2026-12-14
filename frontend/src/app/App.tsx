@@ -6,13 +6,14 @@ import { PerformancePage } from "../features/performance/PerformancePage";
 import { PortfolioPage } from "../features/portfolio/PortfolioPage";
 import { TodayPage } from "../features/today/TodayPage";
 import { TradesPage } from "../features/trades/TradesPage";
+import { BookProvider } from "../shared/ui/BookSwitch";
 
 // Each page says in one line what it shows, so the dashboard reads without a manual.
 const TABS = [
   { id: "today", label: "Today", hint: "Market mood, this month's card with reasons, AI news check and alerts.", page: TodayPage },
   { id: "picks", label: "AI picks", hint: "Untested AI stock suggestions and the AI full plan, for you to check, with paper scorecards.", page: AiPicksPage },
-  { id: "portfolio", label: "Portfolio", hint: "What the paper portfolio holds now: buy date, buy price, today's price and profit or loss per stock.", page: PortfolioPage },
-  { id: "trades", label: "Trades", hint: "Every paper buy and sell, and each finished trade with its profit or loss, in plain words.", page: TradesPage },
+  { id: "portfolio", label: "Portfolio", hint: "Budget, how much is invested, and each stock's buy price, today's price and profit or loss. Switch Paper / Real at the top.", page: PortfolioPage },
+  { id: "trades", label: "Trades", hint: "Each finished trade (bought → sold, profit or loss) and every buy and sell. Switch Paper / Real at the top.", page: TradesPage },
   { id: "performance", label: "Performance", hint: "Paper results against Nifty 200 over time.", page: PerformancePage },
   { id: "journal", label: "Journal", hint: "Trades you logged by hand.", page: JournalPage },
   { id: "health", label: "System health", hint: "Did tonight's data steps run? OK, blocked or failed.", page: HealthPage },
@@ -23,6 +24,7 @@ export function App() {
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   const Page = current.page;
   return (
+    <BookProvider>
     <div className="mx-auto max-w-5xl p-4">
       <header className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold">Swing Edge</h1>
@@ -48,5 +50,6 @@ export function App() {
         <Page />
       </main>
     </div>
+    </BookProvider>
   );
 }

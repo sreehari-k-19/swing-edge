@@ -48,6 +48,7 @@ def test_empty_database(client: TestClient) -> None:
     assert client.get("/paper/status").status_code == 404
     assert client.get("/paper/card").status_code == 404
     assert client.get("/paper/book").status_code == 404
+    assert client.get("/real/book").status_code == 404  # no price data yet
     assert client.get("/paper/equity").json() == []
     assert client.get("/journal/fills").json() == []
     assert client.get("/alerts").json() == []
@@ -219,6 +220,8 @@ def test_paper_book_and_card_fill_prices(tmp_path: Path) -> None:
 
     book = client.get("/paper/book").json()
     assert book["as_of"] == str(DAYS[39]) and book["cash"] == "95045.00"
+    assert book["kind"] == "paper" and book["budget"] == "100000.00" and not book["costs_estimated"]
+    assert book["invested"] == "5500.0" and book["used_pct"] == pytest.approx(0.055)
     [holding] = book["holdings"]
     assert holding["symbol"] == "XYZ" and holding["buy_price"] == "100.00"
     assert holding["last_price"] == "110.0" and holding["pnl"] == "490.00"  # 500 gain - 10 costs
@@ -234,5 +237,11 @@ def test_paper_book_and_card_fill_prices(tmp_path: Path) -> None:
 
     line = client.get("/paper/card").json()["sells"][0]
     assert line["fill_price"] == "101.00" and line["slippage_pct"] == pytest.approx(0.01)
+    SqlJournalRepository(sessions).add_fill(Fill(D0, "XYZ", "buy", 10, Decimal(100)))
+    real = client.get("/real/book").json()
+    assert real["kind"] == "real" and real["costs_estimated"] and real["budget"] is None
+    assert real["holdings"][0]["symbol"] == "XYZ" and real["used_pct"] is None
+    SqlJournalRepository(sessions).add_fill(Fill(D0, "ABC", "sell", 1, Decimal(100)))
+    assert client.get("/real/book").status_code == 409  # sold what was never logged
     paper.open_account(DAYS[20], Decimal(50_000))  # reset clears the history
     assert client.get("/paper/book").json()["fills"] == []

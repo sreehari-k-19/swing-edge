@@ -243,13 +243,18 @@ class TradeSummaryOut(BaseModel):
     worst: ClosedTradeOut | None
 
 
-class PaperBookOut(BaseModel):
+class TradeBookOut(BaseModel):
+    kind: str  # paper | real
     as_of: date
-    capital: str
-    cash: str
+    budget: str | None  # None: real budget not set (SWING_REAL_BUDGET)
+    cash: str | None
+    invested: str  # holdings at the latest close
     equity: str
-    return_pct: float
+    used_pct: float | None  # share of the budget in stocks
+    return_pct: float | None
+    total_pnl: str  # booked + open
     unrealised_pnl: str
+    costs_estimated: bool  # real: costs from the cost model until the broker file has them
     holdings: list[HoldingOut]
     closed: list[ClosedTradeOut]
     summary: TradeSummaryOut

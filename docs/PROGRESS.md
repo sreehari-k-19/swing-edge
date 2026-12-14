@@ -28,7 +28,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**Health:** `make check` green, 702 tests; `make web-check` green, 18 tests.
+**Health:** `make check` green, 704 tests; `make web-check` green, 20 tests.
 
 ---
 
@@ -62,6 +62,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — Modern dashboard: budget bar + Paper/Real switch
+- One trade book for both: `paper_book` (paper fills) and `real_book` (journal fills, costs estimated with `CostModel`); `/paper/book` and `/real/book` share `TradeBookOut` (budget, invested, used %, cash, total P&L). Real budget = new setting `SWING_REAL_BUDGET` (unset: no budget bar). A real history that sells what was never logged returns 409 with the reason.
+- Dashboard (dataviz skill): hero total value, budget meter (same-ramp track), KPI row, holdings as rows (buy → now, weight meter, P&L chip), Trades as cards (best/worst, closed trades), fill log; table views kept. Buy/Sell tags neutral (status colours only for Win/Loss). Paper/Real switch remembered in the browser. Checked by headless screenshots in light and dark with sample data.
 
 ### 2026-12-14 — Paper trade history + dashboard pages
 - Gap found: paper sells kept no price or P&L (only cash changed). New `paper_fills` table (migration, applied to the real DB) saved in the same transaction as the position change; `paper init` reset clears it.

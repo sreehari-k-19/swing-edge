@@ -14,7 +14,7 @@ export type AiPickList = components["schemas"]["AiPickListOut"];
 export type PickScorecard = components["schemas"]["PickScorecardOut"];
 export type AiPlan = components["schemas"]["AiPlanOut"];
 export type PlanScorecard = components["schemas"]["PlanScorecardOut"];
-export type PaperBook = components["schemas"]["PaperBookOut"];
+export type TradeBook = components["schemas"]["TradeBookOut"];
 export type ClosedTrade = components["schemas"]["ClosedTradeOut"];
 export type Holding = components["schemas"]["HoldingOut"];
 export type PaperFill = components["schemas"]["PaperFillOut"];
@@ -32,7 +32,9 @@ export class ApiError extends Error {
 export async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`/api${path}`);
   if (!response.ok) {
-    throw new ApiError(response.status, `${path}: HTTP ${response.status}`);
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const detail = typeof body?.detail === "string" ? body.detail : `HTTP ${response.status}`;
+    throw new ApiError(response.status, detail);
   }
   return (await response.json()) as T;
 }

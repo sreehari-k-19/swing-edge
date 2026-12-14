@@ -1,23 +1,10 @@
-import { usePaperBook } from "../../shared/api/hooks";
-import { day, pct, price, rupees, signedRupees, tone } from "../../shared/lib/format";
-import { Panel, QueryState, Stat } from "../../shared/ui/Panel";
+import type { ClosedTrade, TradeBook } from "../../shared/api/client";
+import { day, pct, price, rupees, shares, signedRupees, tone } from "../../shared/lib/format";
+import { BookSwitch } from "../../shared/ui/BookSwitch";
+import { Panel, PnlChip, Stat } from "../../shared/ui/Panel";
 import { Table, Tag, Td } from "../../shared/ui/Table";
-import { HowItWorks } from "../portfolio/PortfolioPage";
+import { BookGate, BookNotes } from "./BookGate";
 import { tradeStory } from "./story";
-
-const CLOSED_HEAD = [
-  { label: "Stock" },
-  { label: "Qty", right: true },
-  { label: "Bought" },
-  { label: "Buy price", right: true },
-  { label: "Sold" },
-  { label: "Sell price", right: true },
-  { label: "Days", right: true },
-  { label: "Costs", right: true },
-  { label: "P&L", right: true },
-  { label: "P&L %", right: true },
-  { label: "Result" },
-];
 
 const FILL_HEAD = [
   { label: "Date" },
@@ -30,112 +17,115 @@ const FILL_HEAD = [
   { label: "From card" },
 ];
 
-export function TradesPage() {
-  const { data, isLoading, error } = usePaperBook();
-  if (!data) {
-    return (
-      <Panel title="Paper trades">
-        <QueryState isLoading={isLoading} error={error} empty="No paper account yet: run swing-edge paper init." />
-      </Panel>
-    );
-  }
-  const s = data.summary;
+/** One finished trade as a card: result first, then buy -> sell, then the small print. */
+export function TradeCard({ t, label }: { t: ClosedTrade; label?: string }) {
   return (
-    <div className="space-y-4">
-      <Panel title="Closed trades so far">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Stat label="Closed trades" value={String(s.trades)} />
-          <Stat label="Win rate" value={s.win_rate === null ? "-" : pct(s.win_rate, 0).replace("+", "")} />
-          <Stat label="Wins / losses" value={`${s.wins} / ${s.losses}`} />
-          <Stat label="Booked P&L" value={signedRupees(s.realised_pnl)} />
-        </div>
-        {s.best && s.worst && (
-          <div className="mt-4 space-y-1 text-sm">
-            <p>
-              <span className="font-semibold">Best: </span>
-              {tradeStory(s.best)}
-            </p>
-            <p>
-              <span className="font-semibold">Worst: </span>
-              {tradeStory(s.worst)}
-            </p>
+    <article className="rounded-lg border border-[var(--grid)] p-4" title={tradeStory(t)} aria-label={tradeStory(t)}>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          {label && <div className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">{label}</div>}
+          <div className="flex items-center gap-2">
+            <span className="text-lg font-semibold">{t.symbol}</span>
+            <Tag kind={t.won ? "win" : "loss"} />
           </div>
-        )}
-        <p className="mt-3 text-xs text-[var(--text-secondary)]">
-          Costs paid on closed trades: {rupees(s.costs)}. A trade closes when the monthly card sells the stock.
-        </p>
-        <div className="mt-3">
-          <HowItWorks />
         </div>
-      </Panel>
+        <PnlChip value={t.pnl} pnl={signedRupees(t.pnl)} pct={pct(t.pnl_pct)} />
+      </div>
+      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm tabular-nums">
+        <div>
+          <div className="text-xs text-[var(--text-secondary)]">Bought {day(t.buy_date)}</div>
+          <div className="font-medium">{price(t.buy_price)}</div>
+        </div>
+        <span className="text-[var(--text-secondary)]" aria-hidden="true">→</span>
+        <div className="text-right">
+          <div className="text-xs text-[var(--text-secondary)]">Sold {day(t.sell_date)}</div>
+          <div className="font-medium">{price(t.sell_price)}</div>
+        </div>
+      </div>
+      <div className="mt-3 text-xs text-[var(--text-secondary)] tabular-nums">
+        {shares(t.quantity)} · held {t.days_held} days · costs {rupees(t.costs)}
+      </div>
+    </article>
+  );
+}
 
-      <Panel title="Latest trades in plain words">
-        {data.closed.length === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)]">No stock sold yet. Holdings are on the Portfolio page.</p>
-        ) : (
-          <ul className="space-y-1 text-sm">
-            {data.closed.slice(0, 5).map((t) => (
-              <li key={`${t.symbol}-${t.buy_date}-${t.sell_date}`}>
-                <Tag kind={t.won ? "win" : "loss"} /> {tradeStory(t)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      {data.closed.length > 0 && (
-        <Panel title={`All closed trades (${data.closed.length})`}>
-          <Table head={CLOSED_HEAD}>
-            {data.closed.map((t) => (
-              <tr
-                key={`${t.symbol}-${t.buy_date}-${t.sell_date}-${t.quantity}`}
-                className="border-t border-[var(--grid)]"
-                title={tradeStory(t)}
-              >
-                <Td className="font-semibold">{t.symbol}</Td>
-                <Td right>{t.quantity}</Td>
-                <Td>{day(t.buy_date)}</Td>
-                <Td right>{price(t.buy_price)}</Td>
-                <Td>{day(t.sell_date)}</Td>
-                <Td right>{price(t.sell_price)}</Td>
-                <Td right>{t.days_held}</Td>
-                <Td right>{rupees(t.costs)}</Td>
-                <Td right className={tone(t.pnl)}>{signedRupees(t.pnl)}</Td>
-                <Td right className={tone(t.pnl_pct)}>{pct(t.pnl_pct)}</Td>
-                <Td>
-                  <Tag kind={t.won ? "win" : "loss"} />
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        </Panel>
+function Summary({ book }: { book: TradeBook }) {
+  const s = book.summary;
+  return (
+    <Panel title={`${book.kind === "paper" ? "Paper" : "Real"} trades`} action={<BookSwitch />}>
+      <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
+        <Stat label="Closed trades" value={String(s.trades)} note={`${s.wins} won · ${s.losses} lost`} />
+        <Stat label="Win rate" value={s.win_rate === null ? "-" : `${Math.round(s.win_rate * 100)}%`} />
+        <Stat label="Booked P&L" value={signedRupees(s.realised_pnl)} valueClass={tone(s.realised_pnl)} />
+        <Stat label="Costs paid" value={rupees(s.costs)} note="on closed trades" />
+      </div>
+      {s.best && s.worst && s.trades > 1 && (
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          <TradeCard t={s.best} label="Best trade" />
+          <TradeCard t={s.worst} label="Worst trade" />
+        </div>
       )}
+      <div className="mt-4">
+        <BookNotes book={book} />
+      </div>
+    </Panel>
+  );
+}
 
-      <Panel title={`Every buy and sell (${data.fills.length})`}>
-        {data.fills.length === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)]">No fills yet. The first comes the day after the month-end card.</p>
-        ) : (
-          <Table head={FILL_HEAD}>
-            {data.fills.map((f, i) => (
-              <tr key={`${f.fill_date}-${f.side}-${f.symbol}-${i}`} className="border-t border-[var(--grid)]">
-                <Td>{day(f.fill_date)}</Td>
-                <Td>
-                  <Tag kind={f.side === "buy" ? "buy" : "sell"} />
-                </Td>
-                <Td className="font-semibold">{f.symbol}</Td>
-                <Td right>{f.quantity}</Td>
-                <Td right>{price(f.price)}</Td>
-                <Td right>{rupees(f.value)}</Td>
-                <Td right>{rupees(f.costs)}</Td>
-                <Td>{day(f.card_date)}</Td>
-              </tr>
-            ))}
-          </Table>
-        )}
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">
-          Paper fills use the opening price of the day after the card. Costs include brokerage, STT and charges.
+function Fills({ book }: { book: TradeBook }) {
+  return (
+    <Panel title={`Every buy and sell · ${book.fills.length}`}>
+      {book.fills.length === 0 ? (
+        <p className="text-sm text-[var(--text-secondary)]">
+          {book.kind === "paper" ? "No fills yet. The first comes the day after the month-end card." : "No real fills logged yet."}
         </p>
-      </Panel>
-    </div>
+      ) : (
+        <Table head={FILL_HEAD}>
+          {book.fills.map((f, i) => (
+            <tr key={`${f.fill_date}-${f.side}-${f.symbol}-${i}`} className="border-t border-[var(--grid)]">
+              <Td>{day(f.fill_date)}</Td>
+              <Td>
+                <Tag kind={f.side === "buy" ? "buy" : "sell"} />
+              </Td>
+              <Td className="font-semibold">{f.symbol}</Td>
+              <Td right>{f.quantity}</Td>
+              <Td right>{price(f.price)}</Td>
+              <Td right>{rupees(f.value)}</Td>
+              <Td right>{rupees(f.costs)}</Td>
+              <Td>{day(f.card_date)}</Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <p className="mt-3 text-xs text-[var(--text-secondary)]">
+        {book.kind === "paper"
+          ? "Paper fills use the opening price of the day after the card. Costs include brokerage, STT and charges."
+          : "Real fills are the ones you logged. Costs are estimated."}
+      </p>
+    </Panel>
+  );
+}
+
+export function TradesPage() {
+  return (
+    <BookGate title="Trades">
+      {(book) => (
+        <div className="space-y-4">
+          <Summary book={book} />
+          <Panel title={`Closed trades · ${book.closed.length}`}>
+            {book.closed.length === 0 ? (
+              <p className="text-sm text-[var(--text-secondary)]">No stock sold yet. Open positions are on the Portfolio page.</p>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {book.closed.map((t) => (
+                  <TradeCard key={`${t.symbol}-${t.buy_date}-${t.sell_date}-${t.quantity}`} t={t} />
+                ))}
+              </div>
+            )}
+          </Panel>
+          <Fills book={book} />
+        </div>
+      )}
+    </BookGate>
   );
 }

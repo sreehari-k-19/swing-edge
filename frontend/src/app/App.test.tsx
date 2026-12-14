@@ -168,12 +168,17 @@ test("API down shows an alert", async () => {
 });
 
 const BOOK = {
+  kind: "paper",
   as_of: "2027-02-10",
-  capital: "100000.00",
-  cash: "40000.00",
+  budget: "100000.00",
+  cash: "52300.00",
+  invested: "49200.00",
   equity: "101500.00",
+  used_pct: 0.492,
   return_pct: 0.015,
+  total_pnl: "650.00",
   unrealised_pnl: "1190.00",
+  costs_estimated: false,
   holdings: [
     {
       symbol: "INFY",
@@ -209,20 +214,37 @@ const BOOK = {
   ],
 };
 
-test("portfolio and trades pages read like plain words", async () => {
+test("portfolio shows budget used and holdings; trades show cards", async () => {
   RESPONSES["/api/paper/book"] = [200, BOOK];
   try {
     renderApp();
     fireEvent.click(screen.getByRole("button", { name: "Portfolio" }));
-    expect(await screen.findByText(/Holding 40 INFY since 1 Jan 2027 \(40 days\)/)).toBeInTheDocument();
+    expect(await screen.findByRole("meter", { name: "Budget used" })).toHaveAttribute("aria-valuenow", "49");
+    expect(screen.getByText("49% used")).toBeInTheDocument();
+    expect(screen.getByText("40 shares · since 1 Jan 2027 · 40 days")).toBeInTheDocument();
     expect(screen.getAllByText("+₹1,190").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Trades" }));
     expect(
-      await screen.findByText(/Bought 5 TCS on 1 Jan 2027 at ₹3,000.00, sold on 1 Feb 2027 at ₹2,900.00/),
+      await screen.findByLabelText(/Bought 5 TCS on 1 Jan 2027 at ₹3,000.00, sold on 1 Feb 2027 at ₹2,900.00/),
     ).toBeInTheDocument();
     expect(screen.getAllByText("−₹540").length).toBeGreaterThan(0);
-    expect(screen.getByText("Every buy and sell (1)")).toBeInTheDocument();
+    expect(screen.getByText("Every buy and sell · 1")).toBeInTheDocument();
   } finally {
     RESPONSES["/api/paper/book"] = [404, { detail: "no paper account" }];
+  }
+});
+
+test("the Real switch loads real fills and explains a bad history", async () => {
+  RESPONSES["/api/real/book"] = [409, { detail: "real fills do not add up: sell of 5 ABC without enough bought" }];
+  try {
+    localStorage.clear();
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Portfolio" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Real" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/sell of 5 ABC without enough bought/);
+    expect(localStorage.getItem("swing-edge.book")).toBe("real");
+  } finally {
+    delete RESPONSES["/api/real/book"];
+    localStorage.clear();
   }
 });
