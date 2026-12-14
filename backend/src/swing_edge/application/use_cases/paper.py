@@ -10,6 +10,7 @@ from decimal import Decimal
 
 import pandas as pd
 
+from swing_edge.application.backtest.momentum import MomentumConfig
 from swing_edge.application.ports.repositories import (
     IndexRepository,
     JournalRepository,
@@ -187,6 +188,19 @@ class PaperReport:
     slippage_bps: float | None
     fills: int
     checks: tuple[GateCCheck, ...]
+
+
+def gate_c_backtest_config(paper: PaperRepository) -> MomentumConfig:
+    """Gate C backtest settings: v2 rules at the paper account's own capital.
+
+    Share counts round down, so capital changes results (Rs 1 lakh vs 10 lakh: about
+    -1.6 points a year, 2016-2026); comparing different capitals would show a false gap.
+    """
+    account = paper.account()
+    if account is None:
+        log.warning("gate_c_no_paper_account", fallback="default capital")
+        return MomentumConfig()
+    return MomentumConfig(capital=account.capital)
 
 
 def paper_report(

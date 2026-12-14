@@ -8,6 +8,7 @@ import pytest
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
 from swing_edge.application.use_cases.paper import (
     fill_card,
+    gate_c_backtest_config,
     make_card,
     mark_equity,
     paper_report,
@@ -199,3 +200,11 @@ class Journal:
 
     def fills(self) -> list[Fill]:
         return list(self._fills)
+
+
+def test_gate_c_backtest_uses_paper_capital() -> None:
+    """Bug: Gate C compared a Rs 1 lakh paper account with a Rs 10 lakh backtest."""
+    paper = Paper()
+    paper.open_account(DAYS[0], D(100_000))
+    assert gate_c_backtest_config(paper).capital == D(100_000)
+    assert gate_c_backtest_config(Paper(cash=None)).capital == D(1_000_000)  # no account

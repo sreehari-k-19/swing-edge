@@ -21,14 +21,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
-2. **Paper trading: deferred by the user** until the final plan is complete (Upstox checks first, user 2026-12-14) (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
+2. **Paper trading STARTED 2026-12-14** with Rs 1,00,000 (user choice). **User:** run `make schedule-install` (18:30 daily, 08:45 morning, 09:20 entry check). First card at the 31 Dec 2026 close; fill on the next trading day (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L9 done. **First lab candidate: v2 + rising-VIX guard** (OOS 18.5% vs 17.2%, Sharpe 1.05 vs 0.91, max DD 22.0% vs 34.5%); not live: needs forward paper tracking, then its own ADR and the user's approval. Research only; does not delay paper trading.
 4. Open items: **tradebook CSV import: waiting for the user's broker CSV sample (user will give it later; keep on the pending list)**; (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**Health:** `make check` green, 683 tests; `make web-check` green, 9 tests.
+**Health:** `make check` green, 684 tests; `make web-check` green, 9 tests.
 
 ---
 
@@ -62,6 +62,12 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — Paper trading started (Rs 1 lakh) + Gate C capital fix
+- User chose Rs 1 lakh. Backtest 2016-2026 (in-sample): Rs 10L CAGR 22.0%, Sharpe 1.03, DD 44.1% vs Rs 1L 20.4%, 0.98, 44.8% (share rounding: 35 of 677 universe stocks cost > Rs 5,000 = 1/20 of capital).
+- Bug fixed: `paper report` (Gate C) always backtested at Rs 10L; now `gate_c_backtest_config` uses the paper account's capital.
+- Bug fixed: tests read the real `.env` (a CLI test sent a real Telegram message once Telegram keys were set). `tests/conftest.py` now ignores `.env` for every test.
+- Telegram test message sent OK. Backup `swing_edge_20261214.db.gz` (601 MB) before `db upgrade` + `paper init --capital 100000`.
 
 ### 2026-12-14 — Upstox U4: first real call
 - Analytics Token in `.env`. LTP V3 data keys are `NSE_EQ:<TICKER>`, `instrument_token` is `NSE_EQ|<ISIN>` (as parsed). Historical close for 2026-12-11 equals NSE (INFY 1204.0, TCS 2646.6); intraday `days/1` gives today's bar. Real replies saved as fixtures.
