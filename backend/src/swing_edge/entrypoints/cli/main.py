@@ -68,7 +68,12 @@ from swing_edge.application.use_cases.news_checks import (
     run_checks,
     run_news_checks,
 )
-from swing_edge.application.use_cases.paper import make_card, paper_report, paper_status
+from swing_edge.application.use_cases.paper import (
+    gate_c_backtest_config,
+    make_card,
+    paper_report,
+    paper_status,
+)
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.application.use_cases.score_news import score_news
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
@@ -1290,7 +1295,8 @@ def paper_report_cmd() -> None:
     first = datetime(start.year, start.month, start.day, tzinfo=UTC)
     last = datetime(end.year, end.month, end.day, tzinfo=UTC)
     data = _backtest_data(first - timedelta(days=400), last, SetupChoice.PULLBACK)
-    backtest = run_on(data, MomentumConfig(), [d for d in data.days if d >= start])
+    config = gate_c_backtest_config(paper)
+    backtest = run_on(data, config, [d for d in data.days if d >= start])
     report = paper_report(
         paper, SqlJournalRepository(sessions), backtest, _benchmark(first, last, list(data.days))
     )

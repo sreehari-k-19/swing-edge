@@ -4,7 +4,18 @@ from pathlib import Path
 
 import pytest
 
+from swing_edge.core.config import Settings, get_settings
+
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def _ignore_dotenv(monkeypatch: pytest.MonkeyPatch) -> object:
+    """Never read the developer's .env in tests: real keys would call Telegram, Upstox, Gemini."""
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def zip_text(name: str, text: str) -> bytes:
