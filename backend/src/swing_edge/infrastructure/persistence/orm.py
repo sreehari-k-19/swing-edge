@@ -115,6 +115,21 @@ class PaperPositionRow(Base):
     entry_price: Mapped[Decimal] = mapped_column(Money)
 
 
+class PaperFillRow(Base):
+    """Every paper buy and sell (the paper trade history)."""
+
+    __tablename__ = "paper_fills"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fill_date: Mapped[date] = mapped_column(Date, index=True)
+    card_date: Mapped[date] = mapped_column(Date)
+    symbol: Mapped[str] = mapped_column(Ticker)
+    side: Mapped[str] = mapped_column(String(4))  # buy | sell
+    quantity: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal] = mapped_column(Money)
+    costs: Mapped[Decimal] = mapped_column(Money)
+
+
 class RebalanceCardRow(Base):
     """Monthly cards: pending until filled at the next open."""
 

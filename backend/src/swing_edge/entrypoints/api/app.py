@@ -4,6 +4,7 @@ Routers only translate: they call use cases and repositories, never trading rule
 """
 
 from datetime import date, timedelta
+from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
@@ -16,8 +17,10 @@ from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.config import Settings
 from swing_edge.domain.market.models import NIFTY_200
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
+from swing_edge.domain.portfolio.paper_trades import Side, fill_gap
 from swing_edge.domain.portfolio.rebalance import CardLine
 from swing_edge.domain.risk.costs import CostModel
+from swing_edge.entrypoints.api.routers.trade_book import add_trade_book_routes
 from swing_edge.entrypoints.api.schemas import (
     AdviceGroupOut,
     AiCardOut,
@@ -67,15 +70,33 @@ def create_app(settings: Settings) -> FastAPI:
     sessions = make_session_factory(make_engine(settings.database_url))
     app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs")
     _routes(app, sessions)
+    add_trade_book_routes(
+        app,
+        SqlPaperRepository(sessions),
+        SqlJournalRepository(sessions),
+        SqlPriceRepository(sessions),
+        settings.real_budget,
+    )
     _ai_routes(app, sessions)
     _pick_routes(app, sessions)
     return app
 
 
-def _lines(lines: tuple[CardLine, ...]) -> list[CardLineOut]:
-    return [
-        CardLineOut(symbol=c.symbol, quantity=c.quantity, ref_price=str(c.ref_price)) for c in lines
-    ]
+def _lines(lines: tuple[CardLine, ...], fills: dict[str, Decimal]) -> list[CardLineOut]:
+    """Card lines with the paper fill price, once filled (`fills`: symbol -> price)."""
+    out = []
+    for c in lines:
+        price = fills.get(c.symbol)
+        out.append(
+            CardLineOut(
+                symbol=c.symbol,
+                quantity=c.quantity,
+                ref_price=str(c.ref_price),
+                fill_price=None if price is None else str(price),
+                slippage_pct=None if price is None else fill_gap(c.ref_price, price),
+            )
+        )
+    return out
 
 
 def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
@@ -120,12 +141,15 @@ def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
         if latest is None:
             raise HTTPException(404, "no rebalance card yet")
         c, state = latest
+        filled = [f for f in paper.fills() if f.card_date == c.as_of]
+        sold = {f.symbol: f.price for f in filled if f.side is Side.SELL}
+        bought = {f.symbol: f.price for f in filled if f.side is Side.BUY}
         return CardOut(
             as_of=c.as_of,
             status=state,
             regime=c.regime,
-            sells=_lines(c.sells),
-            buys=_lines(c.buys),
+            sells=_lines(c.sells, sold),
+            buys=_lines(c.buys, bought),
             keeps=list(c.keeps),
             notes=list(c.notes),
         )

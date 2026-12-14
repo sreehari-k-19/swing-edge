@@ -146,6 +146,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/paper/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Paper View
+         * @description Paper budget, holdings with buy price and P&L, closed trades and every fill.
+         */
+        get: operations["paper_view_paper_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/real/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Real View
+         * @description The same view for real trades you logged (`journal add`); costs are estimated.
+         */
+        get: operations["real_view_real_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai/card": {
         parameters: {
             query?: never;
@@ -362,6 +402,10 @@ export interface components {
             quantity: number;
             /** Ref Price */
             ref_price: string;
+            /** Fill Price */
+            fill_price?: string | null;
+            /** Slippage Pct */
+            slippage_pct?: number | null;
         };
         /** CardOut */
         CardOut: {
@@ -382,6 +426,37 @@ export interface components {
             keeps: string[];
             /** Notes */
             notes: string[];
+        };
+        /** ClosedTradeOut */
+        ClosedTradeOut: {
+            /** Symbol */
+            symbol: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Buy Date
+             * Format: date
+             */
+            buy_date: string;
+            /** Buy Price */
+            buy_price: string;
+            /**
+             * Sell Date
+             * Format: date
+             */
+            sell_date: string;
+            /** Sell Price */
+            sell_price: string;
+            /** Days Held */
+            days_held: number;
+            /** Costs */
+            costs: string;
+            /** Pnl */
+            pnl: string;
+            /** Pnl Pct */
+            pnl_pct: number;
+            /** Won */
+            won: boolean;
         };
         /** EquityPoint */
         EquityPoint: {
@@ -424,6 +499,32 @@ export interface components {
             latest_data: string | null;
             /** Jobs */
             jobs: components["schemas"]["JobStep"][];
+        };
+        /** HoldingOut */
+        HoldingOut: {
+            /** Symbol */
+            symbol: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Buy Date
+             * Format: date
+             */
+            buy_date: string;
+            /** Buy Price */
+            buy_price: string;
+            /** Last Price */
+            last_price: string;
+            /** Value */
+            value: string;
+            /** Pnl */
+            pnl: string;
+            /** Pnl Pct */
+            pnl_pct: number;
+            /** Weight */
+            weight: number;
+            /** Days Held */
+            days_held: number;
         };
         /** IndexPoint */
         IndexPoint: {
@@ -471,6 +572,31 @@ export interface components {
             scored: number;
             /** Latest */
             latest: string | null;
+        };
+        /** PaperFillOut */
+        PaperFillOut: {
+            /**
+             * Fill Date
+             * Format: date
+             */
+            fill_date: string;
+            /**
+             * Card Date
+             * Format: date
+             */
+            card_date: string;
+            /** Symbol */
+            symbol: string;
+            /** Side */
+            side: string;
+            /** Quantity */
+            quantity: number;
+            /** Price */
+            price: string;
+            /** Value */
+            value: string;
+            /** Costs */
+            costs: string;
         };
         /** PaperStatusOut */
         PaperStatusOut: {
@@ -611,6 +737,58 @@ export interface components {
             day: string | null;
             /** Regime */
             regime: string | null;
+        };
+        /** TradeBookOut */
+        TradeBookOut: {
+            /** Kind */
+            kind: string;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Budget */
+            budget: string | null;
+            /** Cash */
+            cash: string | null;
+            /** Invested */
+            invested: string;
+            /** Equity */
+            equity: string;
+            /** Used Pct */
+            used_pct: number | null;
+            /** Return Pct */
+            return_pct: number | null;
+            /** Total Pnl */
+            total_pnl: string;
+            /** Unrealised Pnl */
+            unrealised_pnl: string;
+            /** Costs Estimated */
+            costs_estimated: boolean;
+            /** Holdings */
+            holdings: components["schemas"]["HoldingOut"][];
+            /** Closed */
+            closed: components["schemas"]["ClosedTradeOut"][];
+            summary: components["schemas"]["TradeSummaryOut"];
+            /** Fills */
+            fills: components["schemas"]["PaperFillOut"][];
+        };
+        /** TradeSummaryOut */
+        TradeSummaryOut: {
+            /** Trades */
+            trades: number;
+            /** Wins */
+            wins: number;
+            /** Losses */
+            losses: number;
+            /** Win Rate */
+            win_rate: number | null;
+            /** Realised Pnl */
+            realised_pnl: string;
+            /** Costs */
+            costs: string;
+            best: components["schemas"]["ClosedTradeOut"] | null;
+            worst: components["schemas"]["ClosedTradeOut"] | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -815,6 +993,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    paper_view_paper_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeBookOut"];
+                };
+            };
+        };
+    };
+    real_view_real_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TradeBookOut"];
                 };
             };
         };

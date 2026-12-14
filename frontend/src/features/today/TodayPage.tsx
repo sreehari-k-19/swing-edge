@@ -2,6 +2,7 @@ import { useCard, useHealth, useRegime } from "../../shared/api/hooks";
 import { AiPanel } from "../ai/AiPanel";
 import { AlertsPanel } from "../alerts/AlertsPanel";
 import type { Card } from "../../shared/api/client";
+import { pct, price } from "../../shared/lib/format";
 import { Panel, QueryState } from "../../shared/ui/Panel";
 
 function CardLines({ title, lines }: { title: string; lines: Card["buys"] }) {
@@ -12,7 +13,17 @@ function CardLines({ title, lines }: { title: string; lines: Card["buys"] }) {
       <ul className="text-sm tabular-nums">
         {lines.map((l) => (
           <li key={l.symbol}>
-            {l.symbol} × {l.quantity} <span className="text-[var(--text-secondary)]">(ref ₹{l.ref_price})</span>
+            {l.symbol} × {l.quantity}{" "}
+            <span className="text-[var(--text-secondary)]">
+              (card {price(l.ref_price)}
+              {l.fill_price != null && (
+                <>
+                  , filled {price(l.fill_price)}
+                  {l.slippage_pct != null && ` (${pct(l.slippage_pct)})`}
+                </>
+              )}
+              )
+            </span>
           </li>
         ))}
       </ul>

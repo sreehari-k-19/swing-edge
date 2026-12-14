@@ -13,6 +13,7 @@ import {
   type FillRow,
   type Health,
   type IndexPoint,
+  type TradeBook,
   type PaperStatus,
   type Regime,
 } from "./client";
@@ -21,6 +22,8 @@ export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: () => g
 export const useRegime = () => useQuery({ queryKey: ["regime"], queryFn: () => getJson<Regime>("/regime") });
 export const usePaperStatus = () =>
   useQuery({ queryKey: ["paper", "status"], queryFn: () => getJson<PaperStatus>("/paper/status") });
+export const useBook = (kind: "paper" | "real") =>
+  useQuery({ queryKey: [kind, "book"], queryFn: () => getJson<TradeBook>(`/${kind}/book`) });
 export const useCard = () => useQuery({ queryKey: ["paper", "card"], queryFn: () => getJson<Card>("/paper/card") });
 export const useEquity = () =>
   useQuery({ queryKey: ["paper", "equity"], queryFn: () => getJson<EquityPoint[]>("/paper/equity") });

@@ -19,6 +19,7 @@ from swing_edge.application.use_cases.paper import (
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
 from swing_edge.domain.portfolio.momentum import MomentumParams
+from swing_edge.domain.portfolio.paper_trades import PaperFill, Side
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.risk.costs import CostModel
 from tests.fakes import MemoryIndices, MemoryPrices, MemoryUniverse
@@ -33,6 +34,7 @@ class Paper:
         self.pos: dict[str, PaperPosition] = {}
         self.store: dict[date, tuple[RebalanceCard, str]] = {}
         self.equity: dict[date, D] = {}
+        self.fill_log: list[PaperFill] = []
 
     def account(self) -> PaperAccount | None:
         return self.acct
@@ -43,10 +45,16 @@ class Paper:
     def positions(self) -> dict[str, PaperPosition]:
         return dict(self.pos)
 
-    def save_state(self, cash: D, positions: Sequence[PaperPosition]) -> None:
+    def save_state(
+        self, cash: D, positions: Sequence[PaperPosition], fills: Sequence[PaperFill] = ()
+    ) -> None:
         assert self.acct is not None
         self.acct = PaperAccount(self.acct.started_on, self.acct.capital, cash)
         self.pos = {p.symbol: p for p in positions}
+        self.fill_log += fills
+
+    def fills(self) -> list[PaperFill]:
+        return list(self.fill_log)
 
     def save_card(self, card: RebalanceCard) -> None:
         self.store[card.as_of] = (card, "pending")
@@ -130,6 +138,11 @@ def test_card_then_fill_then_status() -> None:
     )  # same day: not yet
     report = fill_card(DAYS[251], prices=prices, paper=paper, costs=CostModel())
     assert report is not None and report.bought == 2 and report.skipped == ()
+    assert [(f.side, f.symbol, f.fill_date, f.card_date) for f in paper.fill_log] == [
+        (Side.BUY, "UP", DAYS[251], day),
+        (Side.BUY, "MID", DAYS[251], day),
+    ]
+    assert all(f.costs > 0 and f.price > 0 for f in paper.fill_log)
     assert set(paper.pos) == {"UP", "MID"} and paper.latest_card()[1] == "filled"  # type: ignore[index]
     status = paper_status(paper, prices)  # type: ignore[arg-type]
     assert status is not None and status.equity > 0 and len(status.positions) == 2
@@ -152,6 +165,8 @@ def test_sells_and_missing_bars() -> None:
     report = fill_card(DAYS[11], prices=prices, paper=paper, costs=CostModel())
     assert report is not None and report.sold == 1 and report.bought == 0
     assert set(report.skipped) == {"sell GONE", "buy GHOST"} and paper.pos == {}
+    [sold] = paper.fill_log  # skipped lines leave no fill
+    assert (sold.side, sold.symbol, sold.quantity, sold.price) == (Side.SELL, "FLAT", 100, D(100))
 
 
 def test_no_account() -> None:

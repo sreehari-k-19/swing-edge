@@ -11,6 +11,7 @@
   --grid: #e5e5e5;
   --series-1: #257de0;
   --series-2: #f47230;
+  --series-1-track: color-mix(in srgb, var(--series-1) 22%, var(--surface-1)); /* meter track: a lighter step of the same blue */
   --good: #008a17;
   --critical: #c9302c;
 }

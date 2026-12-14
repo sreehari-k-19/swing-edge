@@ -237,6 +237,44 @@
         }
       }
     },
+    "/paper/book": {
+      "get": {
+        "summary": "Paper View",
+        "description": "Paper budget, holdings with buy price and P&L, closed trades and every fill.",
+        "operationId": "paper_view_paper_book_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeBookOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/real/book": {
+      "get": {
+        "summary": "Real View",
+        "description": "The same view for real trades you logged (`journal add`); costs are estimated.",
+        "operationId": "real_view_real_book_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeBookOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/card": {
       "get": {
         "summary": "Ai Card",
@@ -611,6 +649,28 @@
           "ref_price": {
             "type": "string",
             "title": "Ref Price"
+          },
+          "fill_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Price"
+          },
+          "slippage_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Pct"
           }
         },
         "type": "object",
@@ -683,6 +743,71 @@
           "notes"
         ],
         "title": "CardOut"
+      },
+      "ClosedTradeOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "buy_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Buy Date"
+          },
+          "buy_price": {
+            "type": "string",
+            "title": "Buy Price"
+          },
+          "sell_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Sell Date"
+          },
+          "sell_price": {
+            "type": "string",
+            "title": "Sell Price"
+          },
+          "days_held": {
+            "type": "integer",
+            "title": "Days Held"
+          },
+          "costs": {
+            "type": "string",
+            "title": "Costs"
+          },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          },
+          "pnl_pct": {
+            "type": "number",
+            "title": "Pnl Pct"
+          },
+          "won": {
+            "type": "boolean",
+            "title": "Won"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "quantity",
+          "buy_date",
+          "buy_price",
+          "sell_date",
+          "sell_price",
+          "days_held",
+          "costs",
+          "pnl",
+          "pnl_pct",
+          "won"
+        ],
+        "title": "ClosedTradeOut"
       },
       "EquityPoint": {
         "properties": {
@@ -796,6 +921,65 @@
           "jobs"
         ],
         "title": "Health"
+      },
+      "HoldingOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "buy_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Buy Date"
+          },
+          "buy_price": {
+            "type": "string",
+            "title": "Buy Price"
+          },
+          "last_price": {
+            "type": "string",
+            "title": "Last Price"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          },
+          "pnl_pct": {
+            "type": "number",
+            "title": "Pnl Pct"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "days_held": {
+            "type": "integer",
+            "title": "Days Held"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "quantity",
+          "buy_date",
+          "buy_price",
+          "last_price",
+          "value",
+          "pnl",
+          "pnl_pct",
+          "weight",
+          "days_held"
+        ],
+        "title": "HoldingOut"
       },
       "IndexPoint": {
         "properties": {
@@ -926,6 +1110,56 @@
           "latest"
         ],
         "title": "NewsStatusOut"
+      },
+      "PaperFillOut": {
+        "properties": {
+          "fill_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Fill Date"
+          },
+          "card_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Card Date"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "price": {
+            "type": "string",
+            "title": "Price"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "costs": {
+            "type": "string",
+            "title": "Costs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fill_date",
+          "card_date",
+          "symbol",
+          "side",
+          "quantity",
+          "price",
+          "value",
+          "costs"
+        ],
+        "title": "PaperFillOut"
       },
       "PaperStatusOut": {
         "properties": {
@@ -1314,6 +1548,193 @@
           "regime"
         ],
         "title": "RegimeOut"
+      },
+      "TradeBookOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "cash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash"
+          },
+          "invested": {
+            "type": "string",
+            "title": "Invested"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "used_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used Pct"
+          },
+          "return_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Pct"
+          },
+          "total_pnl": {
+            "type": "string",
+            "title": "Total Pnl"
+          },
+          "unrealised_pnl": {
+            "type": "string",
+            "title": "Unrealised Pnl"
+          },
+          "costs_estimated": {
+            "type": "boolean",
+            "title": "Costs Estimated"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/HoldingOut"
+            },
+            "type": "array",
+            "title": "Holdings"
+          },
+          "closed": {
+            "items": {
+              "$ref": "#/components/schemas/ClosedTradeOut"
+            },
+            "type": "array",
+            "title": "Closed"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TradeSummaryOut"
+          },
+          "fills": {
+            "items": {
+              "$ref": "#/components/schemas/PaperFillOut"
+            },
+            "type": "array",
+            "title": "Fills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "as_of",
+          "budget",
+          "cash",
+          "invested",
+          "equity",
+          "used_pct",
+          "return_pct",
+          "total_pnl",
+          "unrealised_pnl",
+          "costs_estimated",
+          "holdings",
+          "closed",
+          "summary",
+          "fills"
+        ],
+        "title": "TradeBookOut"
+      },
+      "TradeSummaryOut": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "wins": {
+            "type": "integer",
+            "title": "Wins"
+          },
+          "losses": {
+            "type": "integer",
+            "title": "Losses"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "realised_pnl": {
+            "type": "string",
+            "title": "Realised Pnl"
+          },
+          "costs": {
+            "type": "string",
+            "title": "Costs"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClosedTradeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worst": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClosedTradeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "trades",
+          "wins",
+          "losses",
+          "win_rate",
+          "realised_pnl",
+          "costs",
+          "best",
+          "worst"
+        ],
+        "title": "TradeSummaryOut"
       },
       "ValidationError": {
         "properties": {

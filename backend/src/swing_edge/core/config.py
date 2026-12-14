@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     capital: Decimal = Field(default=Decimal("10000"), gt=0)
     risk_per_trade: Decimal = Field(default=Decimal("0.01"), gt=0, le=Decimal("0.02"))
 
+    # Real-money budget for the dashboard's Real view (budget bar, cash). None = not shown.
+    real_budget: Decimal | None = Field(default=None, gt=0)
+
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
     finbert_model: str = "ProsusAI/finbert"  # ADR 0006: local sentiment model
