@@ -1,0 +1,19 @@
+{
+    "status": "success",
+    "data": {
+        "NSE_EQ:TCS": {
+            "last_price": 2614.5,
+            "instrument_token": "NSE_EQ|INE467B01029",
+            "ltq": 1,
+            "volume": 2379418,
+            "cp": 2646.6
+        },
+        "NSE_EQ:INFY": {
+            "last_price": 1189.2,
+            "instrument_token": "NSE_EQ|INE009A01021",
+            "ltq": 20,
+            "volume": 13591758,
+            "cp": 1204.0
+        }
+    }
+}
