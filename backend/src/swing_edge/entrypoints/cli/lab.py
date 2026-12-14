@@ -37,7 +37,7 @@ from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, NIFTY_200
 from swing_edge.domain.portfolio.stats import portfolio_stats
 from swing_edge.entrypoints.jobs.analysts import build_proposers
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
-from swing_edge.infrastructure.persistence.lab_trials import CsvTrialLog
+from swing_edge.infrastructure.persistence.lab_trials import CsvTrialLog, tried_specs
 from swing_edge.infrastructure.persistence.repositories import (
     SqlBanRepository,
     SqlDeliveryRepository,
@@ -79,7 +79,8 @@ def lab_propose(
     if not proposers:
         typer.echo("No AI model configured. Write a spec by hand: swing-edge lab example", err=True)
         raise typer.Exit(code=1)
-    tried = sorted({t.name for t in _trial_log().all()})
+    lab = get_settings().data_dir / "lab"
+    tried = tried_specs(_trial_log().all(), [lab / "specs", lab / "ideas"])
     found = propose_spec(idea, proposers, tried)
     if found is None:
         typer.echo(
@@ -88,9 +89,14 @@ def lab_propose(
             err=True,
         )
         raise typer.Exit(code=1)
-    spec, model = found
+    spec, model = found.spec, found.model
     path = _save_spec(spec, proposed_by=model)
     typer.echo(json.dumps(spec_to_dict(spec), indent=2))
+    if found.repeat_of:
+        typer.echo(
+            f"Note: same rules as the earlier trial '{found.repeat_of}'. Running it again only "
+            "repeats that test (no new trial counted this quarter); try a different idea."
+        )
     typer.echo(f"Proposed by {model}. Saved: {path}\nTest it: swing-edge lab run {path}")
 
 

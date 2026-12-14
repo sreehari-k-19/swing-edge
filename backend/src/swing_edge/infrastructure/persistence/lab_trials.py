@@ -1,11 +1,23 @@
 """Lab trial log as a CSV file (ADR 0007): `data/review/lab_trials.csv`, append only."""
 
 import csv
+import json
+from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
 
-from swing_edge.core.errors import DataSourceError
+from swing_edge.core.errors import DataSourceError, InvalidModelError
+from swing_edge.core.log import get_logger
+from swing_edge.domain.lab.propose import TriedSpec
+from swing_edge.domain.lab.spec import (
+    StrategySpec,
+    momentum_v2_spec,
+    spec_from_dict,
+    spec_hash,
+)
 from swing_edge.domain.lab.trials import LabTrial, TrialSource
+
+log = get_logger(__name__)
 
 COLUMNS = (
     "run_at", "spec_hash", "name", "source", "source_detail", "counted",
@@ -79,3 +91,31 @@ def _trial(row: dict[str, str]) -> LabTrial:
         dsr=_num(row["dsr"]),
         verdict=row["verdict"],
     )
+
+
+def tried_specs(trials: Sequence[LabTrial], spec_dirs: Sequence[Path]) -> list[TriedSpec]:
+    """Earlier trials with their rules (from saved spec files), oldest first, one per rule set.
+
+    Rules only: results stay in the trial log and are never passed on (ADR 0007).
+    """
+    by_hash = _load_specs(spec_dirs)
+    v2 = momentum_v2_spec()  # the baseline has no file; its rules live in code
+    by_hash.setdefault(spec_hash(v2), v2)
+    latest: dict[str, str] = {}
+    for t in trials:  # oldest first; a re-run moves the spec to the end
+        latest.pop(t.spec_hash, None)
+        latest[t.spec_hash] = t.name
+    return [TriedSpec(name, by_hash.get(h)) for h, name in latest.items()]
+
+
+def _load_specs(spec_dirs: Sequence[Path]) -> dict[str, StrategySpec]:
+    out: dict[str, StrategySpec] = {}
+    for folder in spec_dirs:
+        for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+            try:
+                spec = spec_from_dict(json.loads(path.read_text()))
+            except (InvalidModelError, json.JSONDecodeError, OSError) as exc:
+                log.warning("lab_spec_unreadable", path=str(path), error=str(exc))
+                continue
+            out[spec_hash(spec)] = spec
+    return out

@@ -21,14 +21,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
-2. **Paper trading STARTED 2026-12-14** with Rs 1,00,000 (user choice). **User:** run `make schedule-install` (18:30 daily, 08:45 morning, 09:20 entry check). First card at the 31 Dec 2026 close; fill on the next trading day (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
+2. **Paper trading STARTED 2026-12-14** with Rs 1,00,000 (user choice). Schedule installed 2026-12-14 (18:30 daily, 08:45 morning, 09:20 entry check). First card at the 31 Dec 2026 close; fill on the next trading day (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L9 done. **First lab candidate: v2 + rising-VIX guard** (OOS 18.5% vs 17.2%, Sharpe 1.05 vs 0.91, max DD 22.0% vs 34.5%); not live: needs forward paper tracking, then its own ADR and the user's approval. Research only; does not delay paper trading.
 4. Open items: **tradebook CSV import: waiting for the user's broker CSV sample (user will give it later; keep on the pending list)**; (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**Health:** `make check` green, 704 tests; `make web-check` green, 20 tests.
+**Health:** `make check` green, 707 tests; `make web-check` green, 20 tests.
 
 ---
 
@@ -62,6 +62,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — Lab proposer sees earlier rules (never results)
+- Planned "AI gets lab results" clashed with ADR 0007 (the AI must never see test results). User chose **rules only, no scores** (ADR 0007 amendment). `lab propose` prompt lists each earlier trial's rules (`rules_line`), baseline included; `repeat_of` flags a proposal with an earlier trial's exact rules. Loader `tried_specs` reads `data/lab/specs` + `data/lab/ideas`.
+- Also 2026-12-14: schedule installed (daily 18:30, morning 08:45, entry check 09:20; verified with launchctl). PR #16 merged.
 
 ### 2026-12-14 — Modern dashboard: budget bar + Paper/Real switch
 - One trade book for both: `paper_book` (paper fills) and `real_book` (journal fills, costs estimated with `CostModel`); `/paper/book` and `/real/book` share `TradeBookOut` (budget, invested, used %, cash, total P&L). Real budget = new setting `SWING_REAL_BUDGET` (unset: no budget bar). A real history that sells what was never logged returns 409 with the reason.
