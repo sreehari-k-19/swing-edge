@@ -35,7 +35,7 @@ from swing_edge.application.use_cases.news_checks import (
     checks_text,
     run_news_checks,
 )
-from swing_edge.application.use_cases.paper import fill_card, make_card, mark_equity
+from swing_edge.application.use_cases.paper import fill_card, mark_equity, rebalance_due
 from swing_edge.application.use_cases.score_news import score_news
 from swing_edge.application.use_cases.snapshot_fundamentals import snapshot_fundamentals
 from swing_edge.application.use_cases.snapshot_surveillance import snapshot_surveillance
@@ -47,7 +47,6 @@ from swing_edge.core.log import get_logger
 from swing_edge.domain.ai.picks import pick_list_text
 from swing_edge.domain.ai.plan import plan_text
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
-from swing_edge.domain.portfolio.rebalance import is_month_end
 from swing_edge.domain.risk.costs import CostModel
 from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
 from swing_edge.entrypoints.upstox_wiring import backup_close_source
@@ -223,8 +222,8 @@ def daily_chain(
         Step("surveillance", surveillance),
         Step("validate", validate),
         paper_fill,
+        rebalance,  # before the mark: a catch-up card is filled at once
         paper_mark,
-        rebalance,
         reasons_step(
             ExplainStores(prices, universe, SqlNewsRepository(sessions), stores.events),
             paper,
@@ -251,7 +250,7 @@ def paper_steps(
     *,
     surveillance: SqlSurveillanceRepository | None = None,
 ) -> tuple[Step, Step, Step]:
-    """Paper fill (next day), equity mark, month-end rebalance card (v2 momentum, Gate C)."""
+    """Paper fill (T+1 open), equity mark, month-end card incl. a missed one (v2, Gate C)."""
     outbox = messages if messages is not None else []
 
     def paper_fill() -> StepOutcome:
@@ -272,9 +271,7 @@ def paper_steps(
         day = prices.latest_trade_date()
         if paper.account() is None or day is None:
             return StepOutcome("paper account not set up (swing-edge paper init)")
-        if not is_month_end(day):
-            return StepOutcome(f"{day} is not a month-end")
-        card = make_card(
+        due = rebalance_due(
             day,
             prices=prices,
             universe=universe,
@@ -284,8 +281,14 @@ def paper_steps(
             costs=CostModel(),
             surveillance=surveillance,
         )
-        outbox.append(card.text())
-        return StepOutcome(f"card {day}: {len(card.sells)} sells, {len(card.buys)} buys")
+        if due is None:
+            return StepOutcome(f"{day}: no month-end card due")
+        outbox.append(due.text)
+        card = due.card
+        note = " (catch-up)" if due.caught_up else ""
+        return StepOutcome(
+            f"card {card.as_of}{note}: {len(card.sells)} sells, {len(card.buys)} buys"
+        )
 
     def mark() -> StepOutcome:
         status = mark_equity(paper, prices)

@@ -7,12 +7,14 @@ import pytest
 
 from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
 from swing_edge.application.use_cases.paper import (
+    DueRebalance,
     fill_card,
     gate_c_backtest_config,
     make_card,
     mark_equity,
     paper_report,
     paper_status,
+    rebalance_due,
 )
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
@@ -208,3 +210,63 @@ def test_gate_c_backtest_uses_paper_capital() -> None:
     paper.open_account(DAYS[0], D(100_000))
     assert gate_c_backtest_config(paper).capital == D(100_000)
     assert gate_c_backtest_config(Paper(cash=None)).capital == D(1_000_000)  # no account
+
+
+def _due(latest: date, paper: Paper) -> DueRebalance | None:
+    prices, universe, indices = stores()
+    return rebalance_due(
+        latest,
+        prices=prices,
+        universe=universe,
+        indices=indices,
+        paper=paper,
+        params=P,
+        costs=CostModel(),
+    )
+
+
+JUN_30 = date(2025, 6, 30)  # Monday: a month-end by the calendar rule
+
+
+def test_fill_uses_first_day_after_card_even_when_run_later() -> None:
+    """Bug: a missed fill day filled at a later open than the backtest (T+1 open)."""
+    prices, universe, indices = stores()
+    paper = Paper()
+    day = DAYS[250]
+    make_card(
+        day,
+        prices=prices,
+        universe=universe,
+        indices=indices,
+        paper=paper,
+        params=P,
+        costs=CostModel(),
+    )
+    report = fill_card(DAYS[255], prices=prices, paper=paper, costs=CostModel())
+    assert report is not None and report.filled_on == DAYS[251]
+    assert paper.pos["UP"].entry_date == DAYS[251]
+
+
+def test_rebalance_due_on_month_end_day() -> None:
+    paper = Paper()
+    result = _due(JUN_30, paper)
+    assert result is not None and result.card.as_of == JUN_30
+    assert not result.caught_up and result.fill is None  # fills tomorrow as usual
+    assert _due(JUN_30, paper) is None  # already made
+
+
+def test_rebalance_due_catches_up_a_missed_month_end_and_fills_at_t_plus_1() -> None:
+    paper = Paper()
+    latest = date(2025, 7, 3)  # job missed 30 Jun; data now to 3 Jul
+    result = _due(latest, paper)
+    assert result is not None and result.card.as_of == JUN_30 and result.caught_up
+    assert result.fill is not None and result.fill.filled_on == date(2025, 7, 1)
+    assert "missed" in result.text and "2025-07-01" in result.text
+    assert _due(latest, paper) is None
+
+
+def test_rebalance_due_ignores_month_ends_before_the_account() -> None:
+    paper = Paper()
+    paper.open_account(date(2025, 7, 2), D(100_000))  # opened after the 30 Jun month-end
+    assert _due(date(2025, 7, 3), paper) is None
+    assert _due(JUN_30, Paper(cash=None)) is None  # no account
