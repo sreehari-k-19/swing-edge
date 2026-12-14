@@ -16,3 +16,38 @@ export function rebase(values: number[]): number[] {
   if (first === undefined || first === 0) return values.map(() => Number.NaN);
   return values.map((v) => (v / first) * 100);
 }
+
+const inrPaise = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** A share price, with paise. */
+export function price(value: string | number): string {
+  return inrPaise.format(Number(value));
+}
+
+/** Profit or loss with a clear sign: +₹1,150 / −₹72. */
+export function signedRupees(value: string | number): string {
+  const n = Number(value);
+  const body = inr.format(Math.abs(n));
+  if (Math.round(n) === 0) return body;
+  return n > 0 ? `+${body}` : `−${body}`;
+}
+
+/** Text colour for a gain or loss (the sign is always in the text too, never colour alone). */
+export function tone(value: string | number): string {
+  const n = Number(value);
+  if (n > 0) return "text-[var(--good)]";
+  if (n < 0) return "text-[var(--critical)]";
+  return "";
+}
+
+const dayFormat = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** "2027-01-04" -> "4 Jan 2027". */
+export function day(iso: string): string {
+  return dayFormat.format(new Date(`${iso}T00:00:00Z`));
+}

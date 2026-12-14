@@ -25,6 +25,7 @@ from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.market.news import NewsItem, Sentiment, SentimentLabel
+from swing_edge.domain.portfolio.paper_trades import PaperFill, Side
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
@@ -46,6 +47,7 @@ from swing_edge.infrastructure.persistence.orm import (
     NewsRow,
     PaperAccountRow,
     PaperEquityRow,
+    PaperFillRow,
     PaperPositionRow,
     PriceDailyRow,
     RebalanceCardRow,
@@ -697,6 +699,7 @@ class SqlPaperRepository:
                 )
             )
             session.execute(delete(PaperPositionRow))
+            session.execute(delete(PaperFillRow))  # a reset starts a new history
 
     def positions(self) -> dict[str, PaperPosition]:
         with self._sessions() as session:
@@ -705,7 +708,12 @@ class SqlPaperRepository:
                 for r in session.scalars(select(PaperPositionRow))
             }
 
-    def save_state(self, cash: Decimal, positions: Sequence[PaperPosition]) -> None:
+    def save_state(
+        self,
+        cash: Decimal,
+        positions: Sequence[PaperPosition],
+        fills: Sequence[PaperFill] = (),
+    ) -> None:
         with self._sessions.begin() as session:
             account = session.get(PaperAccountRow, self.ACCOUNT_ID)
             if account is None:
@@ -721,6 +729,28 @@ class SqlPaperRepository:
                 )
                 for p in positions
             )
+            session.add_all(
+                PaperFillRow(
+                    fill_date=f.fill_date,
+                    card_date=f.card_date,
+                    symbol=f.symbol,
+                    side=f.side.value,
+                    quantity=f.quantity,
+                    price=f.price,
+                    costs=f.costs,
+                )
+                for f in fills
+            )
+
+    def fills(self) -> list[PaperFill]:
+        query = select(PaperFillRow).order_by(PaperFillRow.fill_date, PaperFillRow.id)
+        with self._sessions() as session:
+            return [
+                PaperFill(
+                    r.fill_date, r.card_date, r.symbol, Side(r.side), r.quantity, r.price, r.costs
+                )
+                for r in session.scalars(query)
+            ]
 
     def save_card(self, card: RebalanceCard) -> None:
         with self._sessions.begin() as session:

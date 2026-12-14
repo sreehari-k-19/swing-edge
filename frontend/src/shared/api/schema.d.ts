@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/paper/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Book
+         * @description Paper holdings with buy price and P&L, closed trades, summary and every fill.
+         */
+        get: operations["book_paper_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -362,6 +382,10 @@ export interface components {
             quantity: number;
             /** Ref Price */
             ref_price: string;
+            /** Fill Price */
+            fill_price?: string | null;
+            /** Slippage Pct */
+            slippage_pct?: number | null;
         };
         /** CardOut */
         CardOut: {
@@ -382,6 +406,37 @@ export interface components {
             keeps: string[];
             /** Notes */
             notes: string[];
+        };
+        /** ClosedTradeOut */
+        ClosedTradeOut: {
+            /** Symbol */
+            symbol: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Buy Date
+             * Format: date
+             */
+            buy_date: string;
+            /** Buy Price */
+            buy_price: string;
+            /**
+             * Sell Date
+             * Format: date
+             */
+            sell_date: string;
+            /** Sell Price */
+            sell_price: string;
+            /** Days Held */
+            days_held: number;
+            /** Costs */
+            costs: string;
+            /** Pnl */
+            pnl: string;
+            /** Pnl Pct */
+            pnl_pct: number;
+            /** Won */
+            won: boolean;
         };
         /** EquityPoint */
         EquityPoint: {
@@ -424,6 +479,32 @@ export interface components {
             latest_data: string | null;
             /** Jobs */
             jobs: components["schemas"]["JobStep"][];
+        };
+        /** HoldingOut */
+        HoldingOut: {
+            /** Symbol */
+            symbol: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Buy Date
+             * Format: date
+             */
+            buy_date: string;
+            /** Buy Price */
+            buy_price: string;
+            /** Last Price */
+            last_price: string;
+            /** Value */
+            value: string;
+            /** Pnl */
+            pnl: string;
+            /** Pnl Pct */
+            pnl_pct: number;
+            /** Weight */
+            weight: number;
+            /** Days Held */
+            days_held: number;
         };
         /** IndexPoint */
         IndexPoint: {
@@ -471,6 +552,56 @@ export interface components {
             scored: number;
             /** Latest */
             latest: string | null;
+        };
+        /** PaperBookOut */
+        PaperBookOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Capital */
+            capital: string;
+            /** Cash */
+            cash: string;
+            /** Equity */
+            equity: string;
+            /** Return Pct */
+            return_pct: number;
+            /** Unrealised Pnl */
+            unrealised_pnl: string;
+            /** Holdings */
+            holdings: components["schemas"]["HoldingOut"][];
+            /** Closed */
+            closed: components["schemas"]["ClosedTradeOut"][];
+            summary: components["schemas"]["TradeSummaryOut"];
+            /** Fills */
+            fills: components["schemas"]["PaperFillOut"][];
+        };
+        /** PaperFillOut */
+        PaperFillOut: {
+            /**
+             * Fill Date
+             * Format: date
+             */
+            fill_date: string;
+            /**
+             * Card Date
+             * Format: date
+             */
+            card_date: string;
+            /** Symbol */
+            symbol: string;
+            /** Side */
+            side: string;
+            /** Quantity */
+            quantity: number;
+            /** Price */
+            price: string;
+            /** Value */
+            value: string;
+            /** Costs */
+            costs: string;
         };
         /** PaperStatusOut */
         PaperStatusOut: {
@@ -612,6 +743,23 @@ export interface components {
             /** Regime */
             regime: string | null;
         };
+        /** TradeSummaryOut */
+        TradeSummaryOut: {
+            /** Trades */
+            trades: number;
+            /** Wins */
+            wins: number;
+            /** Losses */
+            losses: number;
+            /** Win Rate */
+            win_rate: number | null;
+            /** Realised Pnl */
+            realised_pnl: string;
+            /** Costs */
+            costs: string;
+            best: components["schemas"]["ClosedTradeOut"] | null;
+            worst: components["schemas"]["ClosedTradeOut"] | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -634,6 +782,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    book_paper_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaperBookOut"];
+                };
+            };
+        };
+    };
     health_health_get: {
         parameters: {
             query?: never;

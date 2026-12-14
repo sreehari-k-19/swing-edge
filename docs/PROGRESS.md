@@ -28,7 +28,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**Health:** `make check` green, 692 tests; `make web-check` green, 9 tests.
+**Health:** `make check` green, 702 tests; `make web-check` green, 18 tests.
 
 ---
 
@@ -62,6 +62,11 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — Paper trade history + dashboard pages
+- Gap found: paper sells kept no price or P&L (only cash changed). New `paper_fills` table (migration, applied to the real DB) saved in the same transaction as the position change; `paper init` reset clears it.
+- Domain `paper_trades.py`: FIFO round trips (costs split by shares), open-lot P&L, summary (win rate, best/worst), `fill_gap`. Use case `paper_book`; API `/paper/book`; `/paper/card` lines now carry `fill_price` + `slippage_pct`.
+- Dashboard: Portfolio page (buy date, buy price, last price, P&L ₹/%, weight, days; "How paper trading works"; plain-words lines) and new Trades tab (summary, best/worst, latest trades in plain words, all closed trades, every buy and sell). Today card shows the fill price next to the card price.
 
 ### 2026-12-14 — Missed month-end catch-up
 - Risk found: if the Mac was off at 18:30 on a month-end, the next run saw a non-month-end day and **no card was made**; a month ending on an exchange holiday was also missed (calendar rule only). Also a missed fill day filled at a later open than the backtest.

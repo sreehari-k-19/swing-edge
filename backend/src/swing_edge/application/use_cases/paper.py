@@ -25,6 +25,7 @@ from swing_edge.core.log import get_logger
 from swing_edge.domain.journal.fills import average_slippage_bps
 from swing_edge.domain.portfolio.gate_c import GateCCheck, gate_c_v2
 from swing_edge.domain.portfolio.momentum import MomentumParams, momentum_scores
+from swing_edge.domain.portfolio.paper_trades import PaperFill, Side
 from swing_edge.domain.portfolio.rebalance import (
     RebalanceCard,
     buy_quantity,
@@ -120,6 +121,7 @@ def fill_card(
     day = min(after)
     held, cash = dict(paper.positions()), account.cash
     skipped: list[str] = []
+    fills: list[PaperFill] = []
     sold = bought = 0
     for line in card.sells:
         price, pos = _open(prices, line.symbol, day), held.get(line.symbol)
@@ -127,7 +129,9 @@ def fill_card(
             skipped.append(f"sell {line.symbol}")
             continue
         qty = min(line.quantity, pos.quantity)
-        cash += price * qty - side_costs(price, qty, costs, buy=False)
+        cost = side_costs(price, qty, costs, buy=False)
+        cash += price * qty - cost
+        fills.append(PaperFill(day, card.as_of, line.symbol, Side.SELL, qty, price, cost))
         left = pos.quantity - qty
         if left:
             held[line.symbol] = PaperPosition(pos.symbol, left, pos.entry_date, pos.entry_price)
@@ -144,10 +148,12 @@ def fill_card(
         if price is None or qty < 1:
             skipped.append(f"buy {line.symbol}")
             continue
-        cash -= price * qty + side_costs(price, qty, costs, buy=True)
+        cost = side_costs(price, qty, costs, buy=True)
+        cash -= price * qty + cost
+        fills.append(PaperFill(day, card.as_of, line.symbol, Side.BUY, qty, price, cost))
         held[line.symbol] = PaperPosition(line.symbol, qty, day, price)
         bought += 1
-    paper.save_state(cash, list(held.values()))
+    paper.save_state(cash, list(held.values()), fills)
     paper.mark_filled(card.as_of, day)
     log.info("rebalance_filled", card=str(card.as_of), day=str(day), sold=sold, bought=bought)
     return FillReport(card.as_of, day, sold, bought, tuple(skipped), cash)

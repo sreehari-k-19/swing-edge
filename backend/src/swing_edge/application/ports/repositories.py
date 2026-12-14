@@ -16,6 +16,7 @@ from swing_edge.domain.market.flows import Deal, FiiDiiFlow
 from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import Candle, DeliveryRecord, IndexBar, Symbol
 from swing_edge.domain.market.news import NewsItem, Sentiment
+from swing_edge.domain.portfolio.paper_trades import PaperFill
 from swing_edge.domain.portfolio.rebalance import RebalanceCard
 from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 
@@ -211,8 +212,17 @@ class PaperRepository(Protocol):
 
     def positions(self) -> dict[str, PaperPosition]: ...
 
-    def save_state(self, cash: Decimal, positions: Sequence[PaperPosition]) -> None:
-        """Replace cash and all positions in one transaction."""
+    def save_state(
+        self,
+        cash: Decimal,
+        positions: Sequence[PaperPosition],
+        fills: Sequence[PaperFill] = (),
+    ) -> None:
+        """Replace cash and all positions, and add `fills`, in one transaction."""
+        ...
+
+    def fills(self) -> list[PaperFill]:
+        """Every paper fill, oldest first (the paper trade history)."""
         ...
 
     def save_card(self, card: RebalanceCard) -> None: ...

@@ -18,6 +18,7 @@ const RESPONSES: Record<string, [number, unknown]> = {
     },
   ],
   "/api/paper/status": [404, { detail: "no paper account" }],
+  "/api/paper/book": [404, { detail: "no paper account" }],
   "/api/paper/equity": [200, []],
   "/api/journal/fills": [200, []],
   "/api/ai/card": [
@@ -164,4 +165,64 @@ test("API down shows an alert", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Journal" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Is the API running");
+});
+
+const BOOK = {
+  as_of: "2027-02-10",
+  capital: "100000.00",
+  cash: "40000.00",
+  equity: "101500.00",
+  return_pct: 0.015,
+  unrealised_pnl: "1190.00",
+  holdings: [
+    {
+      symbol: "INFY",
+      quantity: 40,
+      buy_date: "2027-01-01",
+      buy_price: "1200.00",
+      last_price: "1230.0",
+      value: "49200.00",
+      pnl: "1190.00",
+      pnl_pct: 0.0248,
+      weight: 0.485,
+      days_held: 40,
+    },
+  ],
+  closed: [
+    {
+      symbol: "TCS",
+      quantity: 5,
+      buy_date: "2027-01-01",
+      buy_price: "3000.00",
+      sell_date: "2027-02-01",
+      sell_price: "2900.00",
+      days_held: 31,
+      costs: "40.00",
+      pnl: "-540.00",
+      pnl_pct: -0.036,
+      won: false,
+    },
+  ],
+  summary: { trades: 1, wins: 0, losses: 1, win_rate: 0, realised_pnl: "-540.00", costs: "40.00", best: null, worst: null },
+  fills: [
+    { fill_date: "2027-02-01", card_date: "2027-01-29", symbol: "TCS", side: "sell", quantity: 5, price: "2900.00", value: "14500.00", costs: "22.00" },
+  ],
+};
+
+test("portfolio and trades pages read like plain words", async () => {
+  RESPONSES["/api/paper/book"] = [200, BOOK];
+  try {
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "Portfolio" }));
+    expect(await screen.findByText(/Holding 40 INFY since 1 Jan 2027 \(40 days\)/)).toBeInTheDocument();
+    expect(screen.getAllByText("+₹1,190").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Trades" }));
+    expect(
+      await screen.findByText(/Bought 5 TCS on 1 Jan 2027 at ₹3,000.00, sold on 1 Feb 2027 at ₹2,900.00/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("−₹540").length).toBeGreaterThan(0);
+    expect(screen.getByText("Every buy and sell (1)")).toBeInTheDocument();
+  } finally {
+    RESPONSES["/api/paper/book"] = [404, { detail: "no paper account" }];
+  }
 });

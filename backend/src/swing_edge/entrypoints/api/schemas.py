@@ -40,6 +40,8 @@ class CardLineOut(BaseModel):
     symbol: str
     quantity: int
     ref_price: str
+    fill_price: str | None = None  # paper fill at the next open, once filled
+    slippage_pct: float | None = None  # fill vs card price (+ = paid more / got more)
 
 
 class CardOut(BaseModel):
@@ -190,3 +192,65 @@ class PlanScorecardOut(BaseModel):
     total: float | None
     benchmark_total: float | None
     stopped: int
+
+
+class HoldingOut(BaseModel):
+    symbol: str
+    quantity: int
+    buy_date: date
+    buy_price: str
+    last_price: str
+    value: str
+    pnl: str  # after buy costs
+    pnl_pct: float
+    weight: float
+    days_held: int
+
+
+class ClosedTradeOut(BaseModel):
+    symbol: str
+    quantity: int
+    buy_date: date
+    buy_price: str
+    sell_date: date
+    sell_price: str
+    days_held: int
+    costs: str
+    pnl: str  # after buy and sell costs
+    pnl_pct: float
+    won: bool
+
+
+class PaperFillOut(BaseModel):
+    fill_date: date
+    card_date: date
+    symbol: str
+    side: str  # buy | sell
+    quantity: int
+    price: str
+    value: str
+    costs: str
+
+
+class TradeSummaryOut(BaseModel):
+    trades: int
+    wins: int
+    losses: int
+    win_rate: float | None
+    realised_pnl: str
+    costs: str
+    best: ClosedTradeOut | None
+    worst: ClosedTradeOut | None
+
+
+class PaperBookOut(BaseModel):
+    as_of: date
+    capital: str
+    cash: str
+    equity: str
+    return_pct: float
+    unrealised_pnl: str
+    holdings: list[HoldingOut]
+    closed: list[ClosedTradeOut]
+    summary: TradeSummaryOut
+    fills: list[PaperFillOut]
