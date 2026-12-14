@@ -17,7 +17,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 - API `/alerts?days=30`; dashboard Alerts panel on the Today page.
 - Buffer watch = within 5 ranks of the exit rank (25 of 30), so it follows the setting.
 
-**Upstox checks (ADR 0010, branch `upstox-checks`, uncommitted):** `swing-edge entry-check` (09:20 live gap check of a waiting card, warns only, 5%); Upstox backup close in `validate`/`daily` (yfinance without a token). **User:** create the Analytics Token (Upstox Developer Apps → Analytics tab, not a normal app) and put it in `.env` as `SWING_UPSTOX_ANALYTICS_TOKEN`; then step U4 (first real call, record a fixture). `make schedule-install` now also installs the 09:20 job.
+**Upstox checks (ADR 0010, branch `upstox-checks`, commit 74e8eed, not pushed):** `swing-edge entry-check` (09:20 live gap check of a waiting card, warns only, 5%); Upstox backup close in `validate`/`daily` (yfinance without a token). **User:** create the Analytics Token (Upstox Developer Apps → Analytics tab, not a normal app) and put it in `.env` as `SWING_UPSTOX_ANALYTICS_TOKEN`; then step U4 (first real call, record a fixture). `make schedule-install` now also installs the 09:20 job.
 
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
