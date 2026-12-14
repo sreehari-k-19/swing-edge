@@ -6,6 +6,7 @@ Reads end-of-day data only. The rules live in `domain/alerts/rules.py`.
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from swing_edge.application.ports.market_data import LivePriceSource
 from swing_edge.application.ports.repositories import (
     AlertLog,
     BanRepository,
@@ -18,6 +19,8 @@ from swing_edge.application.ports.repositories import (
 )
 from swing_edge.application.use_cases.paper import adjusted_closes
 from swing_edge.application.use_cases.regime_history import regime_history
+from swing_edge.core.errors import DataSourceError
+from swing_edge.core.log import get_logger
 from swing_edge.domain.alerts.rules import (
     Alert,
     Urgency,
@@ -36,6 +39,8 @@ from swing_edge.domain.risk.money import to_decimal
 
 FRIDAY = 4
 LOOKBACK = timedelta(days=20)
+
+log = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +87,43 @@ def morning_reminder(day: date, paper: PaperRepository) -> str | None:
     if card is None or card.as_of >= day:
         return None
     return order_reminder(card)
+
+
+@dataclass(frozen=True, slots=True)
+class EntryCheck:
+    alerts: tuple[Alert, ...]
+    missing: tuple[str, ...]
+    failed: bool
+    text: str
+
+
+def entry_check(day: date, paper: PaperRepository, live: LivePriceSource) -> EntryCheck | None:
+    """9:20 AM: live prices of a pending card's buys vs the 5% gap rule. Warns only."""
+    card = paper.pending_card()
+    if card is None or card.as_of >= day or not card.buys:
+        return None
+    symbols = [line.symbol for line in card.buys]
+    try:
+        prices = live.last_prices(symbols)
+    except DataSourceError as exc:
+        log.warning("entry_check_failed", date=str(day), error=str(exc))
+        text = (
+            f"Entry check {day}: live prices unavailable ({exc}); check prices in the broker app."
+        )
+        return EntryCheck((), tuple(symbols), True, text)
+    alerts = tuple(gap_warnings(day, card.buys, prices, live=True))
+    missing = tuple(s for s in symbols if s not in prices)
+    return EntryCheck(alerts, missing, False, _entry_text(day, alerts, missing))
+
+
+def _entry_text(day: date, alerts: tuple[Alert, ...], missing: tuple[str, ...]) -> str:
+    lines = [f"Entry check {day} (live prices; warning only, the card is unchanged):"]
+    lines += [f"- {a.text}" for a in alerts] or [
+        "- No buy gapped more than 5% above its card price."
+    ]
+    if missing:
+        lines.append(f"- No live price for {', '.join(missing)}: check in the broker app.")
+    return "\n".join(lines)
 
 
 def _gaps(day: date, stores: AlertStores) -> list[Alert]:

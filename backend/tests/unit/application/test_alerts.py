@@ -1,14 +1,17 @@
 import itertools
+from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal as D
 
 from swing_edge.application.ports.repositories import PaperPosition
 from swing_edge.application.use_cases.alerts import (
     AlertStores,
+    entry_check,
     evening_alerts,
     morning_reminder,
 )
 from swing_edge.application.use_cases.paper import fill_card, make_card, mark_equity
+from swing_edge.core.errors import DataSourceError
 from swing_edge.domain.alerts.rules import AlertKind, Urgency
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.models import Candle
@@ -168,3 +171,55 @@ def test_simulated_month_no_duplicates() -> None:
     ban_days = by_key[("holding_crash", "UP")]
     assert len(ban_days) >= 2  # long ban: reminded again after 5 weekdays, not daily
     assert len(ban_days) < len(banned)
+
+
+class FakeLive:
+    def __init__(self, prices: dict[str, D] | None = None, *, fail: bool = False) -> None:
+        self.prices = prices or {}
+        self.fail = fail
+        self.asked: list[str] = []
+
+    def last_prices(self, symbols: Sequence[str]) -> dict[str, D]:
+        self.asked += list(symbols)
+        if self.fail:
+            raise DataSourceError("upstox down")
+        return {s: p for s, p in self.prices.items() if s in symbols}
+
+
+def _pending(paper: Paper) -> None:
+    buys = (CardLine("UP", 5, D(100)), CardLine("FLAT", 5, D(200)), CardLine("GONE", 5, D(50)))
+    paper.save_card(RebalanceCard(DAYS[-2], "bullish", (), buys, ()))
+
+
+def test_entry_check_quiet_without_pending_card() -> None:
+    live = FakeLive()
+    assert entry_check(LAST, Paper(), live) is None
+    assert live.asked == []  # no card: no Upstox call
+
+
+def test_entry_check_warns_on_gaps_above_5_percent() -> None:
+    paper = Paper()
+    _pending(paper)
+    live = FakeLive({"UP": D("106"), "FLAT": D("201")})
+    result = entry_check(LAST, paper, live)
+    assert result is not None
+    assert [a.symbol for a in result.alerts] == ["UP"]
+    assert result.missing == ("GONE",)
+    assert "UP is trading 6.0% above" in result.text and "GONE" in result.text
+    assert sorted(live.asked) == ["FLAT", "GONE", "UP"]
+
+
+def test_entry_check_all_clear_and_not_on_card_day() -> None:
+    paper = Paper()
+    _pending(paper)
+    result = entry_check(LAST, paper, FakeLive({"UP": D(100), "FLAT": D(200), "GONE": D(50)}))
+    assert result is not None and result.alerts == () and "No buy gapped" in result.text
+    assert entry_check(DAYS[-2], paper, FakeLive()) is None  # card day itself: too early
+
+
+def test_entry_check_source_down_says_so() -> None:
+    paper = Paper()
+    _pending(paper)
+    result = entry_check(LAST, paper, FakeLive(fail=True))
+    assert result is not None and result.failed
+    assert "check prices in the broker app" in result.text

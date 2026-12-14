@@ -27,6 +27,13 @@ def test_gap_warning_only_above_5_percent() -> None:
     assert [a.symbol for a in alerts] == ["A"] and "5.5%" in alerts[0].text
 
 
+def test_live_gap_warning_uses_same_limit_with_live_wording() -> None:
+    buys = [CardLine("A", 10, D(100)), CardLine("B", 10, D(100))]
+    alerts = gap_warnings(FRI, buys, {"A": D("106"), "B": D("105")}, live=True)
+    assert [a.symbol for a in alerts] == ["A"]
+    assert "is trading 6.0% above" in alerts[0].text and "opened" not in alerts[0].text
+
+
 def test_regime_change() -> None:
     assert regime_change(FRI, "bullish", "bullish") == []
     assert regime_change(FRI, None, "bullish") == []

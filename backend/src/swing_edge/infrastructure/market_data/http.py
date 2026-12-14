@@ -1,11 +1,12 @@
-"""Polite HTTP client for NSE archive files: browser user agent, rate limit, retry with backoff.
+"""Polite HTTP client: browser user agent, rate limit, retry with backoff.
 
-Only public archive file URLs are fetched. No website session or cookie scraping.
+Used for public NSE archive files (no website session or cookie scraping) and, with an
+auth header, for read-only Upstox GET APIs (ADR 0010).
 """
 
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from types import TracebackType
 from typing import Protocol, Self
 
@@ -40,11 +41,12 @@ class ArchiveClient:
         backoff_s: float = 2.0,
         timeout_s: float = 30.0,
         transport: httpx.BaseTransport | None = None,
+        headers: Mapping[str, str] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._http = httpx.Client(
-            headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
+            headers={"User-Agent": USER_AGENT, "Accept": "*/*", **(headers or {})},
             timeout=timeout_s,
             transport=transport,
             follow_redirects=True,

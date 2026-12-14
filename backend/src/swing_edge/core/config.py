@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen3:8b"
     broker_api_key: SecretStr | None = None
+    # ADR 0010: Upstox Analytics Token (1 year, read-only GET APIs, no daily login)
+    upstox_analytics_token: SecretStr | None = None
 
     @field_validator("data_dir")
     @classmethod

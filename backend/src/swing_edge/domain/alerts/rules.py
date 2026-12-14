@@ -51,8 +51,14 @@ class Alert:
         return (self.kind.value, self.symbol)
 
 
-def gap_warnings(day: date, buys: Sequence[CardLine], opens: Mapping[str, Decimal]) -> list[Alert]:
-    """Buys filled today at an open more than 5% above the card's reference price."""
+def gap_warnings(
+    day: date, buys: Sequence[CardLine], opens: Mapping[str, Decimal], *, live: bool = False
+) -> list[Alert]:
+    """Buys priced more than 5% above the card's reference price.
+
+    `opens` are today's opens (evening check) or live prices (`live=True`, 9:20 entry check).
+    """
+    verb = "is trading" if live else "opened"
     out = []
     for line in buys:
         price = opens.get(line.symbol)
@@ -61,7 +67,7 @@ def gap_warnings(day: date, buys: Sequence[CardLine], opens: Mapping[str, Decima
         gap = price / line.ref_price - 1
         if gap > GAP_LIMIT:
             move = f"{line.ref_price} -> {price}"
-            text = f"{line.symbol} opened {gap:.1%} above the card price ({move})."
+            text = f"{line.symbol} {verb} {gap:.1%} above the card price ({move})."
             out.append(Alert(AlertKind.GAP_WARNING, day, line.symbol, Urgency.INFO, text))
     return out
 
