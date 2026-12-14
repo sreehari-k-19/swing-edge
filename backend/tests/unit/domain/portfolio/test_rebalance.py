@@ -1,10 +1,15 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal as D
 
 import pandas as pd
 
 from swing_edge.domain.portfolio.momentum import MomentumParams
-from swing_edge.domain.portfolio.rebalance import buy_quantity, is_month_end, plan_rebalance
+from swing_edge.domain.portfolio.rebalance import (
+    buy_quantity,
+    due_card_day,
+    is_month_end,
+    plan_rebalance,
+)
 from swing_edge.domain.risk.costs import CostModel
 
 P = MomentumParams(top_n=2, buffer_rank=3)
@@ -91,3 +96,36 @@ def test_surveillance_stocks_are_not_newly_bought_but_kept() -> None:
     )
     assert kept.keeps == ("A",) and not kept.sells  # already held: never force-sold
     assert not any("Skipped" in n for n in kept.notes)
+
+
+def _weekdays(start: date, end: date) -> list[date]:
+    out, d = [], start
+    while d <= end:
+        if d.weekday() < 5:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def test_due_card_day_today_by_calendar() -> None:
+    days = _weekdays(date(2026, 12, 14), date(2026, 12, 31))
+    assert due_card_day(days, after=date(2026, 12, 13)) == date(2026, 12, 31)
+    assert due_card_day(days[:-1], after=date(2026, 12, 13)) is None  # 30 Dec: not yet
+
+
+def test_due_card_day_catches_up_a_missed_month_end() -> None:
+    # Job did not run on 31 Dec; data now runs to 2 Jan.
+    days = _weekdays(date(2026, 12, 14), date(2027, 1, 2))
+    assert due_card_day(days, after=date(2026, 12, 13)) == date(2026, 12, 31)
+    assert due_card_day(days, after=date(2026, 12, 31)) is None  # card already made
+
+
+def test_due_card_day_month_ending_on_a_holiday() -> None:
+    # 31 Mar is a holiday: the calendar rule missed 30 Mar; the data shows it next day.
+    days = [d for d in _weekdays(date(2027, 3, 22), date(2027, 4, 1)) if d != date(2027, 3, 31)]
+    assert due_card_day(days, after=date(2027, 3, 21)) == date(2027, 3, 30)
+
+
+def test_due_card_day_picks_latest_of_several() -> None:
+    days = _weekdays(date(2026, 10, 26), date(2026, 12, 4))
+    assert due_card_day(days, after=date(2026, 10, 25)) == date(2026, 11, 30)

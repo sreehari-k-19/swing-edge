@@ -28,7 +28,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**Health:** `make check` green, 684 tests; `make web-check` green, 9 tests.
+**Health:** `make check` green, 692 tests; `make web-check` green, 9 tests.
 
 ---
 
@@ -62,6 +62,10 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-14 — Missed month-end catch-up
+- Risk found: if the Mac was off at 18:30 on a month-end, the next run saw a non-month-end day and **no card was made**; a month ending on an exchange holiday was also missed (calendar rule only). Also a missed fill day filled at a later open than the backtest.
+- Fix: `month_ends_due` / `due_card_day` (domain) find month-ends from the data (next trading day in another month) plus the calendar rule for today; `rebalance_due` makes a missed card from that day's data and fills it at once; `fill_card` always fills at the first trading day after the card (T+1 open). Daily order now fill → rebalance → mark. Telegram says "Catch-up: …". Several missed months: only the latest, with a warning.
 
 ### 2026-12-14 — Paper trading started (Rs 1 lakh) + Gate C capital fix
 - User chose Rs 1 lakh. Backtest 2016-2026 (in-sample): Rs 10L CAGR 22.0%, Sharpe 1.03, DD 44.1% vs Rs 1L 20.4%, 0.98, 44.8% (share rounding: 35 of 677 universe stocks cost > Rs 5,000 = 1/20 of capital).

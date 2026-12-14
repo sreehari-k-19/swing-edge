@@ -25,7 +25,12 @@ from swing_edge.core.log import get_logger
 from swing_edge.domain.journal.fills import average_slippage_bps
 from swing_edge.domain.portfolio.gate_c import GateCCheck, gate_c_v2
 from swing_edge.domain.portfolio.momentum import MomentumParams, momentum_scores
-from swing_edge.domain.portfolio.rebalance import RebalanceCard, buy_quantity, plan_rebalance
+from swing_edge.domain.portfolio.rebalance import (
+    RebalanceCard,
+    buy_quantity,
+    month_ends_due,
+    plan_rebalance,
+)
 from swing_edge.domain.risk.costs import CostModel, side_costs
 from swing_edge.domain.risk.money import to_decimal
 
@@ -101,10 +106,18 @@ def make_card(
 def fill_card(
     day: date, *, prices: PriceRepository, paper: PaperRepository, costs: CostModel
 ) -> FillReport | None:
-    """Fill the pending card (made before `day`) at `day`'s open. None if nothing to do."""
+    """Fill the pending card at the open of the first trading day after it (spec: T+1 open).
+
+    `day` is the latest data day; a missed run still fills at the T+1 open, as the backtest.
+    None if nothing to do.
+    """
     card, account = paper.pending_card(), paper.account()
     if card is None or account is None or card.as_of >= day:
         return None
+    after = prices.trade_dates(card.as_of + timedelta(days=1), day)
+    if not after:
+        return None
+    day = min(after)
     held, cash = dict(paper.positions()), account.cash
     skipped: list[str] = []
     sold = bought = 0
@@ -138,6 +151,64 @@ def fill_card(
     paper.mark_filled(card.as_of, day)
     log.info("rebalance_filled", card=str(card.as_of), day=str(day), sold=sold, bought=bought)
     return FillReport(card.as_of, day, sold, bought, tuple(skipped), cash)
+
+
+@dataclass(frozen=True, slots=True)
+class DueRebalance:
+    card: RebalanceCard
+    caught_up: bool  # the month-end run was missed; card made from that day's data
+    fill: FillReport | None  # catch-up cards are filled at once, at the T+1 open
+
+    @property
+    def text(self) -> str:
+        if not self.caught_up:
+            return self.card.text()
+        filled = f"filled at the {self.fill.filled_on} open" if self.fill else "not filled yet"
+        note = (
+            f"Catch-up: the {self.card.as_of} month-end run was missed. Card made from that "
+            f"day's data and {filled} (as the backtest)."
+        )
+        return f"{note}\n{self.card.text()}"
+
+
+def rebalance_due(
+    latest: date,
+    *,
+    prices: PriceRepository,
+    universe: UniverseRepository,
+    indices: IndexRepository,
+    paper: PaperRepository,
+    params: MomentumParams,
+    costs: CostModel,
+    surveillance: SurveillanceRepository | None = None,
+) -> DueRebalance | None:
+    """Make the month-end card if one is due, including a missed one (then fill it at once)."""
+    account = paper.account()
+    if account is None:
+        return None
+    last = paper.latest_card()
+    after = max(account.started_on - timedelta(days=1), last[0].as_of if last else date.min)
+    ends = month_ends_due(prices.trade_dates(after + timedelta(days=1), latest), after=after)
+    if not ends:
+        return None
+    if len(ends) > 1:
+        log.warning("month_ends_skipped", skipped=[str(d) for d in ends[:-1]], used=str(ends[-1]))
+    day = ends[-1]
+    card = make_card(
+        day,
+        prices=prices,
+        universe=universe,
+        indices=indices,
+        paper=paper,
+        params=params,
+        costs=costs,
+        surveillance=surveillance,
+    )
+    if day == latest:
+        return DueRebalance(card, caught_up=False, fill=None)
+    log.warning("month_end_caught_up", card=str(day), latest=str(latest))
+    fill = fill_card(latest, prices=prices, paper=paper, costs=costs)
+    return DueRebalance(card, caught_up=True, fill=fill)
 
 
 def paper_status(paper: PaperRepository, prices: PriceRepository) -> PaperStatus | None:

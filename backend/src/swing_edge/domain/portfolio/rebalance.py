@@ -4,7 +4,8 @@ The card is made at a month-end close and filled at the next open. Selection and
 the same functions the backtest uses, so paper/live and backtest cannot disagree.
 """
 
-from collections.abc import Mapping, Set
+import itertools
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -70,6 +71,26 @@ def is_month_end(day: date) -> bool:
     while nxt.weekday() >= 5:  # noqa: PLR2004 - Sat/Sun
         nxt += timedelta(days=1)
     return nxt.month != day.month
+
+
+def month_ends_due(trade_days: Iterable[date], *, after: date) -> list[date]:
+    """Month-end card days later than `after`, oldest first (spec v2: rebalance at month-end).
+
+    A past day counts when the data shows the next trading day in another month, so a missed
+    run or a month ending on an exchange holiday is still found. The latest day counts when
+    the calendar rule (`is_month_end`) says so.
+    """
+    days = sorted(d for d in trade_days if d > after)
+    ends = [a for a, b in itertools.pairwise(days) if (a.year, a.month) != (b.year, b.month)]
+    if days and is_month_end(days[-1]):
+        ends.append(days[-1])
+    return ends
+
+
+def due_card_day(trade_days: Iterable[date], *, after: date) -> date | None:
+    """The latest month-end card day later than `after`, or None."""
+    ends = month_ends_due(trade_days, after=after)
+    return ends[-1] if ends else None
 
 
 def plan_rebalance(
