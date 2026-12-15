@@ -17,6 +17,7 @@ from swing_edge.application.ports.repositories import PaperAccount, PaperPositio
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
 from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
+from swing_edge.domain.ai.veto import Veto, VetoList
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
@@ -31,6 +32,7 @@ from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     AiPickListRow,
     AiPlanRow,
+    AiVetoRow,
     AlertSentRow,
     Base,
     CorpActionRow,
@@ -1159,6 +1161,44 @@ class SqlPlanRepository:
         with self._sessions() as session:
             rows = session.scalars(select(AiPlanRow).order_by(AiPlanRow.as_of)).all()
             return [_plan(r) for r in rows]
+
+
+class SqlVetoRepository:
+    """`VetoRepository` on SQL: one list per card day (a re-run replaces it)."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def save(self, vetoes: VetoList) -> None:
+        values = {
+            "as_of": vetoes.as_of,
+            "model": vetoes.model,
+            "prompt_hash": vetoes.prompt_hash,
+            "vetoes": [{"symbol": v.symbol, "reason": v.reason} for v in vetoes.vetoes],
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(AiVetoRow).values(values)
+            update_cols = {k: stmt.excluded[k] for k in values if k != "as_of"}
+            session.execute(stmt.on_conflict_do_update(index_elements=["as_of"], set_=update_cols))
+
+    def get(self, as_of: date) -> VetoList | None:
+        with self._sessions() as session:
+            row = session.scalar(select(AiVetoRow).where(AiVetoRow.as_of == as_of))
+            return _veto_list(row) if row is not None else None
+
+    def all(self) -> list[VetoList]:
+        with self._sessions() as session:
+            rows = session.scalars(select(AiVetoRow).order_by(AiVetoRow.as_of)).all()
+            return [_veto_list(r) for r in rows]
+
+
+def _veto_list(r: AiVetoRow) -> VetoList:
+    return VetoList(
+        r.as_of,
+        tuple(Veto(x["symbol"], x["reason"]) for x in r.vetoes),
+        r.model,
+        r.prompt_hash,
+    )
 
 
 def _plan(r: AiPlanRow) -> AiPlan:

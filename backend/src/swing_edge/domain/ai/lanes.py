@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 
 import pandas as pd
 
@@ -46,6 +47,18 @@ def summarize_lane(
         days=days,
         too_early=days < MIN_DAYS_FOR_VERDICT,
     )
+
+
+def curve_with_start(first_day: date, equity: pd.Series) -> pd.Series:
+    """Put the starting 1.0 on `first_day` in front of a curve that only has period ends.
+
+    The pick scorecard indexes equity by each period's exit day, so its first point is
+    already after one period; without the start the first period would not count.
+    """
+    if equity.empty:
+        return equity
+    start = pd.Series([1.0], index=[first_day])
+    return pd.Series(pd.concat([start, equity]), dtype=float)
 
 
 def _total(curve: pd.Series) -> float | None:

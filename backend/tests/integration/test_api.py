@@ -73,7 +73,12 @@ def test_empty_database(client: TestClient) -> None:
     assert client.get("/paper/risk").status_code == 404
     assert client.get("/ai/peers").status_code == 404
     lanes = client.get("/lanes/compare").json()["lanes"]
-    assert [x["name"] for x in lanes] == ["Momentum v2 (paper)", "AI pick list", "AI full plan"]
+    assert [x["name"] for x in lanes] == [
+        "Momentum v2 (paper)",
+        "AI pick list",
+        "AI full plan",
+        "v2 minus AI vetoes",
+    ]
     assert all(not x["has_data"] and x["too_early"] and x["total"] is None for x in lanes)
     assert client.get("/ai/news/status").json() == {"filings": 0, "scored": 0, "latest": None}
 

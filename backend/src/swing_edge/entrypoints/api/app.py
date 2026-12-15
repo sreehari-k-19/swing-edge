@@ -80,6 +80,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlPriceRepository,
     SqlSurveillanceRepository,
     SqlUniverseRepository,
+    SqlVetoRepository,
 )
 
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
@@ -418,7 +419,14 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
     @app.get("/lanes/compare", response_model=LaneCompareOut)
     def lanes_compare() -> LaneCompareOut:
         """Paper lanes side by side: v2, AI picks, AI full plan (same maths, after costs)."""
-        rows = lane_compare(stores, plans, SqlPaperRepository(sessions), CostModel(), NIFTY_200)
+        rows = lane_compare(
+            stores,
+            plans,
+            SqlPaperRepository(sessions),
+            SqlVetoRepository(sessions),
+            costs=CostModel(),
+            benchmark=NIFTY_200,
+        )
         return LaneCompareOut(
             lanes=[
                 LaneOut(

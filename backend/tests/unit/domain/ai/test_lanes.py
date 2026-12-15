@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pandas as pd
 import pytest
 
-from swing_edge.domain.ai.lanes import MIN_DAYS_FOR_VERDICT, summarize_lane
+from swing_edge.domain.ai.lanes import MIN_DAYS_FOR_VERDICT, curve_with_start, summarize_lane
 
 
 def _curve(values: list[float], start: date = date(2026, 1, 1)) -> pd.Series:
@@ -50,3 +50,12 @@ def test_span_is_calendar_days_not_row_count() -> None:
     row = summarize_lane("a", sparse, pd.Series(dtype=float), [])
     assert row.days == 120
     assert row.too_early is False
+
+
+def test_curve_with_start_counts_the_first_period() -> None:
+    after_first = pd.Series([1.05], index=[date(2026, 2, 1)])
+    curve = curve_with_start(date(2026, 1, 1), after_first)
+    assert list(curve) == [1.0, 1.05]
+    row = summarize_lane("picks", curve, pd.Series(dtype=float), [0.05])
+    assert row.total == pytest.approx(0.05)
+    assert curve_with_start(date(2026, 1, 1), pd.Series(dtype=float)).empty

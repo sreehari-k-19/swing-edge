@@ -10,12 +10,13 @@ from decimal import Decimal
 
 import pandas as pd
 
-from swing_edge.application.ports.models import PlanRepository
+from swing_edge.application.ports.models import PlanRepository, VetoRepository
 from swing_edge.application.ports.repositories import PaperRepository
 from swing_edge.application.use_cases.ai_picks import PickStores, pick_scorecard
 from swing_edge.application.use_cases.ai_plans import plan_scorecard
+from swing_edge.application.use_cases.ai_vetoes import veto_scorecard
 from swing_edge.application.use_cases.paper_trades import paper_book
-from swing_edge.domain.ai.lanes import LaneSummary, summarize_lane
+from swing_edge.domain.ai.lanes import LaneSummary, curve_with_start, summarize_lane
 from swing_edge.domain.risk.costs import CostModel
 
 
@@ -23,14 +24,17 @@ def lane_compare(
     stores: PickStores,
     plans: PlanRepository,
     paper: PaperRepository,
+    vetoes: VetoRepository,
+    *,
     costs: CostModel,
     benchmark: str,
 ) -> tuple[LaneSummary, ...]:
-    """One row per lane, same maths for each: v2 paper, AI picks, AI full plan."""
+    """One row per lane, same maths for each: v2 paper, AI picks, AI full plan, v2 + vetoes."""
     return (
         _v2_lane(stores, paper, benchmark),
         _picks_lane(stores, costs, benchmark),
         _plan_lane(stores, plans, costs, benchmark),
+        _veto_lane(stores, paper, vetoes, costs, benchmark),
     )
 
 
@@ -46,7 +50,10 @@ def _v2_lane(stores: PickStores, paper: PaperRepository, benchmark: str) -> Lane
 def _picks_lane(stores: PickStores, costs: CostModel, benchmark: str) -> LaneSummary:
     card = pick_scorecard(stores, costs, benchmark)
     returns = [p.ret for p in card.periods if not p.is_open]
-    return summarize_lane("AI pick list", card.equity, card.benchmark, returns)
+    equity = (
+        curve_with_start(card.periods[0].fill_day, card.equity) if card.periods else card.equity
+    )
+    return summarize_lane("AI pick list", equity, card.benchmark, returns)
 
 
 def _plan_lane(
@@ -54,6 +61,22 @@ def _plan_lane(
 ) -> LaneSummary:
     card = plan_scorecard(stores, plans, costs, benchmark)
     return summarize_lane("AI full plan", card.equity, card.benchmark, [t.ret for t in card.trades])
+
+
+def _veto_lane(
+    stores: PickStores,
+    paper: PaperRepository,
+    vetoes: VetoRepository,
+    costs: CostModel,
+    benchmark: str,
+) -> LaneSummary:
+    score = veto_scorecard(paper.cards(), vetoes, stores, costs, benchmark)
+    periods = score.vetoed.periods
+    equity = score.vetoed.equity
+    if periods:
+        equity = curve_with_start(periods[0].fill_day, equity)
+    returns = [p.ret for p in periods if not p.is_open]
+    return summarize_lane("v2 minus AI vetoes", equity, score.benchmark, returns)
 
 
 def _normalised(curve: Mapping[date, Decimal]) -> pd.Series:

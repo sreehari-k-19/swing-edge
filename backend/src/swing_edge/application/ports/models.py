@@ -10,6 +10,7 @@ from swing_edge.domain.ai.news_check import NewsCheck, NewsCheckInput
 from swing_edge.domain.ai.picks import AiPick, AiPickList
 from swing_edge.domain.ai.plan import AiPlan, PlanLine
 from swing_edge.domain.ai.ranker import RankerParams
+from swing_edge.domain.ai.veto import Veto, VetoList
 from swing_edge.domain.lab.spec import StrategySpec
 from swing_edge.domain.lab.trials import LabTrial
 
@@ -112,4 +113,26 @@ class StrategyProposer(Protocol):
 
     def propose(self, prompt: str) -> StrategySpec:
         """Raises `DataSourceError` when the model is down or the spec is invalid."""
+        ...
+
+
+class Vetoer(Protocol):
+    """An LLM that may mark card stocks "skip" and nothing else (ADR 0013)."""
+
+    name: str
+
+    def veto(self, prompt: str, card_symbols: Sequence[str]) -> tuple[Veto, ...]:
+        """Raises `DataSourceError` when the model is down or breaks a rule."""
+        ...
+
+
+class VetoRepository(Protocol):
+    def save(self, vetoes: VetoList) -> None:
+        """Store (or replace) the list for its card day."""
+        ...
+
+    def get(self, as_of: date) -> VetoList | None: ...
+
+    def all(self) -> list[VetoList]:
+        """Oldest first."""
         ...

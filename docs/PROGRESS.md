@@ -29,7 +29,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**New phase (2026-12-15):** `docs/phase-compare-and-steal.md`; C1, C3, C4, C5 done; C2 core done, **waits on the user approving ADR 0013** (then adapter, table, CLI); C6 blocked (no FCF/shares data).
+**New phase (2026-12-15):** `docs/phase-compare-and-steal.md`; C1, C3, C4, C5 done; C2 done (ADR 0013 accepted; run `db upgrade`, then `ai veto --make`); C6 blocked (no FCF/shares data).
 
 **Health:** `make check` green, 820 tests; `make web-check` green, 20 tests.
 
@@ -65,6 +65,12 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-15 — ADR 0013 approved; veto lane (C2) finished
+- User approved ADR 0013. CLAUDE.md §5 now has the veto exception (remove only, max 5).
+- Built: `infrastructure/ai/vetoer.py` (strict JSON, whole answer rejected on a rule break), `ai_vetoes` table + migration `c2a8e1f07b3d`, `SqlVetoRepository`, use case `ai_vetoes` (`make_vetoes`, `veto_scorecard`; cards the AI did not answer for count in neither lane), CLI `swing-edge ai veto [--make|--score]`, fourth lane row "v2 minus AI vetoes".
+- Bug fixed in C1: the AI picks lane skipped its first period (curve began after it); `curve_with_start` + test.
+- **Waits on the user:** `swing-edge db upgrade` on the real DB (new table), then `ai veto --make` after each card. Not wired into the daily job yet.
 
 ### 2026-12-15 — C3, C4, C5 done; C2 core done (needs approval); C6 blocked
 - **C3** risk panel: `domain/risk/portfolio_risk.py` (beta, VaR, CVaR, volatility, correlation pairs; 100% covered), use case `portfolio_risk`, `GET /paper/risk`, panel on the Portfolio page (paper book only).

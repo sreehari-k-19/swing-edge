@@ -1,6 +1,6 @@
 # Phase: lane compare + ideas borrowed from india-stock-ai
 
-Date: 2026-12-15 · Status: C1, C3, C4, C5 done; C2 core done (ADR 0013 Proposed); C6 blocked. See BUILD_STEPS.
+Date: 2026-12-15 · Status: C1, C3, C4, C5 done; C2 done (ADR 0013 Accepted); C6 blocked. See BUILD_STEPS.
 
 ## Why
 Several lanes are tracked on paper: v2 (live rules), v3 (chance swing, failed its gate),

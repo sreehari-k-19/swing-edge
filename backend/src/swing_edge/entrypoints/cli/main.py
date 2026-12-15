@@ -115,6 +115,7 @@ from swing_edge.entrypoints.api.app import create_app
 from swing_edge.entrypoints.cli.chance import chance_app
 from swing_edge.entrypoints.cli.lab import lab_app
 from swing_edge.entrypoints.cli.v21 import v1_guard_report, v21_report
+from swing_edge.entrypoints.cli.veto import ai_veto_cmd
 from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.entrypoints.upstox_wiring import backup_close_source, live_price_source
@@ -187,6 +188,7 @@ app.command("v1-guard")(v1_guard_report)
 ai_app = typer.Typer(
     help="Phase 2 AI tools (optional `ai` group: make setup-ai).", no_args_is_help=True
 )
+ai_app.command("veto")(ai_veto_cmd)
 app.add_typer(ai_app, name="ai")
 paper_app = typer.Typer(help="v2 momentum paper trading (no real orders).", no_args_is_help=True)
 app.add_typer(paper_app, name="paper")

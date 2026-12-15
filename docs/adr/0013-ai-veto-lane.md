@@ -1,7 +1,6 @@
 # ADR 0013: AI veto lane (paper only, can only say "skip")
 
-Date: 2026-12-15 · Status: **Proposed** (user said "complete full step" on 2026-12-15; the
-adapter, table and CLI wait for an explicit "approved" because this adds a new AI role)
+Date: 2026-12-15 · Status: **Accepted** (user approved 2026-12-15)
 
 ## Context
 Several paper lanes run side by side (docs/phase-compare-and-steal.md). An LLM cannot be
@@ -28,7 +27,8 @@ CLAUDE.md §5: one more scoped exception, "in the separate veto lane the AI may 
 stocks as skip (remove only)". Never prices, targets, sizes, or orders.
 
 ## Consequences
-- New: `domain/ai/veto.py` (rules, prompt, scoring; done), then after approval an
-  `ai_vetoes` table, an LLM adapter, `swing-edge ai veto --make/--score` and a fourth row
-  in the lane compare table.
+- New (all built 2026-12-15): `domain/ai/veto.py`, `ai_vetoes` table (migration
+  `c2a8e1f07b3d`), `infrastructure/ai/vetoer.py`, use case `ai_vetoes`,
+  `swing-edge ai veto --make/--score`, and a fourth row "v2 minus AI vetoes" in the lane
+  table. Not in the daily job yet: run `ai veto --make` after each card.
 - Expected: little or no gain. The scorecard will show it.

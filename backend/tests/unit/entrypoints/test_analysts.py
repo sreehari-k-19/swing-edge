@@ -4,7 +4,7 @@ from pydantic import SecretStr
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import ConfigError
 from swing_edge.entrypoints.jobs import analysts as wiring
-from swing_edge.entrypoints.jobs.analysts import build_analysts
+from swing_edge.entrypoints.jobs.analysts import build_analysts, build_vetoers
 
 
 def settings(**kw: object) -> Settings:
@@ -35,3 +35,7 @@ def test_gemini_library_missing_is_skipped(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(wiring, "GeminiAnalyst", broken)
     out = build_analysts(settings(gemini_api_key=SecretStr("k"), llm_order="gemini"))
     assert out == []
+
+
+def test_vetoers_follow_the_same_order() -> None:
+    assert [v.name for v in build_vetoers(settings(llm_order="ollama"))] == ["ollama:qwen3:8b"]

@@ -349,6 +349,18 @@ class AiPlanRow(Base):
     lines: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
 
 
+class AiVetoRow(Base):
+    """AI veto lists (ADR 0013): the model may only mark card stocks "skip"."""
+
+    __tablename__ = "ai_vetoes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    as_of: Mapped[date] = mapped_column(Date, unique=True)
+    model: Mapped[str] = mapped_column(String(64))
+    prompt_hash: Mapped[str] = mapped_column(String(32))
+    vetoes: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
 class SignalRow(Base):
     __tablename__ = "signals"
     __table_args__ = (UniqueConstraint("symbol", "as_of", "setup"),)
