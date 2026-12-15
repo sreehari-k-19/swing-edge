@@ -14,6 +14,7 @@ from swing_edge.application.jobs import ChainResult, Step, StepOutcome, run_chai
 from swing_edge.application.use_cases.adjust_prices import adjust_prices
 from swing_edge.application.use_cases.ai_picks import PickStores, make_pick_list
 from swing_edge.application.use_cases.ai_plans import make_plan
+from swing_edge.application.use_cases.ai_vetoes import make_vetoes
 from swing_edge.application.use_cases.alerts import AlertStores, evening_alerts, momentum_ranks
 from swing_edge.application.use_cases.build_universe import build_universe
 from swing_edge.application.use_cases.collect_flows import collect_flows
@@ -46,9 +47,15 @@ from swing_edge.core.errors import DataSourceError
 from swing_edge.core.log import get_logger
 from swing_edge.domain.ai.picks import pick_list_text
 from swing_edge.domain.ai.plan import plan_text
+from swing_edge.domain.ai.veto import veto_list_text
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.risk.costs import CostModel
-from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
+from swing_edge.entrypoints.jobs.analysts import (
+    build_analysts,
+    build_pickers,
+    build_planners,
+    build_vetoers,
+)
 from swing_edge.entrypoints.upstox_wiring import backup_close_source
 from swing_edge.infrastructure.ai.finbert import FinbertScorer, ai_libraries_installed
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
@@ -93,6 +100,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlSurveillanceRepository,
     SqlSymbolRepository,
     SqlUniverseRepository,
+    SqlVetoRepository,
 )
 
 log = get_logger(__name__)
@@ -427,7 +435,42 @@ def news_steps(
         Step("news_check", news_check),
         Step("ai_picks", ai_picks),
         Step("ai_plan", ai_plan),
+        veto_step(ctx, universe, paper, repo, outbox),
     )
+
+
+def veto_step(
+    ctx: NewsContext,
+    universe: SqlUniverseRepository,
+    paper: SqlPaperRepository,
+    news_repo: SqlNewsRepository,
+    outbox: list[str],
+) -> Step:
+    """AI veto of today's v2 card (ADR 0013): remove-only, paper lane, untested."""
+
+    def ai_veto() -> StepOutcome:
+        latest = paper.latest_card()
+        prices = SqlPriceRepository(ctx.sessions)
+        if latest is None or latest[0].as_of != prices.latest_trade_date():
+            return StepOutcome("no new card today")
+        vetoers = build_vetoers(ctx.settings)
+        if not vetoers:
+            return StepOutcome("not run: no analyst configured (SWING_LLM_ORDER)")
+        stores = PickStores(
+            prices, universe, SqlIndexRepository(ctx.sessions), news_repo,
+            SqlEventRepository(ctx.sessions), SqlPickListRepository(ctx.sessions),
+            SqlSurveillanceRepository(ctx.sessions),
+        )  # fmt: skip
+        result = make_vetoes(
+            latest[0], stores, SqlVetoRepository(ctx.sessions), vetoers, DEFAULT_MOMENTUM
+        )
+        if result is None:
+            outbox.append(f"AI veto for {latest[0].as_of}: AI not run (no model answered).")
+            return StepOutcome("AI not run")
+        outbox.append(veto_list_text(result))
+        return StepOutcome(f"{len(result.vetoes)} skipped ({result.model})")
+
+    return Step("ai_veto", ai_veto)
 
 
 def reasons_step(

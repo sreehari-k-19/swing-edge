@@ -319,6 +319,82 @@
         }
       }
     },
+    "/v3/book": {
+      "get": {
+        "summary": "V3 Book",
+        "description": "The v3 paper account: card for the next open, holdings, closed trades. Research.",
+        "operationId": "v3_book_v3_book_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChanceBookOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/switch": {
+      "post": {
+        "summary": "V3 Switch",
+        "description": "Start or stop new v3 buys. The header stops other web pages from sending it.",
+        "operationId": "v3_switch_v3_switch_post",
+        "parameters": [
+          {
+            "name": "x-swing-edge",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Swing-Edge"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChanceSwitchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChanceSwitchIn"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/paper/book": {
       "get": {
         "summary": "Paper View",
@@ -425,6 +501,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiPickListOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/swing": {
+      "get": {
+        "summary": "Swing Plan",
+        "description": "The latest AI swing plan (ADR 0014): untested; limits enforced by code.",
+        "operationId": "swing_plan_ai_swing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPlanOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/swing/scorecard": {
+      "get": {
+        "summary": "Swing Card",
+        "description": "Paper result of every swing plan vs Nifty 200, after costs.",
+        "operationId": "swing_card_ai_swing_scorecard_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanScorecardOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/swing/ask": {
+      "post": {
+        "summary": "Swing Ask",
+        "description": "Ask the AI now, on the latest loaded day. The header stops other web pages.",
+        "operationId": "swing_ask_ai_swing_ask_post",
+        "parameters": [
+          {
+            "name": "x-swing-edge",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Swing-Edge"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -868,6 +1029,213 @@
           "notes"
         ],
         "title": "CardOut"
+      },
+      "ChanceBookOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "capital": {
+            "type": "string",
+            "title": "Capital"
+          },
+          "cash": {
+            "type": "string",
+            "title": "Cash"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "return_pct": {
+            "type": "number",
+            "title": "Return Pct"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/ChanceHoldingOut"
+            },
+            "type": "array",
+            "title": "Holdings"
+          },
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/ChanceOrderOut"
+            },
+            "type": "array",
+            "title": "Pending"
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/ChanceTradeOut"
+            },
+            "type": "array",
+            "title": "Trades"
+          },
+          "rejections": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Rejections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "capital",
+          "cash",
+          "equity",
+          "return_pct",
+          "enabled",
+          "holdings",
+          "pending",
+          "trades",
+          "rejections"
+        ],
+        "title": "ChanceBookOut"
+      },
+      "ChanceHoldingOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "stop": {
+            "type": "string",
+            "title": "Stop"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "days_held": {
+            "type": "integer",
+            "title": "Days Held"
+          },
+          "last_close": {
+            "type": "string",
+            "title": "Last Close"
+          },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "entry_date",
+          "entry_price",
+          "quantity",
+          "stop",
+          "target",
+          "days_held",
+          "last_close",
+          "pnl"
+        ],
+        "title": "ChanceHoldingOut"
+      },
+      "ChanceOrderOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "signal_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Signal Date"
+          },
+          "ref_price": {
+            "type": "string",
+            "title": "Ref Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "quantity",
+          "signal_date",
+          "ref_price"
+        ],
+        "title": "ChanceOrderOut"
+      },
+      "ChanceSwitchIn": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "ChanceSwitchIn"
+      },
+      "ChanceTradeOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "exit_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Exit Date"
+          },
+          "exit_kind": {
+            "type": "string",
+            "title": "Exit Kind"
+          },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          },
+          "r_multiple": {
+            "type": "number",
+            "title": "R Multiple"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "entry_date",
+          "exit_date",
+          "exit_kind",
+          "pnl",
+          "r_multiple"
+        ],
+        "title": "ChanceTradeOut"
       },
       "ClosedTradeOut": {
         "properties": {

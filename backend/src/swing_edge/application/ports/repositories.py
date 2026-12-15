@@ -248,6 +248,28 @@ class PaperRepository(Protocol):
     def equity_curve(self) -> dict[date, Decimal]: ...
 
 
+@dataclass(frozen=True, slots=True)
+class ChanceAccount:
+    started_on: date
+    capital: Decimal
+
+
+class ChancePaperRepository(Protocol):
+    """The v3 paper account and its Start/Stop switch (ADR 0011)."""
+
+    def account(self) -> ChanceAccount | None: ...
+
+    def open_account(self, started_on: date, capital: Decimal) -> None:
+        """Open (or reset) the account; the switch log is cleared and the lane is on."""
+        ...
+
+    def set_enabled(self, day: date, enabled: bool) -> None: ...
+
+    def switches(self) -> list[tuple[date, bool]]:
+        """Switch events, oldest first."""
+        ...
+
+
 class JournalRepository(Protocol):
     def add_fill(self, fill: Fill) -> None: ...
 

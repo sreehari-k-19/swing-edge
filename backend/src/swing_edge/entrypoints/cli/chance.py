@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 
@@ -32,6 +33,7 @@ from swing_edge.application.use_cases.chance_lab import (
     report_markdown,
     run_chance_trial,
 )
+from swing_edge.application.use_cases.chance_paper import ChanceBook, chance_book
 from swing_edge.core.clock import SystemClock, market_date
 from swing_edge.core.config import get_settings
 from swing_edge.core.errors import InvalidModelError, TrialBudgetError
@@ -52,10 +54,12 @@ from swing_edge.infrastructure.persistence.db import make_engine, make_session_f
 from swing_edge.infrastructure.persistence.lab_trials import CsvTrialLog
 from swing_edge.infrastructure.persistence.repositories import (
     SqlBanRepository,
+    SqlChancePaperRepository,
     SqlEventRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlPriceRepository,
+    SqlSurveillanceRepository,
     SqlSymbolRepository,
     SqlUniverseRepository,
 )
@@ -202,3 +206,96 @@ def _benchmark(
     bars = indices.get_bars(NIFTY_200, start, end)
     series = pd.Series({b.trade_date: b.close for b in bars}, dtype=float)
     return series.reindex(list(data.days)).ffill().dropna()
+
+
+MIN_V3_CAPITAL = 10_000
+NOT_PROVEN = "v3 FAILED its backtest gate (docs/adr/0011). Paper research only; no real money."
+
+
+@chance_app.command("paper-init")
+def chance_paper_init(
+    capital: Annotated[
+        int, typer.Option(min=MIN_V3_CAPITAL, help="Paper capital in rupees.")
+    ] = 1_000_000,
+) -> None:
+    """Open (or reset) the v3 paper account, separate from v2. Clears the Start/Stop log."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    day = market_date(SystemClock().now())
+    SqlChancePaperRepository(sessions).open_account(day, Decimal(capital))
+    typer.echo(f"v3 paper account opened with Rs {capital:,} on {day}. {NOT_PROVEN}")
+    if capital < 500_000:  # noqa: PLR2004 - the S2 finding: small accounts take no v3 trades
+        typer.echo(
+            "Warning: under about Rs 5 lakh the spec risk rules round most v3 buys to zero "
+            "shares or fail the cost rule, so the lane may take no trades."
+        )
+
+
+@chance_app.command("paper")
+def chance_paper() -> None:
+    """The v3 paper book: card for the next open, holdings, closed trades (suggestions only)."""
+    sessions = make_session_factory(make_engine(get_settings().database_url))
+    stores = Stores(
+        SqlPriceRepository(sessions),
+        SqlUniverseRepository(sessions),
+        SqlIndexRepository(sessions),
+        SqlEventRepository(sessions),
+        SqlBanRepository(sessions),
+    )
+    book = chance_book(
+        SqlChancePaperRepository(sessions),
+        stores,
+        SqlFundamentalsRepository(sessions).sectors(),
+        SqlSurveillanceRepository(sessions),
+    )
+    if book is None:
+        typer.echo("No v3 paper account or no price data. Run `swing-edge chance paper-init`.")
+        raise typer.Exit(code=1)
+    typer.echo(_book_text(book))
+
+
+def _book_text(book: ChanceBook) -> str:
+    state = "ON" if book.enabled else "OFF (new buys blocked; exits still run)"
+    if book.days == 0:
+        return (
+            f"v3 paper account open with Rs {book.capital:,.0f}. No price data since the start "
+            f"yet: run `swing-edge daily` after a market close. Switch {state}.\n{NOT_PROVEN}"
+        )
+    lines = [
+        f"v3 paper at the {book.as_of} close: equity Rs {book.equity:,.0f} "
+        f"({book.return_pct:+.1%}), cash Rs {book.cash:,.0f}. Switch {state}.",
+        NOT_PROVEN,
+    ]
+    lines += [
+        f"  HOLD {h.symbol} x{h.quantity} bought {h.entry_date} at {h.entry_price}; "
+        f"stop {h.stop}, goal {h.target}, day {h.days_held}"
+        for h in book.holdings
+    ]
+    lines += [
+        f"  BUY next open {o.symbol} x{o.quantity} (signal close {o.ref_price}, a suggestion)"
+        for o in book.pending
+    ]
+    lines += [
+        f"  DONE {t.symbol} {t.entry_date}->{t.exit_date} {t.exit_kind.value}: "
+        f"Rs {t.pnl:,.0f} ({t.r_multiple:+.2f}R)"
+        for t in book.trades[-10:]
+    ]
+    if not (book.holdings or book.pending or book.trades):
+        lines.append("  Nothing yet: no signal passed the risk rules.")
+    return "\n".join(lines)
+
+
+@chance_app.command("switch")
+def chance_switch(
+    state: Annotated[str, typer.Argument(help="on = allow new v3 buys, off = block them.")],
+) -> None:
+    """Start or stop new v3 buys. Exits always run. Logged by day for a fair comparison."""
+    if state not in ("on", "off"):
+        typer.echo("Say `on` or `off`.", err=True)
+        raise typer.Exit(code=1)
+    repo = SqlChancePaperRepository(make_session_factory(make_engine(get_settings().database_url)))
+    if repo.account() is None:
+        typer.echo("No v3 paper account. Run `swing-edge chance paper-init`.", err=True)
+        raise typer.Exit(code=1)
+    day = market_date(SystemClock().now())
+    repo.set_enabled(day, state == "on")
+    typer.echo(f"v3 new buys {state.upper()} from {day}.")

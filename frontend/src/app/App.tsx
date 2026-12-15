@@ -4,6 +4,7 @@ import { HealthPage } from "../features/system-health/HealthPage";
 import { JournalPage } from "../features/journal/JournalPage";
 import { PerformancePage } from "../features/performance/PerformancePage";
 import { PortfolioPage } from "../features/portfolio/PortfolioPage";
+import { V3Page } from "../features/v3/V3Page";
 import { TodayPage } from "../features/today/TodayPage";
 import { TradesPage } from "../features/trades/TradesPage";
 import { BookProvider } from "../shared/ui/BookSwitch";
@@ -14,6 +15,7 @@ const TABS = [
   { id: "picks", label: "AI picks", hint: "Untested AI stock suggestions and the AI full plan, for you to check, with paper scorecards.", page: AiPicksPage },
   { id: "portfolio", label: "Portfolio", hint: "Budget, how much is invested, and each stock's buy price, today's price and profit or loss. Switch Paper / Real at the top.", page: PortfolioPage },
   { id: "trades", label: "Trades", hint: "Each finished trade (bought → sold, profit or loss) and every buy and sell. Switch Paper / Real at the top.", page: TradesPage },
+  { id: "v3", label: "v3 chance", hint: "Research lane: trades on a chance (breakout or pullback). Failed its backtest, paper only. Suggestions, never orders.", page: V3Page },
   { id: "performance", label: "Performance", hint: "Paper results against Nifty 200 over time.", page: PerformancePage },
   { id: "journal", label: "Journal", hint: "Trades you logged by hand.", page: JournalPage },
   { id: "health", label: "System health", hint: "Did tonight's data steps run? OK, blocked or failed.", page: HealthPage },

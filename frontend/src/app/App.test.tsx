@@ -35,6 +35,16 @@ const RESPONSES: Record<string, [number, unknown]> = {
       ],
     },
   ],
+  "/api/v3/book": [
+    200,
+    {
+      as_of: "2026-12-16", capital: "1000000.00", cash: "900000.00", equity: "1001000.00", return_pct: 0.001, enabled: false,
+      holdings: [{ symbol: "ABC", entry_date: "2026-12-15", entry_price: "100.00", quantity: 10, stop: "90.00", target: "120.00", days_held: 1, last_close: "101.00", pnl: "10.00" }],
+      pending: [{ symbol: "XYZ", quantity: 5, signal_date: "2026-12-16", ref_price: "50.00" }],
+      trades: [{ symbol: "OLD", entry_date: "2026-12-01", exit_date: "2026-12-10", exit_kind: "stop", pnl: "-1500.00", r_multiple: -1.2 }],
+      rejections: {},
+    },
+  ],
   "/api/paper/risk": [
     200,
     { as_of: "2027-02-01", holdings: 2, beta: 1.12, volatility: 0.21, var_95: 0.018, cvar_95: 0.027, pairs: [{ first: "TCS", second: "INFY", correlation: 0.86 }] },
@@ -104,6 +114,8 @@ const RESPONSES: Record<string, [number, unknown]> = {
       stopped: 1,
     },
   ],
+  "/api/ai/swing": [404, { detail: "no AI swing plan yet" }],
+  "/api/ai/swing/scorecard": [200, { trades: [], total: null, benchmark_total: null, stopped: 0 }],
   "/api/lanes/compare": [
     200,
     {
@@ -281,4 +293,14 @@ test("the Real switch loads real fills and explains a bad history", async () => 
     delete RESPONSES["/api/real/book"];
     localStorage.clear();
   }
+});
+
+test("v3 page says it failed its gate, shows the card, and offers the switch", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "v3 chance" }));
+  expect(screen.getByText(/failed its backtest gate/)).toBeInTheDocument();
+  expect(await screen.findByText("XYZ")).toBeInTheDocument();
+  expect(screen.getByText("stop hit")).toBeInTheDocument();
+  expect(screen.getByText("OFF")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start new buys" })).toBeInTheDocument();
 });

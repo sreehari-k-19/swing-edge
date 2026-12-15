@@ -252,6 +252,51 @@ class PortfolioRiskOut(BaseModel):
     pairs: list[CorrelatedPairOut]  # holdings that move almost together
 
 
+class ChanceHoldingOut(BaseModel):
+    symbol: str
+    entry_date: date
+    entry_price: str
+    quantity: int
+    stop: str
+    target: str
+    days_held: int
+    last_close: str
+    pnl: str  # before the sell costs
+
+
+class ChanceOrderOut(BaseModel):
+    symbol: str
+    quantity: int
+    signal_date: date
+    ref_price: str
+
+
+class ChanceTradeOut(BaseModel):
+    symbol: str
+    entry_date: date
+    exit_date: date
+    exit_kind: str
+    pnl: str  # after costs
+    r_multiple: float
+
+
+class ChanceBookOut(BaseModel):
+    as_of: date
+    capital: str
+    cash: str
+    equity: str
+    return_pct: float
+    enabled: bool  # the Start/Stop switch: off blocks new buys only
+    holdings: list[ChanceHoldingOut]
+    pending: list[ChanceOrderOut]  # the card: suggestions for the next open
+    trades: list[ChanceTradeOut]
+    rejections: dict[str, int]
+
+
+class ChanceSwitchIn(BaseModel):
+    enabled: bool
+
+
 class HoldingOut(BaseModel):
     symbol: str
     quantity: int

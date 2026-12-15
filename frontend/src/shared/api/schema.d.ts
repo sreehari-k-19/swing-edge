@@ -187,6 +187,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v3/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * V3 Book
+         * @description The v3 paper account: card for the next open, holdings, closed trades. Research.
+         */
+        get: operations["v3_book_v3_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v3/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * V3 Switch
+         * @description Start or stop new v3 buys. The header stops other web pages from sending it.
+         */
+        post: operations["v3_switch_v3_switch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/paper/book": {
         parameters: {
             query?: never;
@@ -298,6 +338,66 @@ export interface paths {
         get: operations["ai_picks_ai_picks_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/swing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Swing Plan
+         * @description The latest AI swing plan (ADR 0014): untested; limits enforced by code.
+         */
+        get: operations["swing_plan_ai_swing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/swing/scorecard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Swing Card
+         * @description Paper result of every swing plan vs Nifty 200, after costs.
+         */
+        get: operations["swing_card_ai_swing_scorecard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/swing/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Swing Ask
+         * @description Ask the AI now, on the latest loaded day. The header stops other web pages.
+         */
+        post: operations["swing_ask_ai_swing_ask_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -512,6 +612,98 @@ export interface components {
              * @default false
              */
             late: boolean;
+        };
+        /** ChanceBookOut */
+        ChanceBookOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Capital */
+            capital: string;
+            /** Cash */
+            cash: string;
+            /** Equity */
+            equity: string;
+            /** Return Pct */
+            return_pct: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Holdings */
+            holdings: components["schemas"]["ChanceHoldingOut"][];
+            /** Pending */
+            pending: components["schemas"]["ChanceOrderOut"][];
+            /** Trades */
+            trades: components["schemas"]["ChanceTradeOut"][];
+            /** Rejections */
+            rejections: {
+                [key: string]: number;
+            };
+        };
+        /** ChanceHoldingOut */
+        ChanceHoldingOut: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /** Entry Price */
+            entry_price: string;
+            /** Quantity */
+            quantity: number;
+            /** Stop */
+            stop: string;
+            /** Target */
+            target: string;
+            /** Days Held */
+            days_held: number;
+            /** Last Close */
+            last_close: string;
+            /** Pnl */
+            pnl: string;
+        };
+        /** ChanceOrderOut */
+        ChanceOrderOut: {
+            /** Symbol */
+            symbol: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Signal Date
+             * Format: date
+             */
+            signal_date: string;
+            /** Ref Price */
+            ref_price: string;
+        };
+        /** ChanceSwitchIn */
+        ChanceSwitchIn: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** ChanceTradeOut */
+        ChanceTradeOut: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Entry Date
+             * Format: date
+             */
+            entry_date: string;
+            /**
+             * Exit Date
+             * Format: date
+             */
+            exit_date: string;
+            /** Exit Kind */
+            exit_kind: string;
+            /** Pnl */
+            pnl: string;
+            /** R Multiple */
+            r_multiple: number;
         };
         /** ClosedTradeOut */
         ClosedTradeOut: {
@@ -1250,6 +1442,61 @@ export interface operations {
             };
         };
     };
+    v3_book_v3_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChanceBookOut"];
+                };
+            };
+        };
+    };
+    v3_switch_v3_switch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-swing-edge"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChanceSwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChanceSwitchIn"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     paper_view_paper_book_get: {
         parameters: {
             query?: never;
@@ -1366,6 +1613,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiPickListOut"];
+                };
+            };
+        };
+    };
+    swing_plan_ai_swing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPlanOut"];
+                };
+            };
+        };
+    };
+    swing_card_ai_swing_scorecard_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanScorecardOut"];
+                };
+            };
+        };
+    };
+    swing_ask_ai_swing_ask_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-swing-edge"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

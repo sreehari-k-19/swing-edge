@@ -224,6 +224,7 @@ def test_daily_chain_offline(db_url: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert "SKIPPED  card_reasons" in result.output
     assert "SKIPPED  ai_picks" in result.output
     assert "SKIPPED  ai_plan" in result.output
+    assert "SKIPPED  ai_veto" in result.output
     assert "Telegram not configured" in result.output
     assert "Backup: swing_edge_" in result.output
     one = runner.invoke(app, ["backup"])

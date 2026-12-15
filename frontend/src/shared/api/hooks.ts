@@ -14,6 +14,7 @@ import {
   type Health,
   type IndexPoint,
   type LaneCompare,
+  type ChanceBook,
   type Peers,
   type PortfolioRisk,
   type TradeBook,
@@ -40,6 +41,12 @@ export const usePickScorecard = () =>
 export const useAiPlan = () => useQuery({ queryKey: ["ai", "plan"], queryFn: () => getJson<AiPlan>("/ai/plan") });
 export const usePlanScorecard = () =>
   useQuery({ queryKey: ["ai", "plan-score"], queryFn: () => getJson<PlanScorecard>("/ai/plan/scorecard") });
+export const useAiSwing = () =>
+  useQuery({ queryKey: ["ai", "swing"], queryFn: () => getJson<AiPlan>("/ai/swing") });
+export const useSwingScorecard = () =>
+  useQuery({ queryKey: ["ai", "swing-score"], queryFn: () => getJson<PlanScorecard>("/ai/swing/scorecard") });
+export const useChanceBook = () =>
+  useQuery({ queryKey: ["v3", "book"], queryFn: () => getJson<ChanceBook>("/v3/book") });
 export const usePeers = () => useQuery({ queryKey: ["ai", "peers"], queryFn: () => getJson<Peers>("/ai/peers") });
 export const usePortfolioRisk = () =>
   useQuery({ queryKey: ["paper", "risk"], queryFn: () => getJson<PortfolioRisk>("/paper/risk") });

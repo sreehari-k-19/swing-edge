@@ -13,7 +13,11 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.jobs import StepRecord
-from swing_edge.application.ports.repositories import PaperAccount, PaperPosition
+from swing_edge.application.ports.repositories import (
+    ChanceAccount,
+    PaperAccount,
+    PaperPosition,
+)
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
 from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
@@ -32,9 +36,12 @@ from swing_edge.domain.signals.quality import BanEntry, SurveillanceEntry
 from swing_edge.infrastructure.persistence.orm import (
     AiPickListRow,
     AiPlanRow,
+    AiSwingPlanRow,
     AiVetoRow,
     AlertSentRow,
     Base,
+    ChancePaperAccountRow,
+    ChancePaperSwitchRow,
     CorpActionRow,
     DealRow,
     DeliveryRow,
@@ -1163,6 +1170,77 @@ class SqlPlanRepository:
             return [_plan(r) for r in rows]
 
 
+class SqlSwingPlanRepository:
+    """`PlanRepository` for the AI swing lane (ADR 0014): one plan per day."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def save(self, plan: AiPlan) -> None:
+        values = {
+            "as_of": plan.as_of,
+            "regime": plan.regime,
+            "model": plan.model,
+            "prompt_hash": plan.prompt_hash,
+            "lines": [
+                {
+                    "symbol": line.symbol,
+                    "entry": line.entry.value,
+                    "weight": line.weight,
+                    "stop_pct": line.stop_pct,
+                    "hold_months": line.hold_months,
+                    "why": line.why,
+                }
+                for line in plan.lines
+            ],
+        }
+        with self._sessions.begin() as session:
+            stmt = sqlite_insert(AiSwingPlanRow).values(values)
+            update_cols = {k: stmt.excluded[k] for k in values if k != "as_of"}
+            session.execute(stmt.on_conflict_do_update(index_elements=["as_of"], set_=update_cols))
+
+    def get(self, as_of: date) -> AiPlan | None:
+        with self._sessions() as session:
+            row = session.scalar(select(AiSwingPlanRow).where(AiSwingPlanRow.as_of == as_of))
+            return _plan(row) if row is not None else None
+
+    def all(self) -> list[AiPlan]:
+        with self._sessions() as session:
+            rows = session.scalars(select(AiSwingPlanRow).order_by(AiSwingPlanRow.as_of)).all()
+            return [_plan(r) for r in rows]
+
+
+class SqlChancePaperRepository:
+    """`ChancePaperRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def account(self) -> ChanceAccount | None:
+        with self._sessions() as session:
+            row = session.scalar(select(ChancePaperAccountRow).limit(1))
+            return None if row is None else ChanceAccount(row.started_on, row.capital)
+
+    def open_account(self, started_on: date, capital: Decimal) -> None:
+        with self._sessions.begin() as session:
+            session.execute(delete(ChancePaperSwitchRow))
+            session.execute(delete(ChancePaperAccountRow))
+            session.add(ChancePaperAccountRow(id=1, started_on=started_on, capital=capital))
+
+    def set_enabled(self, day: date, enabled: bool) -> None:
+        with self._sessions.begin() as session:
+            session.add(ChancePaperSwitchRow(day=day, enabled=enabled))
+
+    def switches(self) -> list[tuple[date, bool]]:
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(ChancePaperSwitchRow).order_by(
+                    ChancePaperSwitchRow.day, ChancePaperSwitchRow.id
+                )
+            ).all()
+            return [(r.day, r.enabled) for r in rows]
+
+
 class SqlVetoRepository:
     """`VetoRepository` on SQL: one list per card day (a re-run replaces it)."""
 
@@ -1201,7 +1279,7 @@ def _veto_list(r: AiVetoRow) -> VetoList:
     )
 
 
-def _plan(r: AiPlanRow) -> AiPlan:
+def _plan(r: AiPlanRow | AiSwingPlanRow) -> AiPlan:
     return AiPlan(
         as_of=r.as_of,
         regime=r.regime,

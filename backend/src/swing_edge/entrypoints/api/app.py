@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.use_cases.ai_picks import PickStores, pick_scorecard
 from swing_edge.application.use_cases.ai_plans import plan_scorecard
+from swing_edge.application.use_cases.chance_paper import lane_summary
 from swing_edge.application.use_cases.explain_card import ExplainStores, card_reasons
 from swing_edge.application.use_cases.lane_compare import lane_compare
 from swing_edge.application.use_cases.paper import paper_status
@@ -27,6 +28,12 @@ from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.paper_trades import Side, fill_gap
 from swing_edge.domain.portfolio.rebalance import CardLine, open_may_have_passed
 from swing_edge.domain.risk.costs import CostModel
+from swing_edge.entrypoints.api.routers.ai_swing import (
+    add_ai_swing_routes,
+    plan_out,
+    scorecard_out,
+)
+from swing_edge.entrypoints.api.routers.chance_paper import ChanceBookCache, add_chance_paper_routes
 from swing_edge.entrypoints.api.routers.run_check import add_run_check_routes
 from swing_edge.entrypoints.api.routers.trade_book import add_trade_book_routes
 from swing_edge.entrypoints.api.schemas import (
@@ -55,9 +62,7 @@ from swing_edge.entrypoints.api.schemas import (
     PickAdviceOut,
     PickPeriodOut,
     PickScorecardOut,
-    PlanLineOut,
     PlanScorecardOut,
-    PlanTradeOut,
     PortfolioRiskOut,
     PositionOut,
     ReasonOut,
@@ -79,6 +84,7 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlPlanRepository,
     SqlPriceRepository,
     SqlSurveillanceRepository,
+    SqlSwingPlanRepository,
     SqlUniverseRepository,
     SqlVetoRepository,
 )
@@ -93,6 +99,8 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     _routes(app, sessions)
     add_run_check_routes(app, DailyRunner(settings.data_dir))
+    book_cache = ChanceBookCache(sessions)
+    add_chance_paper_routes(app, sessions, book_cache)
     add_trade_book_routes(
         app,
         SqlPaperRepository(sessions),
@@ -101,7 +109,7 @@ def create_app(settings: Settings) -> FastAPI:
         settings.real_budget,
     )
     _ai_routes(app, sessions)
-    _pick_routes(app, sessions)
+    _pick_routes(app, sessions, book_cache, settings)
     return app
 
 
@@ -319,7 +327,12 @@ def _ai_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
         return NewsStatusOut(filings=filings, scored=scored, latest=news.latest_known())
 
 
-def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
+def _pick_routes(
+    app: FastAPI,
+    sessions: sessionmaker[Session],
+    book_cache: ChanceBookCache,
+    settings: Settings,
+) -> None:
     stores = PickStores(
         SqlPriceRepository(sessions),
         SqlUniverseRepository(sessions),
@@ -369,6 +382,8 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
         )
 
     plans = SqlPlanRepository(sessions)
+    swing_plans = SqlSwingPlanRepository(sessions)
+    add_ai_swing_routes(app, stores, swing_plans, settings)
 
     @app.get("/ai/plan", response_model=AiPlanOut)
     def ai_plan() -> AiPlanOut:
@@ -376,45 +391,12 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
         saved = plans.all()
         if not saved:
             raise HTTPException(status_code=404, detail="no AI full plan yet")
-        plan = saved[-1]
-        return AiPlanOut(
-            as_of=plan.as_of,
-            regime=plan.regime,
-            model=plan.model,
-            cash=plan.cash,
-            lines=[
-                PlanLineOut(
-                    symbol=x.symbol,
-                    entry=x.entry.value,
-                    weight=x.weight,
-                    stop_pct=x.stop_pct,
-                    hold_months=x.hold_months,
-                    why=x.why,
-                )
-                for x in plan.lines
-            ],
-        )
+        return plan_out(saved[-1])
 
     @app.get("/ai/plan/scorecard", response_model=PlanScorecardOut)
     def ai_plan_scorecard() -> PlanScorecardOut:
         """Paper scorecard of every AI full plan vs Nifty 200 (after costs)."""
-        card = plan_scorecard(stores, plans, CostModel(), NIFTY_200)
-        return PlanScorecardOut(
-            trades=[
-                PlanTradeOut(
-                    symbol=t.symbol,
-                    weight=t.weight,
-                    entry_day=t.entry_day,
-                    exit_day=t.exit_day,
-                    reason=t.reason.value,
-                    ret=t.ret,
-                )
-                for t in card.trades
-            ],
-            total=card.total,
-            benchmark_total=card.benchmark_total,
-            stopped=card.stopped,
-        )
+        return scorecard_out(plan_scorecard(stores, plans, CostModel(), NIFTY_200))
 
     @app.get("/lanes/compare", response_model=LaneCompareOut)
     def lanes_compare() -> LaneCompareOut:
@@ -426,7 +408,9 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
             SqlVetoRepository(sessions),
             costs=CostModel(),
             benchmark=NIFTY_200,
+            swing=swing_plans,
         )
+        rows = (*rows, lane_summary(book_cache.get()))
         return LaneCompareOut(
             lanes=[
                 LaneOut(

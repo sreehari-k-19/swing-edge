@@ -28,14 +28,20 @@ def lane_compare(
     *,
     costs: CostModel,
     benchmark: str,
+    swing: PlanRepository | None = None,
 ) -> tuple[LaneSummary, ...]:
-    """One row per lane, same maths for each: v2 paper, AI picks, AI full plan, v2 + vetoes."""
-    return (
+    """One row per lane, same maths for each: v2 paper, AI picks, full plan, v2 + vetoes, swing."""
+    rows = (
         _v2_lane(stores, paper, benchmark),
         _picks_lane(stores, costs, benchmark),
         _plan_lane(stores, plans, costs, benchmark),
         _veto_lane(stores, paper, vetoes, costs, benchmark),
     )
+    if swing is None:
+        return rows
+    card = plan_scorecard(stores, swing, costs, benchmark, swing=True)
+    returns = [t.ret for t in card.trades]
+    return (*rows, summarize_lane("AI swing (any day)", card.equity, card.benchmark, returns))
 
 
 def _v2_lane(stores: PickStores, paper: PaperRepository, benchmark: str) -> LaneSummary:

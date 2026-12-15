@@ -75,7 +75,12 @@ class PlanScorecard:
 
 
 def plan_scorecard(
-    stores: PickStores, plans: PlanRepository, costs: CostModel, benchmark: str
+    stores: PickStores,
+    plans: PlanRepository,
+    costs: CostModel,
+    benchmark: str,
+    *,
+    swing: bool = False,
 ) -> PlanScorecard:
     saved = plans.all()
     last = stores.prices.latest_trade_date()
@@ -88,7 +93,13 @@ def plan_scorecard(
     opens, closes = _panels(stores, symbols, first, last)
     buy = float(buy_cost_rate(costs))
     trades, equity = simulate_plans(
-        saved, opens, closes, days, buy_rate=buy, sell_rate=round_trip_rate(costs) - buy
+        saved,
+        opens,
+        closes,
+        days,
+        buy_rate=buy,
+        sell_rate=round_trip_rate(costs) - buy,
+        swing=swing,
     )
     bars = stores.indices.get_bars(benchmark, equity.index[0] if not equity.empty else first, last)
     index = pd.Series([b.close for b in bars], index=[b.trade_date for b in bars], dtype=float)

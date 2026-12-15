@@ -7,7 +7,7 @@ import typer
 from swing_edge.application.use_cases.ai_picks import PickStores
 from swing_edge.application.use_cases.ai_vetoes import VetoScorecard, make_vetoes, veto_scorecard
 from swing_edge.core.config import Settings, get_settings
-from swing_edge.domain.ai.veto import VetoList
+from swing_edge.domain.ai.veto import veto_list_text
 from swing_edge.domain.market.models import NIFTY_200
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.risk.costs import CostModel
@@ -55,7 +55,7 @@ def ai_veto_cmd(
     if not saved:
         typer.echo("No AI veto yet. Make one with `swing-edge ai veto --make`.")
         return
-    typer.echo(_text(saved[-1]))
+    typer.echo(veto_list_text(saved[-1]))
 
 
 def _make(
@@ -74,16 +74,7 @@ def _make(
             "AI not run: no model answered within the rules, or no stock to judge.", err=True
         )
         raise typer.Exit(code=1)
-    typer.echo(_text(result))
-
-
-def _text(v: VetoList) -> str:
-    head = f"AI veto for the card of {v.as_of} (UNTESTED; model {v.model}; paper only)"
-    if not v.vetoes:
-        return f"{head}\n- Nothing skipped. The v2 card stands as it is."
-    lines = [head, "The AI may only say skip. It cannot add a stock or set any number."]
-    lines += [f"- skip {x.symbol}: {x.reason}" for x in v.vetoes]
-    return "\n".join(lines)
+    typer.echo(veto_list_text(result))
 
 
 def _echo_score(card: VetoScorecard) -> None:

@@ -6,7 +6,7 @@ const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
 const share = (x: number) => `${Math.round(x * 100)}%`;
 const REASON: Record<string, string> = { hold: "hold ended", stop: "stop hit", open: "held now" };
 
-function PlanTable({ data }: { data: AiPlan }) {
+export function PlanTable({ data }: { data: AiPlan }) {
   return (
     <div className="space-y-2">
       <p className="text-sm text-[var(--text-secondary)]">
@@ -41,14 +41,14 @@ function PlanTable({ data }: { data: AiPlan }) {
   );
 }
 
-function PlanScore({ data }: { data: PlanScorecard }) {
+export function PlanScore({ data, label = "AI full plan, total (after costs)" }: { data: PlanScorecard; label?: string }) {
   if (data.trades.length === 0) {
     return <p className="text-sm text-[var(--text-secondary)]">No plan trades to score yet.</p>;
   }
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-8">
-        <Stat label="AI full plan, total (after costs)" value={data.total == null ? "–" : pct(data.total)} />
+        <Stat label={label} value={data.total == null ? "–" : pct(data.total)} />
         <Stat label="Nifty 200, same period" value={data.benchmark_total == null ? "–" : pct(data.benchmark_total)} />
         <Stat label="Stop-outs" value={String(data.stopped)} />
       </div>

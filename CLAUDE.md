@@ -65,7 +65,7 @@ Read first, in this order:
 - Use the point-in-time universe, including delisted stocks.
 - Risk rules override signals. Never loosen a risk limit to get more trades.
 - No new buys of stocks on NSE's ASM/GSM surveillance lists that day (user, 2026-12-14); held ones are kept and alerted.
-- The AI never sets entry, stop, target or quantity. Scoped exceptions: ADR 0008 (it may choose stocks for the separate, untested AI pick list) and ADR 0009 (in the separate "AI full plan" list only, it may set size 5–30%, stop 10–25% below entry, hold 1–3 months and buy-or-skip, all bounds enforced by code). Never price targets, never orders. ADR 0013 (separate paper-only "veto lane": the AI may only mark stocks of a v2 card as skip, at most 5, never add a stock or set any number). LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
+- The AI never sets entry, stop, target or quantity. Scoped exceptions: ADR 0008 (it may choose stocks for the separate, untested AI pick list) and ADR 0009 (in the separate "AI full plan" list only, it may set size 5–30%, stop 10–25% below entry, hold 1–3 months and buy-or-skip, all bounds enforced by code). Never price targets, never orders. ADR 0013 (separate paper-only "veto lane": the AI may only mark stocks of a v2 card as skip, at most 5, never add a stock or set any number). ADR 0014 (separate paper-only "AI swing lane": on a dashboard button, any day, same limits as ADR 0009 C plus at most 5 open and a 30-day re-buy cooldown; never targets, never orders). LLM output must be JSON validated by Pydantic, and the system must still run if the LLM is down.
 - Do not change strategy weights or thresholds without a walk-forward test and the user's approval.
 - No promises of returns in UI text, alerts or docs.
 
@@ -110,6 +110,7 @@ cd backend && uv run --group ai swing-edge ai check INFY  # one stock: AI news c
 cd backend && uv run --group ai swing-edge ai picks --make   # AI pick list (ADR 0008, untested); --score = paper scorecard
 cd backend && uv run --group ai swing-edge ai plan --make    # AI full plan (ADR 0009 C, untested, hard limits); --score
 cd backend && uv run --group ai swing-edge ai veto --make     # AI veto of the latest v2 card (ADR 0013, remove only); --score
+cd backend && uv run swing-edge chance paper-init --capital N | paper | switch on|off   # v3 paper lane (research, ADR 0011)
 cd backend && uv run swing-edge lab example | run FILE | baseline | trials | propose "idea"   # AI strategy lab (ADR 0007)
 cd backend && uv run swing-edge backup   # compressed copy (.db.gz, newest 7 kept); restore: swing-edge restore FILE NEW.db
 cd backend && uv run swing-edge ai dataset --start 2016-01-01 --end 2026-11-30  # re-ranker training rows
