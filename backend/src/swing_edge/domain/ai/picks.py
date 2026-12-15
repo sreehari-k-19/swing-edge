@@ -36,6 +36,7 @@ class PickFacts:
     negative_filings_90d: int
     mood_90d: float | None  # mean FinBERT score
     next_event: tuple[date, str] | None
+    live_move: float | None = None  # today's live price vs the last close (ADR 0014 amendment)
 
 
 class TimingHint(StrEnum):
@@ -112,11 +113,12 @@ def fact_line(f: PickFacts) -> str:
     trend = "n/a" if f.turnover_trend is None else f"x{f.turnover_trend:.1f}"
     vol = "n/a" if f.vol_60 is None else f"{f.vol_60:.0%}"
     high = "n/a" if f.below_high is None else f"{f.below_high:.0%} below"
+    live = "" if f.live_move is None else f" | live today {_pct(f.live_move)} vs last close"
     return (
         f"{f.symbol} | rank {f.rank} | 1m {_pct(f.ret_1m)} | 3m {_pct(f.ret_3m)} | "
         f"6-1 {_pct(f.mom_6_1)} | 52w high {high} | vol {vol} | worst 3m drop "
         f"{_pct(f.maxdd_3m)} | trading value {trend} | filings 90d {f.filings_90d} "
-        f"({f.negative_filings_90d} negative, mood {mood}) | next event {event}"
+        f"({f.negative_filings_90d} negative, mood {mood}) | next event {event}{live}"
     )
 
 

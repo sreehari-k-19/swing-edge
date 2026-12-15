@@ -12,7 +12,7 @@ from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.errors import DataSourceError
 from swing_edge.core.log import get_logger
 from swing_edge.domain.ai.news_check import prompt_hash
-from swing_edge.domain.ai.picks import N_PICKS
+from swing_edge.domain.ai.picks import N_PICKS, PickFacts
 from swing_edge.domain.ai.plan import AiPlan, build_plan_prompt
 from swing_edge.domain.ai.plan_sim import ExitReason, PlanTrade, simulate_plans
 from swing_edge.domain.portfolio.momentum import MomentumParams
@@ -30,9 +30,10 @@ def make_plan(
     params: MomentumParams,
     *,
     n: int = N_PICKS,
+    facts: list[PickFacts] | None = None,
 ) -> AiPlan | None:
     """Ask the planners in order; reuse today's saved plan when the facts are unchanged."""
-    facts = pick_facts(day, stores, params)
+    facts = facts if facts is not None else pick_facts(day, stores, params)
     if not facts:
         return None
     regime_value = regime_history(stores.indices, day - timedelta(days=14), day).by_day.get(day)

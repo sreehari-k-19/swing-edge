@@ -3,13 +3,16 @@
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException
+from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.use_cases.ai_picks import PickStores
 from swing_edge.application.use_cases.ai_plans import PlanScorecard
 from swing_edge.application.use_cases.ai_swing import ask_swing, swing_scorecard
+from swing_edge.core.clock import SystemClock, to_ist
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import DataSourceError
 from swing_edge.domain.ai.plan import AiPlan
+from swing_edge.domain.live.rules import market_hours
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.risk.costs import CostModel
 from swing_edge.entrypoints.api.schemas import (
@@ -19,6 +22,7 @@ from swing_edge.entrypoints.api.schemas import (
     PlanTradeOut,
 )
 from swing_edge.entrypoints.jobs.analysts import build_planners
+from swing_edge.entrypoints.upstox_wiring import live_price_source
 from swing_edge.infrastructure.persistence.repositories import SqlSwingPlanRepository
 
 ASK_HEADER = "ai-swing"
@@ -67,7 +71,11 @@ def scorecard_out(card: PlanScorecard) -> PlanScorecardOut:
 
 
 def add_ai_swing_routes(
-    app: FastAPI, stores: PickStores, repo: SqlSwingPlanRepository, settings: Settings
+    app: FastAPI,
+    sessions: sessionmaker[Session],
+    stores: PickStores,
+    repo: SqlSwingPlanRepository,
+    settings: Settings,
 ) -> None:
     @app.get("/ai/swing", response_model=AiPlanOut)
     def swing_plan() -> AiPlanOut:
@@ -91,7 +99,9 @@ def add_ai_swing_routes(
         if not planners:
             raise HTTPException(503, "no AI model configured (SWING_LLM_ORDER)")
         try:
-            plan = ask_swing(stores, repo, planners, DEFAULT_MOMENTUM)
+            with live_price_source(settings, sessions) as live:
+                during = market_hours(to_ist(SystemClock().now()))
+                plan = ask_swing(stores, repo, planners, DEFAULT_MOMENTUM, live if during else None)
         except DataSourceError as exc:
             raise HTTPException(409, str(exc)) from exc
         if plan is None:

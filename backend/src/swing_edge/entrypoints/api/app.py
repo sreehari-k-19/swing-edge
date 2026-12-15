@@ -396,7 +396,7 @@ def _pick_routes(
 
     plans = SqlPlanRepository(sessions)
     swing_plans = SqlSwingPlanRepository(sessions)
-    add_ai_swing_routes(app, stores, swing_plans, settings)
+    add_ai_swing_routes(app, sessions, stores, swing_plans, settings)
 
     @app.get("/ai/plan", response_model=AiPlanOut)
     def ai_plan() -> AiPlanOut:
