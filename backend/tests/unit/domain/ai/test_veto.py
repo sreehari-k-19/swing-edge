@@ -8,10 +8,12 @@ from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.ai.veto import (
     MAX_VETOES,
     Veto,
+    VetoList,
     apply_vetoes,
     build_veto_prompt,
     validate_vetoes,
     veto_effect,
+    veto_list_text,
     veto_scorecards,
 )
 
@@ -69,3 +71,10 @@ def test_no_vetoes_gives_identical_lanes_and_empty_effect() -> None:
     pd.testing.assert_series_equal(plain.equity, vetoed.equity)
     effect = veto_effect(plain.periods, {})
     assert effect.vetoed_count == 0 and effect.mean_vetoed is None
+
+
+def test_veto_list_text_says_remove_only_and_untested() -> None:
+    both = veto_list_text(VetoList(D0, (Veto("ABC", "fraud probe"),), "m1", "h"))
+    assert "UNTESTED" in both and "cannot add a stock" in both and "skip ABC: fraud probe" in both
+    none = veto_list_text(VetoList(D0, (), "m1", "h"))
+    assert "Nothing skipped" in none

@@ -29,3 +29,10 @@ from 2022-01-03 (checked 2026-12-15, read-only token), so the buy time after 9:1
 - New backtester mode (enter any day), new trigger and exit blocks, an Upstox minute loader
   with a raw cache, a v3 lab spec. No new dependency.
 - More trials raise the risk of a lucky result; every v3 trial is logged and counted.
+
+## Amendment 2026-12-15: v3 paper lane although Gate v3 failed
+The user asked to run all plans in parallel. v3 runs as a **research paper lane** only: its own
+account (separate from v2), suggestions only, no orders, no real money, a banner saying it
+failed its gate. It is the same simulator replayed daily, so no rule is copied. A Start/Stop
+switch blocks new buys only; exits always run and the off days are logged. Finding: at
+Rs 1 lakh the risk rules leave v3 with no trades, so the paper capital is the user's choice.

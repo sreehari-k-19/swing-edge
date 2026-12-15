@@ -22,6 +22,7 @@ from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlAlertLog,
+    SqlChancePaperRepository,
     SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJournalRepository,
@@ -71,6 +72,7 @@ def test_empty_database(client: TestClient) -> None:
         "advice": [],
     }
     assert client.get("/paper/risk").status_code == 404
+    assert client.get("/v3/book").status_code == 404
     assert client.get("/ai/peers").status_code == 404
     lanes = client.get("/lanes/compare").json()["lanes"]
     assert [x["name"] for x in lanes] == [
@@ -78,6 +80,8 @@ def test_empty_database(client: TestClient) -> None:
         "AI pick list",
         "AI full plan",
         "v2 minus AI vetoes",
+        "AI swing (any day)",
+        "v3 chance (paper)",
     ]
     assert all(not x["has_data"] and x["too_early"] and x["total"] is None for x in lanes)
     assert client.get("/ai/news/status").json() == {"filings": 0, "scored": 0, "latest": None}
@@ -285,3 +289,37 @@ def test_paper_book_and_card_fill_prices(tmp_path: Path) -> None:
     assert client.get("/real/book").status_code == 409  # sold what was never logged
     paper.open_account(DAYS[20], Decimal(50_000))  # reset clears the history
     assert client.get("/paper/book").json()["fills"] == []
+
+
+def test_v3_paper_book_and_the_guarded_switch(tmp_path: Path) -> None:
+    url = f"sqlite:///{tmp_path / 'v3.db'}"
+    migrations.upgrade(url)
+    sessions = make_session_factory(make_engine(url))
+    SqlPriceRepository(sessions).upsert_candles(
+        [Candle("ABC", d, 100, 101, 99, 100, 1000) for d in DAYS]
+    )
+    SqlChancePaperRepository(sessions).open_account(DAYS[-10], Decimal(1_000_000))
+    client = TestClient(create_app(Settings(_env_file=None, db_url=url)))  # type: ignore[call-arg]
+    book = client.get("/v3/book").json()
+    assert book["capital"] == "1000000.00" and book["enabled"] is True
+    assert book["holdings"] == [] and book["pending"] == [] and book["trades"] == []
+    assert client.post("/v3/switch", json={"enabled": False}).status_code == 403
+    off = client.post("/v3/switch", json={"enabled": False}, headers={"X-Swing-Edge": "v3-switch"})
+    assert off.status_code == 200
+    assert client.get("/v3/book").json()["enabled"] is False
+    lanes = client.get("/lanes/compare").json()["lanes"]
+    assert lanes[-1]["name"] == "v3 chance (paper)" and lanes[-1]["has_data"] is True
+
+
+def test_v3_switch_needs_an_account(client: TestClient) -> None:
+    res = client.post("/v3/switch", json={"enabled": True}, headers={"X-Swing-Edge": "v3-switch"})
+    assert res.status_code == 404
+
+
+def test_ai_swing_routes_guard_and_empty_state(client: TestClient) -> None:
+    assert client.get("/ai/swing").status_code == 404
+    card = client.get("/ai/swing/scorecard").json()
+    assert card["trades"] == [] and card["total"] is None
+    assert client.post("/ai/swing/ask").status_code == 403  # header missing
+    asked = client.post("/ai/swing/ask", headers={"X-Swing-Edge": "ai-swing"})
+    assert asked.status_code in {409, 503}  # no price data, or no model: never a crash

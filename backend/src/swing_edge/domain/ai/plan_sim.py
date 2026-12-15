@@ -5,6 +5,10 @@ portfolio value (at most the cash left), after buy costs. A stop is a fixed leve
 the actual fill; a close under it sells at the next open (a gap fills at that open).
 A position is sold at the first plan fill that is at least `hold_months` months later.
 Positions with no later plan are marked at the latest close. Values start at 1.0.
+
+Swing mode (`swing=True`, ADR 0014): plans can come on any day, so a hold ends on the day it
+is over (calendar months from the fill), at most `SWING_MAX_OPEN` positions are open, and a
+stock stopped out is not bought again for `SWING_COOLDOWN_DAYS` days.
 """
 
 import math
@@ -16,6 +20,9 @@ from enum import StrEnum
 import pandas as pd
 
 from swing_edge.domain.ai.plan import AiPlan
+
+SWING_MAX_OPEN = 5  # ADR 0014
+SWING_COOLDOWN_DAYS = 30  # ADR 0014
 
 
 class ExitReason(StrEnum):
@@ -60,16 +67,19 @@ def simulate_plans(
     *,
     buy_rate: float,
     sell_rate: float,
+    swing: bool = False,
 ) -> tuple[list[PlanTrade], pd.Series]:
     """Trades (closed and open) and the daily equity curve, starting at 1.0."""
     ordered = sorted(plans, key=lambda p: p.as_of)
     fills = {d: p for p in ordered if (d := _next_day(days, p.as_of)) is not None}
     if not fills:
         return [], pd.Series(dtype=float)
-    sim = _Sim(opens, closes, buy_rate, sell_rate)
+    sim = _Sim(opens, closes, buy_rate, sell_rate, swing)
     start = min(fills)
     for day in (d for d in days if d >= start):
         sim.sell_stops(day)
+        if swing:
+            sim.sell_expired(day)
         if day in fills:
             sim.rebalance(day, fills[day])
         sim.mark(day)
@@ -78,9 +88,16 @@ def simulate_plans(
 
 class _Sim:
     def __init__(
-        self, opens: pd.DataFrame, closes: pd.DataFrame, buy_rate: float, sell_rate: float
+        self,
+        opens: pd.DataFrame,
+        closes: pd.DataFrame,
+        buy_rate: float,
+        sell_rate: float,
+        swing: bool = False,
     ):
         self.opens, self.closes = opens, closes
+        self.swing = swing
+        self.stopped_on: dict[str, date] = {}
         self.buy_rate, self.sell_rate = buy_rate, sell_rate
         self.cash = 1.0
         self.held: dict[str, _Position] = {}
@@ -93,11 +110,17 @@ class _Sim:
         for symbol in self.stops:
             if symbol in self.held:
                 self._sell(symbol, day, ExitReason.STOP)
+                self.stopped_on[symbol] = day
         self.stops = []
+
+    def sell_expired(self, day: date) -> None:
+        for symbol, pos in list(self.held.items()):
+            if _hold_over(pos.entry_day, day, pos.hold_months):
+                self._sell(symbol, day, ExitReason.HOLD)
 
     def rebalance(self, day: date, plan: AiPlan) -> None:
         for symbol, pos in list(self.held.items()):
-            if _months_between(pos.plan_as_of, plan.as_of) >= pos.hold_months:
+            if not self.swing and _months_between(pos.plan_as_of, plan.as_of) >= pos.hold_months:
                 self._sell(symbol, day, ExitReason.HOLD)
         value = self.cash + sum(
             p.units * self._price(self.opens, s, day) for s, p in self.held.items()
@@ -105,6 +128,8 @@ class _Sim:
         for line in plan.buys:
             price = self._cell(self.opens, line.symbol, day)
             if line.symbol in self.held or math.isnan(price) or price <= 0:
+                continue
+            if self.swing and not self._may_buy(line.symbol, day):
                 continue
             amount = min(line.weight * value, self.cash)
             if amount <= 0:
@@ -117,6 +142,12 @@ class _Sim:
                 line.weight, plan.as_of, hold, day, price, units, price * stop
             )
             self.last[line.symbol] = price
+
+    def _may_buy(self, symbol: str, day: date) -> bool:
+        if len(self.held) >= SWING_MAX_OPEN:
+            return False
+        stopped = self.stopped_on.get(symbol)
+        return stopped is None or (day - stopped).days >= SWING_COOLDOWN_DAYS
 
     def mark(self, day: date) -> None:
         for symbol, pos in self.held.items():
@@ -172,6 +203,13 @@ class _Sim:
 def _next_day(days: Sequence[date], day: date) -> date | None:
     later = [d for d in days if d > day]
     return later[0] if later else None
+
+
+def _hold_over(entry: date, day: date, months: int) -> bool:
+    """True once `months` calendar months have passed since the fill day."""
+    return (day.year - entry.year) * 12 + (day.month - entry.month) > months or (
+        _months_between(entry, day) == months and day.day >= entry.day
+    )
 
 
 def _months_between(a: date, b: date) -> int:

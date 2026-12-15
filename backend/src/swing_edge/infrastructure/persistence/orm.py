@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     Date,
     DateTime,
     Float,
@@ -349,6 +350,19 @@ class AiPlanRow(Base):
     lines: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
 
 
+class AiSwingPlanRow(Base):
+    """AI swing plans asked on any day (ADR 0014): untested, tracked on paper."""
+
+    __tablename__ = "ai_swing_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    as_of: Mapped[date] = mapped_column(Date, unique=True)
+    regime: Mapped[str | None] = mapped_column(String(16))
+    model: Mapped[str] = mapped_column(String(64))
+    prompt_hash: Mapped[str] = mapped_column(String(32))
+    lines: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
 class AiVetoRow(Base):
     """AI veto lists (ADR 0013): the model may only mark card stocks "skip"."""
 
@@ -359,6 +373,26 @@ class AiVetoRow(Base):
     model: Mapped[str] = mapped_column(String(64))
     prompt_hash: Mapped[str] = mapped_column(String(32))
     vetoes: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
+class ChancePaperAccountRow(Base):
+    """The v3 paper account (ADR 0011): one row; positions are replayed from the rules."""
+
+    __tablename__ = "chance_paper_account"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_on: Mapped[date] = mapped_column(Date)
+    capital: Mapped[Decimal] = mapped_column(Money)
+
+
+class ChancePaperSwitchRow(Base):
+    """Start/Stop switch events of the v3 paper lane (stop blocks new buys only)."""
+
+    __tablename__ = "chance_paper_switch"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
 
 
 class SignalRow(Base):

@@ -140,3 +140,37 @@ def test_stock_with_no_more_bars_is_sold_at_last_close() -> None:
     (t,) = res.trades
     assert (t.exit_kind, t.exit_price, t.exit_date) == (ChanceExit.NO_DATA, D(100), days[12])
     assert res.open_symbols == ()
+
+
+def test_result_shows_tomorrows_orders_open_positions_and_cash() -> None:
+    triggers = {DAYS[0]: ["A"], DAYS[9]: ["B"]}  # A is held at the end, B is for tomorrow
+    res = run_chance(
+        _data({"A": _flat(), "B": _flat()}, triggers),
+        replace(CFG, rule=ExitRule(D("0.10"), D(2), 20)),
+    )
+    (held,) = res.holdings
+    assert (held.symbol, held.entry_date, held.entry_price, held.quantity) == (
+        "A",
+        DAYS[1],
+        D(100),
+        1000,
+    )
+    assert held.stop == D("90.00") and held.target == D("120.00")
+    assert held.days_held == 9 and held.last_close == D(100)
+    (order,) = res.pending
+    assert (order.symbol, order.signal_date, order.ref_price) == ("B", DAYS[9], D(100))
+    assert 0 < order.quantity <= 1000
+    assert res.cash < D(1_000_000)  # money is in A
+
+
+def test_switched_off_day_blocks_new_buys_but_not_exits() -> None:
+    bars = _flat()
+    bars[3] = (85.0, 86.0, 84.0, 85.0)  # a stop day
+    off = frozenset({DAYS[0], DAYS[3]})
+    data = replace(_data({"A": bars, "B": _flat()}, {DAYS[0]: ["A"], DAYS[2]: ["B"]}), off_days=off)
+    res = run_chance(data, CFG)
+    assert [t.symbol for t in res.trades] == ["B"]  # A's signal day was off: never bought
+    assert res.rejections["switched_off"] == 1
+    held = replace(_data({"A": bars}, {DAYS[0]: ["A"]}), off_days=frozenset({DAYS[3]}))
+    (t,) = run_chance(held, CFG).trades  # bought while on, the stop still ran while off
+    assert t.exit_kind is ChanceExit.STOP

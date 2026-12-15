@@ -109,3 +109,13 @@ def veto_effect(plain: Sequence[PickPeriod], vetoes: Mapping[date, frozenset[str
         sum(gone) / len(gone) if gone else None,
         sum(stayed) / len(stayed) if stayed else None,
     )
+
+
+def veto_list_text(v: VetoList) -> str:
+    """Telegram / CLI text. Says plainly that the AI may only remove stocks and is untested."""
+    head = f"AI veto for the card of {v.as_of} (UNTESTED; model {v.model}; paper only)"
+    if not v.vetoes:
+        return f"{head}\n- Nothing skipped. The v2 card stands as it is."
+    lines = [head, "The AI may only say skip. It cannot add a stock or set any number."]
+    lines += [f"- skip {x.symbol}: {x.reason}" for x in v.vetoes]
+    return "\n".join(lines)

@@ -2,6 +2,7 @@ import { useAiPicks, usePickScorecard } from "../../shared/api/hooks";
 import type { AiPickList, PickScorecard } from "../../shared/api/client";
 import { Panel, QueryState, Stat } from "../../shared/ui/Panel";
 import { AiPlanSection } from "./AiPlanSection";
+import { AiSwingSection } from "./AiSwingSection";
 import { LaneCompareSection } from "./LaneCompareSection";
 
 const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
@@ -185,6 +186,7 @@ export function AiPicksPage() {
         {card.data ? <Scorecard data={card.data} /> : <QueryState isLoading={card.isLoading} error={card.error} empty="No data." />}
       </Panel>
       <AiPlanSection />
+      <AiSwingSection />
       <LaneCompareSection />
     </div>
   );

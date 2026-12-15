@@ -15,6 +15,7 @@ export type AiPickList = components["schemas"]["AiPickListOut"];
 export type PickScorecard = components["schemas"]["PickScorecardOut"];
 export type AiPlan = components["schemas"]["AiPlanOut"];
 export type PlanScorecard = components["schemas"]["PlanScorecardOut"];
+export type ChanceBook = components["schemas"]["ChanceBookOut"];
 export type Peers = components["schemas"]["PeersOut"];
 export type PortfolioRisk = components["schemas"]["PortfolioRiskOut"];
 export type LaneCompare = components["schemas"]["LaneCompareOut"];
@@ -52,4 +53,29 @@ export async function startRunCheck(): Promise<RunCheck> {
     throw new ApiError(response.status, detail);
   }
   return (await response.json()) as RunCheck;
+}
+
+/** Start or stop new v3 paper buys (exits always run). Needs the custom header. */
+export async function setChanceSwitch(enabled: boolean): Promise<void> {
+  const response = await fetch("/api/v3/switch", {
+    method: "POST",
+    headers: { "X-Swing-Edge": "v3-switch", "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    const detail = typeof body?.detail === "string" ? body.detail : `HTTP ${response.status}`;
+    throw new ApiError(response.status, detail);
+  }
+}
+
+/** Ask the AI for a swing plan on the latest loaded day (ADR 0014). Needs the custom header. */
+export async function askSwing(): Promise<AiPlan> {
+  const response = await fetch("/api/ai/swing/ask", { method: "POST", headers: { "X-Swing-Edge": "ai-swing" } });
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  if (!response.ok) {
+    const detail = typeof body?.detail === "string" ? body.detail : `HTTP ${response.status}`;
+    throw new ApiError(response.status, detail);
+  }
+  return body as AiPlan;
 }

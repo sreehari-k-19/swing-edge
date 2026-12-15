@@ -47,6 +47,8 @@ class ChanceData:
     sectors: Mapping[str, str] = field(default_factory=dict)
     # Buy-time study: where (symbol, day) fills. None result = no buy. Default: the open.
     entry: Callable[[str, date], EntryFill | None] | None = None
+    # Paper lane switch: on these days new buys are blocked; exits always run (user, 2026-12-15).
+    off_days: frozenset[date] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,11 +88,38 @@ class ChanceTrade:
 
 
 @dataclass(frozen=True, slots=True)
+class ChanceHolding:
+    """A position still open on the last day."""
+
+    symbol: str
+    entry_date: date
+    entry_price: Decimal
+    quantity: int
+    stop: Decimal
+    target: Decimal
+    days_held: int
+    last_close: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ChanceOrder:
+    """A buy planned at the last close, to fill at the next open."""
+
+    symbol: str
+    quantity: int
+    signal_date: date
+    ref_price: Decimal  # the signal close the size was worked from
+
+
+@dataclass(frozen=True, slots=True)
 class ChanceResult:
     trades: tuple[ChanceTrade, ...]
     equity: pd.Series
     rejections: Mapping[str, int]
     open_symbols: tuple[str, ...] = ()
+    holdings: tuple[ChanceHolding, ...] = ()
+    pending: tuple[ChanceOrder, ...] = ()  # orders for the next open (the live card)
+    cash: Decimal = Decimal(0)
 
 
 @dataclass(slots=True)
@@ -114,6 +143,7 @@ class _Order:
     quantity: int
     signal_date: date
     planned_risk: Decimal
+    ref_price: Decimal
 
 
 def run_chance(data: ChanceData, config: ChanceConfig) -> ChanceResult:
@@ -155,6 +185,9 @@ class _Sim:
             pd.Series(self.equity, dtype=float),
             dict(self.rejections),
             tuple(sorted(self.open)),
+            tuple(_holding(p) for p in self.open.values()),
+            tuple(ChanceOrder(o.symbol, o.quantity, o.signal_date, o.ref_price) for o in pending),
+            self.cash,
         )
 
     def _bar(self, symbol: str, day: date) -> dict[str, Decimal] | None:
@@ -237,6 +270,9 @@ class _Sim:
     def _orders(self, day: date, state: PortfolioState) -> list[_Order]:
         regime = self.data.regime.get(day)
         triggers = self.data.triggers.get(day, ())
+        if day in self.data.off_days:  # switched off: no new buys (exits still run)
+            self.rejections["switched_off"] += len(triggers)
+            return []
         if regime is None:  # v2 rule: unknown market = no new buys
             self.rejections["no_regime"] += len(triggers)
             return []
@@ -262,7 +298,7 @@ class _Sim:
             if plan.quantity < 1:
                 self.rejections.update(r.value for r in plan.rejected)
                 continue
-            orders.append(_Order(symbol, plan.quantity, day, plan.planned_risk))
+            orders.append(_Order(symbol, plan.quantity, day, plan.planned_risk, bar["close"]))
             planned = OpenPosition(symbol, sector, plan.planned_risk)
             state = PortfolioState(
                 state.capital, state.peak_equity, state.week_pnl, (*state.positions, planned)
@@ -278,6 +314,19 @@ class _Sim:
             )
             for p in self.open.values()
         )
+
+
+def _holding(p: _Pos) -> ChanceHolding:
+    return ChanceHolding(
+        p.symbol,
+        p.entry_date,
+        p.entry_price,
+        p.quantity,
+        p.levels.stop,
+        p.levels.target,
+        p.days_held,
+        p.last_close,
+    )
 
 
 def _closed(

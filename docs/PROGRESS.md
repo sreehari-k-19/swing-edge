@@ -21,7 +21,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 **Next steps, in order**
 1. **Phase 2 build steps 1–8 done.** Step 9 (Gate AI-2 report) needs 6 months of shadow-mode verdicts. Next: merge `phase-2-ai`, start paper trading, add a Gemini key (optional; Ollama `qwen3:8b` installed as backup). Step 6 built; **user:** put a Gemini key in `.env` (`SWING_GEMINI_API_KEY`, from aistudio.google.com) or rely on Ollama. Gate AI-1 failed (re-ranker not used). After the news backfill finishes, run `uv run --group ai swing-edge ai sentiment` to score the history.
-2. **Paper trading STARTED 2026-12-14** with Rs 1,00,000 (user choice). Schedule installed 2026-12-14 (18:30 daily, 08:45 morning, 09:20 entry check). First card at the 31 Dec 2026 close; fill on the next trading day (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
+2. **Paper trading STARTED 2026-12-14** with Rs 1,00,000 (user choice). Schedule installed 2026-12-14 (18:30 daily, 08:45 morning, 09:20 entry check). First card at the 31 Dec 2026 close; fill on the next trading day (then: `db upgrade`, `paper init --capital 100000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L9 done. **First lab candidate: v2 + rising-VIX guard** (OOS 18.5% vs 17.2%, Sharpe 1.05 vs 0.91, max DD 22.0% vs 34.5%); not live: needs forward paper tracking, then its own ADR and the user's approval. Research only; does not delay paper trading.
 3b. **v3 "trade on chance" swing (proposed 2026-12-15):** plan `docs/phase-v3-chance-swing.md`, ADR 0011 **Accepted** 2026-12-15 (own Rs 1,00,000 paper, spec risk limits kept, stops 8–15% allowed for v3 only). Branch `phase-v3-swing` (uncommitted); steps S1–S7 in BUILD_STEPS. **S1–S4 done; v3 FAILED Gate v3** (see log 2026-12-15). v2 stays; no v3 live parts. **Waits on the user:** drop v3 or try more; read the S5 buy-time result.
@@ -65,6 +65,15 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-15 — v3 paper lane built (S7/S8) and a lane tag decision
+- User asked to run all plans in parallel on paper. v3 still FAILED Gate v3, so it is labelled research: suggestions only, no real money (dashboard banner, CLI line).
+- **Design:** the v3 paper account is the same `run_chance` simulator replayed day by day from the account start on real data (no new rules, no live state). `ChanceResult` now returns cash, open holdings and tomorrow's orders; `ChanceData.off_days` blocks new buys when the Start/Stop switch is off (exits always run). ASM/GSM stocks are never bought.
+- Built: tables `chance_paper_account`, `chance_paper_switch` (migration `e4d1b7a93c20`), `ChancePaperRepository`, use case `chance_paper`, CLI `swing-edge chance paper-init | paper | switch on|off`, API `GET /v3/book`, `POST /v3/switch` (header `X-Swing-Edge: v3-switch`), dashboard tab "v3 chance", fifth lane row.
+- **2026-12-15 (night): AI swing lane built (ADR 0014, C7).** "Ask AI now" button on the AI picks page asks the AI on the latest loaded day (momentum top 40, limits as ADR 0009 C) and paper-trades it: fill at the next open, hold ends on its day, max 5 open, 30-day re-buy cooldown. Table `ai_swing_plans` (migration `f7b2c91d4a05`, applied to the real DB), API `GET /ai/swing`, `/ai/swing/scorecard`, `POST /ai/swing/ask`; sixth lane row. Button only (no daily-job step). Gemini then Ollama are configured. Press **Run check now** first so prices are fresh. 863 backend tests, 21 web tests green. Not committed.
+- **2026-12-15 (late):** `ai_veto` is now a daily-job step after `ai_plan` (`veto_step` in `entrypoints/jobs/daily.py`); it runs only on a day with a new card. Veto text moved to `domain/ai/veto.veto_list_text`. 856 tests green. First manual `daily` ran green (data to 14 Dec, ASM/GSM loaded, `data/logs/daily_manual.log`). v2 paper account Rs 1,00,000 and v3 paper account Rs 1,00,000 both open; no card yet. The 18:30 launchd run had never fired before; check `data/logs/daily.log` after tonight.
+- **Lane tag decision:** instead of adding a `lane` column and changing primary keys on the live v2 paper tables (risk without benefit), lanes are separated by their own tables and a lane name (`v2_momentum`, `v3_chance`, `ai_picks`, `ai_plan`, `v2_veto`) in the API and dashboard. v2 tables are untouched.
+- **Finding:** at Rs 1 lakh v3 takes no trades (237 plans round to zero shares, 114 fail the cost rule); at Rs 10 lakh a 70-day replay took 5 trades. **Waits on the user:** v3 paper capital, then `swing-edge db upgrade` and `chance paper-init --capital N`.
 
 ### 2026-12-15 — ADR 0013 approved; veto lane (C2) finished
 - User approved ADR 0013. CLAUDE.md §5 now has the veto exception (remove only, max 5).

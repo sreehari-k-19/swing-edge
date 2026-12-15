@@ -84,3 +84,29 @@ def test_skip_lines_and_held_stock_not_bought_twice() -> None:
 def test_no_plans() -> None:
     trades, equity = simulate_plans([], flat("A"), flat("A"), DAYS, buy_rate=0.0, sell_rate=0.0)
     assert trades == [] and equity.empty
+
+
+def test_swing_hold_ends_on_the_day_not_at_the_next_plan() -> None:
+    opens = flat("A")
+    first = plan(DAYS[10], line("A", 0.3, hold=1))
+    trades, _ = simulate_plans([first], opens, opens, DAYS, buy_rate=0.0, sell_rate=0.0, swing=True)
+    a = trades[0]
+    assert a.reason is ExitReason.HOLD and a.entry_day == DAYS[11]
+    assert (a.exit_day.year, a.exit_day.month) == (a.entry_day.year, a.entry_day.month + 1)
+    assert a.exit_day.day >= a.entry_day.day
+
+
+def test_swing_caps_open_positions_and_cools_down_after_a_stop() -> None:
+    names = [f"S{i}" for i in range(7)]
+    opens = flat(*names)
+    many = plan(DAYS[10], *[line(n, 0.05, hold=3) for n in names])
+    trades, _ = simulate_plans([many], opens, opens, DAYS, buy_rate=0.0, sell_rate=0.0, swing=True)
+    assert len(trades) == 5  # SWING_MAX_OPEN
+    closes = flat("A")
+    closes.loc[DAYS[14] :, "A"] = 50.0  # stop hit on day 14, sold next open
+    gap = flat("A")
+    gap.loc[DAYS[15] :, "A"] = 50.0
+    again = plan(DAYS[20], line("A", 0.1, hold=3))
+    both = [plan(DAYS[10], line("A", 0.1, hold=3)), again]
+    trades, _ = simulate_plans(both, gap, closes, DAYS, buy_rate=0.0, sell_rate=0.0, swing=True)
+    assert [t.reason for t in trades] == [ExitReason.STOP]  # no re-buy inside 30 days
