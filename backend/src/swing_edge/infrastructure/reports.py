@@ -2,6 +2,7 @@
 
 import csv
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -46,3 +47,23 @@ def write_trades(path: Path, trades: Sequence[ClosedTrade]) -> None:
 def write_equity(path: Path, equity: pd.Series) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     equity.rename("equity").to_csv(path, index_label="date")
+
+
+def index_yields(folder: Path, name: str, days: list[date]) -> tuple[pd.Series, pd.Series]:
+    """(close, dividend yield %) of one index from the cached NSE daily index files."""
+    closes: dict[date, float] = {}
+    yields: dict[date, float] = {}
+    for day in days:
+        path = folder / f"{day.year}" / f"{day:%Y%m%d}.csv"
+        if not path.exists():
+            continue
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            for row in csv.DictReader(handle):
+                if row.get("Index Name", "").strip().lower() == name.lower():
+                    close = row.get("Closing Index Value", "")
+                    if close not in ("", "-"):
+                        closes[day] = float(close)
+                    if row.get("Div Yield", "") not in ("", "-"):
+                        yields[day] = float(row["Div Yield"])
+                    break
+    return pd.Series(closes, dtype=float), pd.Series(yields, dtype=float)

@@ -95,16 +95,21 @@ class UpstoxCloseSource:
 
 
 def _get_json(client: FileFetcher, url: str) -> dict[str, Any]:
-    # Any: decoded JSON; shape checked by the parsers below.
     raw = client.get(url)
     if raw is None:
         raise DataSourceError(f"Upstox returned 404 for {url}")
+    return parse_body(raw)
+
+
+def parse_body(raw: bytes) -> dict[str, Any]:
+    """Decode an Upstox reply; raises `DataSourceError` unless it says success."""
+    # Any: decoded JSON; shape checked by the callers' parsers.
     try:
         body = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise DataSourceError(f"Upstox sent invalid JSON: {exc}") from exc
     if not isinstance(body, dict) or body.get("status") != "success":
-        raise DataSourceError(f"Upstox error for {url}: {str(body)[:200]}")
+        raise DataSourceError(f"Upstox error: {str(body)[:200]}")
     return body
 
 

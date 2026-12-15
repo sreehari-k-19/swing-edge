@@ -5,6 +5,7 @@ from swing_edge.application.ports.models import (
     StrategyProposer,
     TradePicker,
     TradePlanner,
+    Vetoer,
 )
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import ConfigError
@@ -13,6 +14,7 @@ from swing_edge.infrastructure.ai.news_analysts import GeminiAnalyst, OllamaAnal
 from swing_edge.infrastructure.ai.strategy_proposer import LlmStrategyProposer
 from swing_edge.infrastructure.ai.trade_picker import LlmTradePicker
 from swing_edge.infrastructure.ai.trade_planner import LlmTradePlanner
+from swing_edge.infrastructure.ai.vetoer import LlmVetoer
 
 log = get_logger(__name__)
 
@@ -30,6 +32,11 @@ def build_pickers(settings: Settings) -> list[TradePicker]:
 def build_planners(settings: Settings) -> list[TradePlanner]:
     """AI full-plan makers (ADR 0009 option C) on the same models, same order."""
     return [LlmTradePlanner(llm) for llm in _llms(settings)]
+
+
+def build_vetoers(settings: Settings) -> list[Vetoer]:
+    """AI vetoers (ADR 0013, remove-only) on the same models, same order."""
+    return [LlmVetoer(llm) for llm in _llms(settings)]
 
 
 def build_proposers(settings: Settings) -> list[StrategyProposer]:

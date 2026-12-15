@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Protocol
 
+from swing_edge.domain.chance.buy_time import MinuteBar
 from swing_edge.domain.market.adjustment import CorporateAction
 from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
@@ -70,6 +71,14 @@ class LivePriceSource(Protocol):
 
     def last_prices(self, symbols: Sequence[str]) -> dict[str, Decimal]:
         """Latest price for the symbols it knows. Raises `DataSourceError`."""
+        ...
+
+
+class MinuteBarSource(Protocol):
+    """One-minute bars of one stock and day (v3 buy-time study, ADR 0011)."""
+
+    def bars_for(self, symbol: str, day: date) -> list[MinuteBar]:
+        """Oldest first; [] when the source has none. Raises `DataSourceError`."""
         ...
 
 

@@ -89,6 +89,8 @@ def test_drawdown_levels() -> None:
         2,
         Urgency.URGENT,
     ) and "pause and review" in fifteen.text
+    [twenty] = drawdown_alert(FRI, curve(100, 79))
+    assert (twenty.level, twenty.urgency) == (3, Urgency.URGENT) and "stop" in twenty.text
 
 
 def test_suppress_repeats_but_not_worse_or_old() -> None:

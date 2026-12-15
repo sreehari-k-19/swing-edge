@@ -1,6 +1,8 @@
 import { useCard, useHealth, useRegime } from "../../shared/api/hooks";
 import { AiPanel } from "../ai/AiPanel";
+import { PeerPanel } from "../ai/PeerPanel";
 import { AlertsPanel } from "../alerts/AlertsPanel";
+import { RunCheckButton } from "./RunCheckButton";
 import type { Card } from "../../shared/api/client";
 import { pct, price } from "../../shared/lib/format";
 import { Panel, QueryState } from "../../shared/ui/Panel";
@@ -44,6 +46,7 @@ export function TodayPage() {
         <p className="text-sm text-[var(--text-secondary)]">
           Latest data: {health.data?.latest_data ?? "none"}
         </p>
+        <RunCheckButton />
       </Panel>
       <Panel title="Rebalance card">
         {card.data ? (
@@ -51,6 +54,11 @@ export function TodayPage() {
             <p className="text-sm">
               {card.data.as_of} · <strong>{card.data.status}</strong> · regime {card.data.regime ?? "unknown"}
             </p>
+            {card.data.late && card.data.status === "pending" && (
+              <p role="alert" className="text-sm font-semibold">
+                Late: the market may have opened since this card. Check prices before buying.
+              </p>
+            )}
             <CardLines title="Sell" lines={card.data.sells} />
             <CardLines title="Buy" lines={card.data.buys} />
             <p className="text-sm">Keep: {card.data.keeps.join(", ") || "-"}</p>
@@ -67,6 +75,7 @@ export function TodayPage() {
       </Panel>
       <div className="md:col-span-2">
         <AiPanel />
+        <PeerPanel />
       </div>
       <div className="md:col-span-2">
         <AlertsPanel />

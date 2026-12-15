@@ -5,7 +5,7 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 
 ---
 
-## Current state (updated 2026-12-14)
+## Current state (updated 2026-12-15)
 
 **Where we are:** Roadmap Phase 1 built through build Phase 5 (dashboard). Strategy v2 (monthly momentum) passed Gate B; paper trading (Gate C) is ready to start. **Roadmap Phase 1.5 (alerts) built and merged to `main` (PR #6).** **Phase 2 AI plan approved (ADR 0006); step 2 (news collector) built** on branch `phase-2-ai`, uncommitted.
 
@@ -24,11 +24,14 @@ Newest entries at the top of the log. Keep "Current state" accurate; it is the h
 2. **Paper trading STARTED 2026-12-14** with Rs 1,00,000 (user choice). Schedule installed 2026-12-14 (18:30 daily, 08:45 morning, 09:20 entry check). First card at the 31 Dec 2026 close; fill on the next trading day (then: `db upgrade`, `paper init --capital 1000000`, `make schedule-install`, Telegram keys).
 3. First rebalance card at the month-end close (31 Dec 2026); Gate C after 2–3 months with `swing-edge paper report`.
 3a. **AI strategy lab (ADR 0007):** branch `phase-lab`. L0–L6 done (spec, scores, hook, gate, trial log, CLI + real baseline 17.2% OOS). ADR 0009 T1–T5 done; lab L0–L9 done. **First lab candidate: v2 + rising-VIX guard** (OOS 18.5% vs 17.2%, Sharpe 1.05 vs 0.91, max DD 22.0% vs 34.5%); not live: needs forward paper tracking, then its own ADR and the user's approval. Research only; does not delay paper trading.
+3b. **v3 "trade on chance" swing (proposed 2026-12-15):** plan `docs/phase-v3-chance-swing.md`, ADR 0011 **Accepted** 2026-12-15 (own Rs 1,00,000 paper, spec risk limits kept, stops 8–15% allowed for v3 only). Branch `phase-v3-swing` (uncommitted); steps S1–S7 in BUILD_STEPS. **S1–S4 done; v3 FAILED Gate v3** (see log 2026-12-15). v2 stays; no v3 live parts. **Waits on the user:** drop v3 or try more; read the S5 buy-time result.
 4. Open items: **tradebook CSV import: waiting for the user's broker CSV sample (user will give it later; keep on the pending list)**; (needs a broker sample); optional review of 68 unclear gaps in universe stocks.
 
 **Later ideas agreed (not started):** give the AI a short summary of lab results; a knowledge base of our own dated facts (full filing PDFs with sqlite-vec, quarterly results history, journal lessons) after paper trading starts. No generic "trader wisdom" base (cannot be tested; look-ahead risk). Go rewrite rejected: bottleneck is source rate limits, not Python.
 
-**Health:** `make check` green, 707 tests; `make web-check` green, 20 tests.
+**New phase (2026-12-15):** `docs/phase-compare-and-steal.md`; C1, C3, C4, C5 done; C2 done (ADR 0013 accepted; run `db upgrade`, then `ai veto --make`); C6 blocked (no FCF/shares data).
+
+**Health:** `make check` green, 820 tests; `make web-check` green, 20 tests.
 
 ---
 
@@ -62,6 +65,55 @@ Other agreed points:
 ---
 
 ## Log
+
+### 2026-12-15 — ADR 0013 approved; veto lane (C2) finished
+- User approved ADR 0013. CLAUDE.md §5 now has the veto exception (remove only, max 5).
+- Built: `infrastructure/ai/vetoer.py` (strict JSON, whole answer rejected on a rule break), `ai_vetoes` table + migration `c2a8e1f07b3d`, `SqlVetoRepository`, use case `ai_vetoes` (`make_vetoes`, `veto_scorecard`; cards the AI did not answer for count in neither lane), CLI `swing-edge ai veto [--make|--score]`, fourth lane row "v2 minus AI vetoes".
+- Bug fixed in C1: the AI picks lane skipped its first period (curve began after it); `curve_with_start` + test.
+- **Waits on the user:** `swing-edge db upgrade` on the real DB (new table), then `ai veto --make` after each card. Not wired into the daily job yet.
+
+### 2026-12-15 — C3, C4, C5 done; C2 core done (needs approval); C6 blocked
+- **C3** risk panel: `domain/risk/portfolio_risk.py` (beta, VaR, CVaR, volatility, correlation pairs; 100% covered), use case `portfolio_risk`, `GET /paper/risk`, panel on the Portfolio page (paper book only).
+- **C4** peers: `domain/market/peers.py` (sector median on ROE, growth, debt, pledge; needs 3 peers), port method `sector_snapshots`, `GET /ai/peers`, Today page panel. Contradictions line is plain rule text.
+- **C5** lab: new blocks `adx_14`, `obv_trend_60` (panels built in `lab_inputs_from` when bars hold high, low, volume). Not used by any spec yet; first trial must pass the lab gate.
+- **C2** veto lane: ADR 0013 **Proposed**; pure core built (`domain/ai/veto.py`). No LLM adapter, table or CLI until the user approves the ADR. CLAUDE.md §5 not changed yet.
+- **C6** blocked: no free cash flow, shares or market cap in our DB.
+- `make check` green (820 tests, 90.9% coverage), `make web-check` green (20 tests), arch kept.
+
+### 2026-12-15 — New phase: lane compare + ideas from india-stock-ai (plan: `docs/phase-compare-and-steal.md`)
+- Reviewed the public repo `india-stock-ai` (no data in it; live yfinance only). Kept ideas as info-only steps C2–C6; not copied: LLM BUY/SELL and targets (rule 5), yfinance data, Markowitz weights.
+- **C1 built:** pure `domain/ai/lanes.py` (`summarize_lane`, 90-day "too early" mark); use case `lane_compare` (v2 paper + AI picks + AI plan); API `GET /lanes/compare`; "Lanes side by side" panel on the AI picks page. 5 + 2 + 1 new tests; `make check` green (792), `make web-check` green.
+- Next: C2 veto lane needs an ADR 0009 amendment and the user's approval first; C3 (portfolio risk panel) needs no ADR.
+- The other chat's work (v3, run-check, etc.) is still uncommitted in the working tree; nothing of it was touched.
+
+### 2026-12-15 — Paper gate set to the user's numbers; two more tests
+- **Paper pass criteria now in code** (`domain/portfolio/gate_c.py`, `swing-edge paper report`): return within 2 points of the shadow backtest on the same dates; real slippage <= 15 bps; >= 95% of card lines followed by a real fill (same stock, side, exact quantity; missed or extra trades count as failures; needs real fills logged); drawdown < 20%. Months >= 2 stays. Paper fills at the open, so slippage can only be measured from real fills in the journal.
+- **20% drawdown alert** (level 3, urgent): "stop and review before any new buy". The 15% alert stays.
+- **Swing pullback with a buy-above-high trigger** (from the pasted text), 2016-2026: 1,135 trades, win 36.5%, -0.12R, PF 0.78; walk-forward OOS -0.14R. FAIL, worse than the open fill. Code kept as `--entry buy_stop` (research only).
+- **v1 + VIX jump guard only** (continuous, 2019-2026-12-11, dividends in): 27.0% / Sharpe 0.97 / worst fall 21.0% (v1: 27.4% / 0.94 / 30.7%). Passes all 5 go/no-go checks vs v1. Caveat: the guard was seen on this data before. v2.1 full set is worse. **Not live: waits on the user's approval to add the guard.**
+- Tests: 785 backend pass, 20 frontend pass. Nothing committed.
+- User still has to re-run `make schedule-install` (run at login) and restart `make dev`.
+
+
+### 2026-12-15 — v1 vs v2.1 study (plan fixed first: `docs/v2.1-test-plan.md`)
+- `swing-edge v21` runs it: steps one at a time, 0.10% and 0.15% slippage, dividends (NSE ex-date amounts, 11k payments), Sharpe over 6.5%, benchmarks Nifty 500 / Momentum 30 (TRI = price + NSE div yield) / equal-weight top 200 (substitute), without 2021+2023, 76-cell grid. Go/no-go = GO, but only step 4 (VIX guard) helps; steps 1 and 3 hurt. v1 continuous = 27.4%, not the 17% quoted before (that restarted from cash each January).
+- Paper pass criteria written in the plan (95% rule-following, 0.15% slippage, within 2 points of a shadow simulation, stop at 20% drawdown). Code for the new paper gate not changed yet; waits for the user.
+
+### 2026-12-15 — v3 engine bugs fixed; corrected numbers (the earlier v3 numbers below are invalid)
+- Bugs: the 15% drawdown pause blocked buying forever in the v3 backtest; a stock with no more bars was held forever. Fixed with tests (pause off in backtests as the old engine; sell at last close after 10 missing days).
+- Corrected walk-forward OOS vs v2 17.4%: baseline 0.9%, ride winners 3.0%, big breakout 1.3%, dips 0.6%. All still FAIL. S5 buy time (2022+, in sample): -3% to +3.8% CAGR across rules; no rule makes v3 competitive. The old trial-log rows are from the buggy engine.
+
+### 2026-12-15 — v3 fails Gate v3 (four rule sets); S4 and "Run check now" built
+- Walk-forward OOS vs v2 17.4%: baseline 2.7%, ride winners 0.2%, big breakout 2.6%, dips only 1.5%. All FAIL (specs in `data/lab/chance/ideas/`; 8/50 trials this quarter). At most ~50% of money is invested under the v3 limits (5 buys of ~10%).
+- S4 minute loader and S5 code (`swing-edge chance buy-time`) built; the S5 real run was still going when this was written.
+- S8 parts (ADR 0012): `POST /run-check` + dashboard button, job lock, "late" card flag, daily job at login (**user: re-run `make schedule-install`**). No v3 live parts (gate failed). `make check` 763, `make web-check` 20. Uncommitted on `phase-v3-swing`.
+
+### 2026-12-15 — v3 plan proposed; Upstox minute bars checked
+- User wants trades on a chance (any day, goal/stop exit), v2 kept as fallback. Wrote `docs/phase-v3-chance-swing.md` + ADR 0011 (Proposed), then accepted by the user the same day: separate paper money, risk limits kept, v3 stops 8–15%.
+- S1 done: `domain/chance/triggers.py` (leaders top 40, breakout on volume, pullback turn) and `exits.py` (stop 8–15%, goal R, time stop; reuses `risk/exits.exit_fill`). No-look-ahead property test.
+- S2 done: `plan_chance` (spec 1% risk, 5% open risk, 5 positions, 2 per sector, cost filter; stop % from the signal close, levels re-set at the fill) and the any-day backtester (hand-worked fixtures). **Finding:** at Rs 1 lakh, 1% risk with a 10% stop gives ~Rs 10,000 buys; fixed fees (DP Rs 16 per sell, STT both sides) exceed the spec's 0.3%-of-value cost filter, so every v3 buy is rejected. Works at Rs 10 lakh.
+- User asked for a "Run check now" dashboard button (paper trades by itself, real trades as suggestions only) + run at login: step S8.
+- Upstox V3 `historical-candle/{key}/minutes/1/{to}/{from}`: 1-minute bars from **2022-01-03** (375 a day); Dec 2021 and older empty. Read-only check with the Analytics token.
 
 ### 2026-12-14 — Lab proposer sees earlier rules (never results)
 - Planned "AI gets lab results" clashed with ADR 0007 (the AI must never see test results). User chose **rules only, no scores** (ADR 0007 amendment). `lab propose` prompt lists each earlier trial's rules (`rules_line`), baseline included; `repeat_of` flags a proposal with an earlier trial's exact rules. Loader `tried_specs` reads `data/lab/specs` + `data/lab/ideas`.

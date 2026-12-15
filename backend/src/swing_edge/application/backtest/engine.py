@@ -21,9 +21,10 @@ from swing_edge.domain.risk.costs import CostModel, round_trip_costs
 from swing_edge.domain.risk.engine import PlanInput, plan_trade
 from swing_edge.domain.risk.exits import ExitKind, exit_fill
 from swing_edge.domain.risk.models import TradeCard
-from swing_edge.domain.risk.money import to_decimal, to_rupees
+from swing_edge.domain.risk.money import floor_quantity, to_decimal, to_rupees
 from swing_edge.domain.risk.portfolio import OpenPosition, PortfolioState
-from swing_edge.domain.risk.settings import RiskSettings
+from swing_edge.domain.risk.settings import NSE_TICK, RiskSettings
+from swing_edge.domain.risk.sizing import to_tick
 from swing_edge.domain.signals.event_filter import event_reasons
 from swing_edge.domain.signals.models import SetupType, Signal
 from swing_edge.domain.signals.quality import quality_reasons
@@ -39,6 +40,11 @@ MAX_HOLD_DAYS = 15
 class ExitMode(StrEnum):
     FULL_AT_TARGET = "full_at_target"  # v1: whole position at 2R
     PARTIAL_TRAIL = "partial_trail"  # spec: book part at 2R, trail the rest
+
+
+class EntryMode(StrEnum):
+    OPEN = "open"  # v1: buy at the next open if it is inside the entry zone
+    BUY_STOP = "buy_stop"  # buy only if the next day trades above the signal day's high
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +100,7 @@ class _Open:
     best_close: Decimal = Decimal(0)
     last_close: Decimal = Decimal(0)
     remaining: int = 0  # shares still held
+    quantity: int = 0  # shares bought
     partial_value: Decimal = Decimal(0)  # proceeds of the part sold at the target
     trail: Decimal | None = None  # trailing stop, set once the partial is booked
 
@@ -112,6 +119,7 @@ class BacktestConfig:
     partial_fraction: Decimal = Decimal("0.5")  # share sold at the target in PARTIAL_TRAIL
     trail_atr_mult: Decimal = Decimal(2)  # spec: 2x ATR trailing stop
     max_hold_days: int = MAX_HOLD_DAYS
+    entry_mode: EntryMode = EntryMode.OPEN
 
     def trading_risk(self) -> RiskSettings:
         """Risk settings used for orders: the pause level is disabled unless pausing."""
@@ -159,7 +167,7 @@ class _Simulation:
             self.equity[day] = float(equity)
             positions = tuple(
                 OpenPosition(
-                    s, None, max(Decimal(0), (o.entry_price - o.card.stop_loss) * o.card.quantity)
+                    s, None, max(Decimal(0), (o.entry_price - o.card.stop_loss) * o.quantity)
                 )
                 for s, o in self.open.items()
             )
@@ -181,25 +189,58 @@ class _Simulation:
 
     def _fill(self, day: date, pending: list[tuple[TradeCard, Regime]]) -> None:
         for card, regime in pending:
-            open_ = self._value(card.symbol, day, "open")
-            if open_ is None:
-                self.rejections["no_bar_on_entry"] += 1
-            elif open_ > card.skip_above:
-                self.rejections["gap_skip"] += 1
-            elif open_ <= card.stop_loss:
-                self.rejections["opened_below_stop"] += 1
-            else:
-                self.open[card.symbol] = _Open(
-                    card,
-                    card.as_of,
-                    regime,
-                    day,
-                    open_,
-                    best_close=open_,
-                    last_close=open_,
-                    remaining=card.quantity,
-                )
-                self.cash -= open_ * card.quantity
+            price = self._entry_price(card, day)
+            if price is None:
+                continue
+            qty = self._entry_quantity(card, price)
+            if qty < 1:  # a fill above the zone shrank a one-share order to nothing
+                self.rejections["zero_quantity_at_fill"] += 1
+                continue
+            self.open[card.symbol] = _Open(
+                card,
+                card.as_of,
+                regime,
+                day,
+                price,
+                best_close=price,
+                last_close=price,
+                remaining=qty,
+                quantity=qty,
+            )
+            self.cash -= price * qty
+
+    def _entry_price(self, card: TradeCard, day: date) -> Decimal | None:
+        """Fill price, or None (and a counted reason) when the order does not fill."""
+        open_ = self._value(card.symbol, day, "open")
+        price = open_
+        if open_ is not None and self.config.entry_mode is EntryMode.BUY_STOP:
+            level = self._stop_level(card)
+            high = self._value(card.symbol, day, "high")
+            if level is None or high is None or high < level:
+                self.rejections["no_trigger"] += 1  # the order expires unfilled
+                return None
+            price = max(open_, level)
+        if price is None:
+            self.rejections["no_bar_on_entry"] += 1
+        elif price > card.skip_above:
+            self.rejections["gap_skip"] += 1
+        elif price <= card.stop_loss:
+            self.rejections["opened_below_stop"] += 1
+        else:
+            return price
+        return None
+
+    def _stop_level(self, card: TradeCard) -> Decimal | None:
+        """One tick above the signal day's high (a buy-stop order placed after the close)."""
+        high = self._value(card.symbol, card.as_of, "high")
+        return None if high is None else to_tick(high, up=True) + NSE_TICK
+
+    def _entry_quantity(self, card: TradeCard, price: Decimal) -> int:
+        """Never more risk than the card: a fill above the zone top buys fewer shares."""
+        if price <= card.entry_high:
+            return card.quantity
+        risk = (card.entry_high - card.stop_loss) * card.quantity
+        return min(card.quantity, floor_quantity(risk / (price - card.stop_loss)))
 
     def _exits(self, day: date) -> None:
         for symbol in list(self.open):
@@ -349,7 +390,7 @@ def _close(
     o: _Open, day: date, price: Decimal, reason: ExitReason, config: BacktestConfig
 ) -> ClosedTrade:
     """One record per position; a partial exit shows as the average exit price."""
-    qty = o.card.quantity
+    qty = o.quantity
     exit_price = (o.partial_value + price * o.remaining) / qty
     costs = round_trip_costs(o.entry_price, exit_price, qty, config.costs).total
     if o.partial_value:  # the second sale pays its own depository charge

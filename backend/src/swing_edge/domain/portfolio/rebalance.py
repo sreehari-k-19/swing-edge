@@ -7,7 +7,7 @@ the same functions the backtest uses, so paper/live and backtest cannot disagree
 import itertools
 from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 import pandas as pd
@@ -15,6 +15,9 @@ import pandas as pd
 from swing_edge.domain.portfolio.momentum import MomentumParams, is_weak_market, select_portfolio
 from swing_edge.domain.risk.costs import CostModel, side_costs
 from swing_edge.domain.risk.money import floor_quantity
+
+MARKET_OPEN = time(9, 15)  # NSE, IST
+SATURDAY = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +66,17 @@ def buy_quantity(slot: Decimal, cash: Decimal, price: Decimal, costs: CostModel)
     while qty > 0 and price * qty + side_costs(price, qty, costs, buy=True) > cash:
         qty -= 1
     return qty
+
+
+def open_may_have_passed(card_day: date, now_ist: datetime) -> bool:
+    """True once 9:15 on the first weekday after the card day is past (a caution flag only).
+
+    Future exchange holidays are not known, so this can warn early; it changes no rule.
+    """
+    first = card_day + timedelta(days=1)
+    while first.weekday() >= SATURDAY:
+        first += timedelta(days=1)
+    return (now_ist.date(), now_ist.time()) >= (first, MARKET_OPEN)
 
 
 def is_month_end(day: date) -> bool:

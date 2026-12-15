@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.ports.repositories import PaperPosition
 from swing_edge.core.config import Settings
@@ -12,6 +13,7 @@ from swing_edge.domain.ai.picks import AiPick, AiPickList
 from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
+from swing_edge.domain.market.fundamentals import FundamentalsSnapshot
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
 from swing_edge.domain.portfolio.paper_trades import PaperFill, Side
 from swing_edge.domain.portfolio.rebalance import CardLine, RebalanceCard
@@ -20,6 +22,7 @@ from swing_edge.infrastructure.persistence import migrations
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlAlertLog,
+    SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJournalRepository,
     SqlNewsCheckRepository,
@@ -67,7 +70,42 @@ def test_empty_database(client: TestClient) -> None:
         "benchmark_total": None,
         "advice": [],
     }
+    assert client.get("/paper/risk").status_code == 404
+    assert client.get("/ai/peers").status_code == 404
+    lanes = client.get("/lanes/compare").json()["lanes"]
+    assert [x["name"] for x in lanes] == [
+        "Momentum v2 (paper)",
+        "AI pick list",
+        "AI full plan",
+        "v2 minus AI vetoes",
+    ]
+    assert all(not x["has_data"] and x["too_early"] and x["total"] is None for x in lanes)
     assert client.get("/ai/news/status").json() == {"filings": 0, "scored": 0, "latest": None}
+
+
+def _seed_sector(sessions: sessionmaker[Session]) -> None:
+    """ABC lags three sector peers on ROE."""
+    SqlFundamentalsRepository(sessions).upsert_snapshots(
+        [
+            FundamentalsSnapshot(sym, D0, "t", roe_pct=roe, sector="IT")
+            for sym, roe in (("ABC", 5.0), ("P1", 10.0), ("P2", 20.0), ("P3", 30.0))
+        ]
+    )
+
+
+def _check_peers_and_risk(client: TestClient) -> None:
+    peers = client.get("/ai/peers").json()
+    assert [x["symbol"] for x in peers["stocks"]] == ["ABC"]  # XYZ has no fundamentals
+    assert peers["stocks"][0]["metrics"][0] == {
+        "label": "ROE",
+        "value": 5.0,
+        "median": 20.0,
+        "peers": 3,
+        "better": False,
+    }
+    assert "ROE" in peers["stocks"][0]["contradiction"]
+    risk = client.get("/paper/risk").json()
+    assert risk["holdings"] == 1 and risk["pairs"] == []
 
 
 def test_with_data(tmp_path: Path) -> None:
@@ -84,6 +122,7 @@ def test_with_data(tmp_path: Path) -> None:
         ]
         + [IndexBar(INDIA_VIX, d, 14, 14, 14, 14) for d in DAYS]
     )
+    _seed_sector(sessions)
     paper = SqlPaperRepository(sessions)
     paper.open_account(D0, Decimal(100_000))
     paper.save_state(Decimal(90_000), [PaperPosition("ABC", 100, D0, Decimal(100))])
@@ -183,6 +222,7 @@ def test_with_data(tmp_path: Path) -> None:
             "model": "ollama:qwen3:8b",
         }
     ]
+    _check_peers_and_risk(client)
     picks = client.get("/ai/picks").json()
     assert picks["as_of"] == str(DAYS[-30]) and picks["weight"] == 0.5
     assert [p["symbol"] for p in picks["picks"]] == ["XYZ", "ABC"]  # highest conviction first

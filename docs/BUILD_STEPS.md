@@ -297,13 +297,32 @@ Plan and design: `docs/phase-ai-strategy-lab.md`. Never feeds live cards.
 - [x] U4. First real call with the user's token: confirm the response keys, record a fixture.
   Note: 2026-12-14 real replies match the parsers; closes equal NSE (INFY 1204.0, TCS 2646.6 on 2026-12-11). Fixtures `tests/fixtures/upstox_*.json`.
 
+## v3 "trade on chance" swing (ADR 0011, research next to v2)
+
+Plan: `docs/phase-v3-chance-swing.md`. v2 stays live. Nothing live from v3 before Gate v3.
+
+- [x] **Step S1 — Domain: triggers + exits** — Done when: trigger blocks (20-day high + volume, pullback turn) and exit rules (stop 8–15%, goal R, time stop, gap fills at open) pass unit + hypothesis tests; no look-ahead test
+  Note: done 2026-12-15 (`domain/chance/triggers.py`, `exits.py`, 21 tests). Next: S2.
+- [x] **Step S2 — Backtester "enter any day"** — Done when: fixture backtest matches hand-worked trades; spec risk limits enforced
+  Note: done 2026-12-15 (`application/backtest/chance.py`, `domain/chance/plan.py`). **Blocker for S7:** with Rs 1 lakh the spec cost filter (fees > 0.3% of value) rejects every v3 buy; backtest uses Rs 10 lakh. User to choose v3 paper capital. Next: S3.
+- [x] **Step S3 — Lab v3 spec + baseline trial** — Done when: `lab run` on a v3 spec; baseline v3 logged and counted
+  Note: done 2026-12-15 (`swing-edge chance run`). **Baseline v3 FAILS:** OOS CAGR 2.7% vs v2 17.4%, Sharpe 0.35 vs 0.92, max DD 15.0% vs 34.5%; 4 of 5 checks fail. Report in `data/lab/chance/`.
+- [x] **Step S4 — Upstox minute loader + cache** — Done when: recorded fixture test; never fetches a cached day twice
+- [x] **Step S5 — Buy-time test (2022+ minute bars)** — Done when: report after slippage for (a) 9:15 vs later morning rules, (b) late buy at any time of day for yesterday's signal, (c) live intraday signal (trigger crossed during the day) vs waiting for the close (user, 2026-12-15)
+  Note: done 2026-12-15 (`chance buy-time`). No rule helps enough; in sample only.
+- [ ] **Step S6 — Gate v3 report** — Done when: numbers shown to the user, user decides
+  Note: report shown 2026-12-15: all four v3 rule sets FAIL (best 3.0% vs v2 17.4%, numbers after the engine fix). Waits for the user's decision (advice: stop v3).
+- [ ] **Step S7 — (only if passed) live card, own paper account, 9:15–10:00 watcher, dashboard tab**
+- [ ] **Step S8 — "Run check now" button + run at login (user, 2026-12-15)** — Done when: button runs the evening check (local only, own ADR: first API write action); the v3 paper account fills by itself; real trades appear only as suggestions; a card made after the 9:15 open is marked "late"; signals older than the last close are dropped; never places orders. Plus a Start/Stop switch for v3 (user, 2026-12-15): Stop blocks **new buys only**; stop/goal/time exits always run; on/off days are logged so paper can be compared fairly with the backtest
+  Note: 2026-12-15 the "Run check now" button, job lock, late flag and run-at-login are built (ADR 0012); the v3 parts (v3 paper account, Start/Stop switch) are not, since v3 failed Gate v3.
+
 ## Phase 7 — Paper trading (3 months)
 
 - Run full system daily. "Place" trades in journal only (or broker paper account).
 - Track: trades AI passed vs blocked, real fills vs backtest fills.
 - Weekly review, monthly stats.
 
-> **GATE C — Paper pass:** expectancy within 30% of backtest, no risk-rule bugs, you followed the plan.
+> **GATE C — Paper pass:** (numbers set 2026-12-15, in code) paper within 2 points of the shadow backtest, real slippage <= 15 bps, >= 95% of trades follow the card, drawdown < 20% (at 20% stop and review), no risk-rule bugs. Twelve months cannot confirm an edge.
 
 ---
 
@@ -341,3 +360,14 @@ Moved here from "Later" and from the original v2/v3 plan:
 - [x] Step 0.2 core kernel
 - [x] Step 0.3 domain models + Step 0.4 persistence
 - [x] Step 1.1 full download → 1.2 adjust → 1.3 indices + delivery download (done; ticked 2026-12-14)
+
+---
+
+## Phase: lane compare + borrowed ideas (`docs/phase-compare-and-steal.md`)
+
+- [x] **Step C1 — Lane compare table** — Done when: one table shows v2, AI picks, AI plan on the same maths; empty lane shows "nothing yet". Note: done 2026-12-15 (`/lanes/compare`, AI picks page).
+- [x] **Step C2 — Veto lane (ADR 0013, Accepted 2026-12-15)** — Note: done 2026-12-15: remove-only rules and scoring (`domain/ai/veto.py`), LLM adapter, `ai_vetoes` table (migration `c2a8e1f07b3d`; run `swing-edge db upgrade`), `swing-edge ai veto --make/--score`, fourth lane row. Not in the daily job yet; run `ai veto --make` after each card. Also fixed: the AI picks lane now counts its first period.
+- [x] **Step C3 — Portfolio risk panel (beta, VaR, CVaR, volatility, correlated pairs; info only)** — Note: done 2026-12-15 (`domain/risk/portfolio_risk.py`, `/paper/risk`, Portfolio page). No sector split: no sector port yet.
+- [x] **Step C4 — Peer compare + contradictions line (info only)** — Note: done 2026-12-15. Compares with the sector median on ROE, sales and profit growth, debt, pledge (our fundamentals have no P/E or P/B). The contradictions line is rule-based text, not LLM. `/ai/peers`, Today page panel.
+- [x] **Step C5 — OBV and ADX in the lab (research only)** — Note: blocks `adx_14` and `obv_trend_60` added 2026-12-15 (`domain/lab/indicators.py`). No spec uses them yet; any trial must pass the lab gate.
+- [ ] **Step C6 — "What growth does the price imply"** — Note: BLOCKED 2026-12-15: we store no free cash flow, shares or market cap, and live yfinance would break the no-look-ahead rule. Needs a new point-in-time source first.

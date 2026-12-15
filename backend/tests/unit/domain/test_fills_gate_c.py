@@ -5,7 +5,7 @@ import pytest
 
 from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.journal.fills import Fill, average_slippage_bps, slippage_bps
-from swing_edge.domain.portfolio.gate_c import gate_c_v2
+from swing_edge.domain.portfolio.gate_c import GateCCheck, gate_c_v2
 
 DAY = date(2026, 12, 1)
 
@@ -29,9 +29,28 @@ def test_fill_validation(side: str, qty: int, price: D) -> None:
         Fill(DAY, "ABC", side, qty, price)
 
 
+def _names(checks: list[GateCCheck]) -> dict[str, bool]:
+    return {c.name: c.passed for c in checks}
+
+
 def test_gate_c_v2() -> None:
-    ok = {c.name: c.passed for c in gate_c_v2(2.5, 0.051, 0.06, 12.0)}
-    assert ok == {"months": True, "return_gap": True, "slippage_bps": True}
-    bad = {c.name: c.passed for c in gate_c_v2(1.0, 0.0, 0.20, None)}
-    assert bad == {"months": False, "return_gap": False, "slippage_bps": False}
-    assert {c.name: c.passed for c in gate_c_v2(3, 0.015, 0.0, 5.0)}["return_gap"]  # 2-point floor
+    ok = _names(gate_c_v2(2.5, 0.051, 0.06, 12.0, 0.97, 0.08))
+    assert all(ok.values())
+    assert set(ok) == {"months", "return_gap", "drawdown", "slippage_bps", "rule_following"}
+    bad = _names(gate_c_v2(1.0, 0.0, 0.20, None, None, 0.25))
+    assert not any(bad.values())
+
+
+def test_gate_c_v2_user_numbers() -> None:
+    def run(**kw: float | None) -> dict[str, bool]:
+        base = {"paper": 0.05, "bt": 0.06, "slip": 10.0, "rules": 0.96, "dd": 0.05}
+        base.update(kw)
+        return _names(
+            gate_c_v2(3, base["paper"], base["bt"], base["slip"], base["rules"], base["dd"])
+        )  # type: ignore[arg-type]
+
+    assert run(paper=0.0, bt=0.0201)["return_gap"] is False  # just over 2 points
+    assert run(paper=0.0, bt=0.0199)["return_gap"] is True
+    assert run(slip=15.0)["slippage_bps"] and not run(slip=15.1)["slippage_bps"]
+    assert run(rules=0.95)["rule_following"] and not run(rules=0.94)["rule_following"]
+    assert run(dd=0.19)["drawdown"] and not run(dd=0.20)["drawdown"]

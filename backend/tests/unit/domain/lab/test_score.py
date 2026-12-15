@@ -153,3 +153,25 @@ def test_news_block_needs_its_panel() -> None:
     news = spec(blocks=(WeightedBlock(Block.MOM_6_1, 1.0), WeightedBlock(Block.NEWS_MOOD_30D, 0.3)))
     with pytest.raises(MissingDataError, match="news"):
         composite_scores(news, inp, P)
+
+
+@pytest.mark.parametrize(
+    ("block", "field"), [(Block.ADX_14, "adx"), (Block.OBV_TREND_60, "obv_trend")]
+)
+def test_volume_blocks_need_their_panel_and_then_drive_the_ranking(
+    block: Block, field: str
+) -> None:
+    inp = lab_inputs()
+    only = spec(blocks=(WeightedBlock(block, 1.0),))
+    with pytest.raises(MissingDataError, match="needs high, low and volume"):
+        composite_scores(only, inp, P)
+    closes = inp.base.closes
+    ladder = pd.DataFrame(
+        np.tile(np.arange(len(closes.columns), dtype=float), (len(closes), 1)),
+        index=closes.index,
+        columns=closes.columns,
+    )  # a higher column number always has a higher value
+    scores = composite_scores(only, replace(inp, **{field: ladder}), P)
+    day = DAYS[-1]
+    assert scores.loc[day].idxmax() == closes.columns[-1]
+    assert scores.loc[day].idxmin() == closes.columns[0]

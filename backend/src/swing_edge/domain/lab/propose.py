@@ -36,6 +36,8 @@ BLOCK_HELP = {
     Block.MAXDD_6M: "worst drop from a high within 6 months (negative number)",
     Block.BETA_126: "beta to Nifty 50 over 6 months",
     Block.NEWS_MOOD_30D: "mean FinBERT mood of company filings, last 30 days (-1 to +1)",
+    Block.ADX_14: "ADX, 14 days: how strong the trend is, 0-100 (says nothing about direction)",
+    Block.OBV_TREND_60: "net volume flow over 60 days, share of volume (-1 selling, +1 buying)",
 }
 FILTER_HELP = {
     Filter.ABOVE_DMA200: "only stocks above their 200-day average",

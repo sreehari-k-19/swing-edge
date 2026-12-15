@@ -6,6 +6,7 @@ import { Panel, PnlChip, Stat } from "../../shared/ui/Panel";
 import { Table, Td } from "../../shared/ui/Table";
 import { BookGate, BookNotes } from "../trades/BookGate";
 import { holdingStory } from "../trades/story";
+import { RiskPanel } from "./RiskPanel";
 
 const HEAD = [
   { label: "Stock" },
@@ -156,6 +157,7 @@ export function PortfolioPage() {
         <div className="space-y-4">
           <Budget book={book} />
           <Holdings book={book} />
+          {book.kind === "paper" && <RiskPanel />}
         </div>
       )}
     </BookGate>

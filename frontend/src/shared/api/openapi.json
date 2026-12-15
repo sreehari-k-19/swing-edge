@@ -59,6 +59,25 @@
         }
       }
     },
+    "/paper/risk": {
+      "get": {
+        "summary": "Paper Risk",
+        "description": "Beta, volatility, VaR, CVaR and correlated pairs of the paper holdings (info only).",
+        "operationId": "paper_risk_paper_risk_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioRiskOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/paper/card": {
       "get": {
         "summary": "Card",
@@ -237,6 +256,69 @@
         }
       }
     },
+    "/run-check": {
+      "get": {
+        "summary": "State",
+        "operationId": "state_run_check_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCheckOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Run",
+        "description": "The custom header stops other web pages from triggering it (no CORS is allowed).",
+        "operationId": "run_run_check_post",
+        "parameters": [
+          {
+            "name": "x-swing-edge",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Swing-Edge"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCheckOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/paper/book": {
       "get": {
         "summary": "Paper View",
@@ -287,6 +369,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiCardOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/peers": {
+      "get": {
+        "summary": "Ai Peers",
+        "description": "Each bought or kept stock against its sector's median (information only).",
+        "operationId": "ai_peers_ai_peers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeersOut"
                 }
               }
             }
@@ -362,6 +463,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlanScorecardOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lanes/compare": {
+      "get": {
+        "summary": "Lanes Compare",
+        "description": "Paper lanes side by side: v2, AI picks, AI full plan (same maths, after costs).",
+        "operationId": "lanes_compare_lanes_compare_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaneCompareOut"
                 }
               }
             }
@@ -730,6 +850,11 @@
             },
             "type": "array",
             "title": "Notes"
+          },
+          "late": {
+            "type": "boolean",
+            "title": "Late",
+            "default": false
           }
         },
         "type": "object",
@@ -808,6 +933,29 @@
           "won"
         ],
         "title": "ClosedTradeOut"
+      },
+      "CorrelatedPairOut": {
+        "properties": {
+          "first": {
+            "type": "string",
+            "title": "First"
+          },
+          "second": {
+            "type": "string",
+            "title": "Second"
+          },
+          "correlation": {
+            "type": "number",
+            "title": "Correlation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "second",
+          "correlation"
+        ],
+        "title": "CorrelatedPairOut"
       },
       "EquityPoint": {
         "properties": {
@@ -1023,6 +1171,103 @@
         ],
         "title": "JobStep"
       },
+      "LaneCompareOut": {
+        "properties": {
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/LaneOut"
+            },
+            "type": "array",
+            "title": "Lanes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lanes"
+        ],
+        "title": "LaneCompareOut"
+      },
+      "LaneOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "has_data": {
+            "type": "boolean",
+            "title": "Has Data"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "benchmark_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark Total"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "too_early": {
+            "type": "boolean",
+            "title": "Too Early"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "has_data",
+          "total",
+          "benchmark_total",
+          "max_drawdown",
+          "trades",
+          "win_rate",
+          "days",
+          "too_early"
+        ],
+        "title": "LaneOut"
+      },
       "NewsCheckOut": {
         "properties": {
           "symbol": {
@@ -1202,6 +1447,99 @@
           "positions"
         ],
         "title": "PaperStatusOut"
+      },
+      "PeerMetricOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "median": {
+            "type": "number",
+            "title": "Median"
+          },
+          "peers": {
+            "type": "integer",
+            "title": "Peers"
+          },
+          "better": {
+            "type": "boolean",
+            "title": "Better"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value",
+          "median",
+          "peers",
+          "better"
+        ],
+        "title": "PeerMetricOut"
+      },
+      "PeerViewOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "sector": {
+            "type": "string",
+            "title": "Sector"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/PeerMetricOut"
+            },
+            "type": "array",
+            "title": "Metrics"
+          },
+          "contradiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contradiction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "sector",
+          "metrics",
+          "contradiction"
+        ],
+        "title": "PeerViewOut"
+      },
+      "PeersOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "stocks": {
+            "items": {
+              "$ref": "#/components/schemas/PeerViewOut"
+            },
+            "type": "array",
+            "title": "Stocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "stocks"
+        ],
+        "title": "PeersOut"
       },
       "PickAdviceOut": {
         "properties": {
@@ -1470,6 +1808,81 @@
         ],
         "title": "PlanTradeOut"
       },
+      "PortfolioRiskOut": {
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date",
+            "title": "As Of"
+          },
+          "holdings": {
+            "type": "integer",
+            "title": "Holdings"
+          },
+          "beta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beta"
+          },
+          "volatility": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volatility"
+          },
+          "var_95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Var 95"
+          },
+          "cvar_95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvar 95"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/CorrelatedPairOut"
+            },
+            "type": "array",
+            "title": "Pairs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "holdings",
+          "beta",
+          "volatility",
+          "var_95",
+          "cvar_95",
+          "pairs"
+        ],
+        "title": "PortfolioRiskOut"
+      },
       "PositionOut": {
         "properties": {
           "symbol": {
@@ -1548,6 +1961,31 @@
           "regime"
         ],
         "title": "RegimeOut"
+      },
+      "RunCheckOut": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "last_exit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Exit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "last_exit"
+        ],
+        "title": "RunCheckOut"
       },
       "TradeBookOut": {
         "properties": {

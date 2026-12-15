@@ -17,9 +17,28 @@ const RESPONSES: Record<string, [number, unknown]> = {
       notes: [],
     },
   ],
+  "/api/run-check": [200, { running: false, last_exit: null }],
   "/api/paper/status": [404, { detail: "no paper account" }],
   "/api/paper/book": [404, { detail: "no paper account" }],
   "/api/paper/equity": [200, []],
+  "/api/ai/peers": [
+    200,
+    {
+      as_of: "2026-11-30",
+      stocks: [
+        {
+          symbol: "ABC",
+          sector: "IT",
+          contradiction: "Strong price momentum, but weaker than sector peers on: ROE.",
+          metrics: [{ label: "ROE", value: 5, median: 20, peers: 3, better: false }],
+        },
+      ],
+    },
+  ],
+  "/api/paper/risk": [
+    200,
+    { as_of: "2027-02-01", holdings: 2, beta: 1.12, volatility: 0.21, var_95: 0.018, cvar_95: 0.027, pairs: [{ first: "TCS", second: "INFY", correlation: 0.86 }] },
+  ],
   "/api/journal/fills": [200, []],
   "/api/ai/card": [
     200,
@@ -85,6 +104,15 @@ const RESPONSES: Record<string, [number, unknown]> = {
       stopped: 1,
     },
   ],
+  "/api/lanes/compare": [
+    200,
+    {
+      lanes: [
+        { name: "Momentum v2 (paper)", has_data: false, total: null, benchmark_total: null, max_drawdown: null, trades: 0, win_rate: null, days: 0, too_early: true },
+        { name: "AI pick list", has_data: true, total: 0.04, benchmark_total: 0.02, max_drawdown: 0.03, trades: 4, win_rate: 0.5, days: 45, too_early: true },
+      ],
+    },
+  ],
   "/api/alerts": [
     200,
     [{ day: "2026-12-11", kind: "holding_crash", symbol: "ABC", urgency: "urgent", text: "ABC fell 12%." }],
@@ -114,6 +142,7 @@ test("today page shows regime and the pending card", async () => {
   expect(screen.getByText("ABC fell 12%.")).toBeInTheDocument();
   expect(await screen.findByText("RISK FLAG")).toBeInTheDocument();
   expect(screen.getByText("Buy: momentum rank 1 of 300.")).toBeInTheDocument();
+  expect(await screen.findByText(/weaker than sector peers on: ROE/)).toBeInTheDocument();
   expect(screen.getByText(/shadow mode: changes nothing/)).toBeInTheDocument();
   expect(await screen.findByText(/9,82,712 NSE filings/)).toBeInTheDocument();
 });
@@ -153,6 +182,9 @@ test("AI picks page shows the untested banner, picks and scorecard", async () =>
   expect(screen.getByText("2 mo")).toBeInTheDocument();
   expect(await screen.findByText("stop hit")).toBeInTheDocument();
   expect(screen.getByText("-16.0%")).toBeInTheDocument();
+  expect(await screen.findByText("Momentum v2 (paper)")).toBeInTheDocument();
+  expect(screen.getByText("nothing yet")).toBeInTheDocument();
+  expect(screen.getAllByText("too early").length).toBeGreaterThan(0);
 });
 
 test("API down shows an alert", async () => {
@@ -221,6 +253,8 @@ test("portfolio shows budget used and holdings; trades show cards", async () => 
     fireEvent.click(screen.getByRole("button", { name: "Portfolio" }));
     expect(await screen.findByRole("meter", { name: "Budget used" })).toHaveAttribute("aria-valuenow", "49");
     expect(screen.getByText("49% used")).toBeInTheDocument();
+    expect(await screen.findByText("TCS and INFY: 0.86")).toBeInTheDocument();
+    expect(screen.getByText("1.12")).toBeInTheDocument();
     expect(screen.getByText("40 shares · since 1 Jan 2027 · 40 days")).toBeInTheDocument();
     expect(screen.getAllByText("+₹1,190").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Trades" }));
