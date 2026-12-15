@@ -26,7 +26,7 @@ function AskBar() {
           {ask.isPending ? "Asking the AI…" : "Ask AI now"}
         </button>
         <span className="text-xs text-[var(--text-secondary)]">
-          Uses the latest loaded day. Run the check first so the prices are fresh. A paper buy fills at the next open.
+          The AI reads the latest loaded close plus, in market hours, each stock's live move today. Press Run check first for newer data. Paper buys: this lane at the next open; the Live tab lane at the live price, right away, while the market is open.
         </span>
       </div>
       {message ? <p role="alert" className="text-sm text-red-600">{message}</p> : null}
