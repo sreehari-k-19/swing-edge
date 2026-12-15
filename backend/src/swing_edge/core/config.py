@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     broker_api_key: SecretStr | None = None
     # ADR 0010: Upstox Analytics Token (1 year, read-only GET APIs, no daily login)
     upstox_analytics_token: SecretStr | None = None
+    # ADR 0015: live paper watch while the server runs (needs the Upstox token)
+    live_watch: bool = True
+    live_poll_seconds: int = 10
 
     @field_validator("data_dir")
     @classmethod

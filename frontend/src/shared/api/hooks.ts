@@ -15,6 +15,8 @@ import {
   type IndexPoint,
   type LaneCompare,
   type ChanceBook,
+  type LiveBook,
+  type LiveStatus,
   type Peers,
   type PortfolioRisk,
   type TradeBook,
@@ -45,6 +47,19 @@ export const useAiSwing = () =>
   useQuery({ queryKey: ["ai", "swing"], queryFn: () => getJson<AiPlan>("/ai/swing") });
 export const useSwingScorecard = () =>
   useQuery({ queryKey: ["ai", "swing-score"], queryFn: () => getJson<PlanScorecard>("/ai/swing/scorecard") });
+const LIVE_REFRESH_MS = 5000;
+export const useLiveStatus = () =>
+  useQuery({
+    queryKey: ["live", "status"],
+    queryFn: () => getJson<LiveStatus>("/live/status"),
+    refetchInterval: LIVE_REFRESH_MS,
+  });
+export const useLiveBook = () =>
+  useQuery({
+    queryKey: ["live", "book"],
+    queryFn: () => getJson<LiveBook>("/live/book"),
+    refetchInterval: LIVE_REFRESH_MS,
+  });
 export const useChanceBook = () =>
   useQuery({ queryKey: ["v3", "book"], queryFn: () => getJson<ChanceBook>("/v3/book") });
 export const usePeers = () => useQuery({ queryKey: ["ai", "peers"], queryFn: () => getJson<Peers>("/ai/peers") });

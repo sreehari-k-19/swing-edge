@@ -10,6 +10,7 @@ import pandas as pd
 
 from swing_edge.domain.alerts.rules import Alert
 from swing_edge.domain.journal.fills import Fill
+from swing_edge.domain.live.book import LiveFill
 from swing_edge.domain.market.adjustment import CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
@@ -313,4 +314,16 @@ class NewsRepository(Protocol):
 
     def score_frame(self, start: date, end: date) -> pd.DataFrame:
         """Scored items known in [start, end]: columns known_from, symbol, score."""
+        ...
+
+
+class LiveLedgerRepository(Protocol):
+    """Live paper fills of every live lane (ADR 0015)."""
+
+    def fills(self) -> list[LiveFill]:
+        """Oldest first."""
+        ...
+
+    def add(self, fill: LiveFill) -> bool:
+        """Store the fill; False (and nothing stored) when that lane/day/stock/side exists."""
         ...

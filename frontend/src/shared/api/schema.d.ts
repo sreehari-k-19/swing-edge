@@ -187,6 +187,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Status
+         * @description Is the live watch running, and what did its last poll do?
+         */
+        get: operations["live_status_live_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/book": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Book
+         * @description Both live paper lanes: cash, open positions at the last live price, closed trades.
+         */
+        get: operations["live_book_live_book_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v3/book": {
         parameters: {
             query?: never;
@@ -858,6 +898,82 @@ export interface components {
             /** Too Early */
             too_early: boolean;
         };
+        /** LiveBookOut */
+        LiveBookOut: {
+            /** Lanes */
+            lanes: components["schemas"]["LiveLaneOut"][];
+        };
+        /** LiveLaneOut */
+        LiveLaneOut: {
+            /** Name */
+            name: string;
+            /** Cash */
+            cash: string;
+            /** Equity */
+            equity: string;
+            /** Total */
+            total: number;
+            /** Fills */
+            fills: number;
+            /** Positions */
+            positions: components["schemas"]["LivePositionOut"][];
+            /** Trades */
+            trades: components["schemas"]["LiveTradeOut"][];
+        };
+        /** LivePositionOut */
+        LivePositionOut: {
+            /** Symbol */
+            symbol: string;
+            /** Quantity */
+            quantity: number;
+            /** Entry Price */
+            entry_price: string;
+            /**
+             * Entry Day
+             * Format: date
+             */
+            entry_day: string;
+            /** Stop Price */
+            stop_price: string | null;
+            /** Last Price */
+            last_price: string | null;
+            /** Pnl Pct */
+            pnl_pct: number | null;
+        };
+        /** LiveStatusOut */
+        LiveStatusOut: {
+            /** Running */
+            running: boolean;
+            /** Reason */
+            reason: string;
+            /** Market Open */
+            market_open: boolean;
+            /** Last Poll */
+            last_poll: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Watching */
+            watching: number;
+        };
+        /** LiveTradeOut */
+        LiveTradeOut: {
+            /** Symbol */
+            symbol: string;
+            /**
+             * Entry Day
+             * Format: date
+             */
+            entry_day: string;
+            /**
+             * Exit Day
+             * Format: date
+             */
+            exit_day: string;
+            /** Pnl Pct */
+            pnl_pct: number;
+            /** Reason */
+            reason: string;
+        };
         /** NewsCheckOut */
         NewsCheckOut: {
             /** Symbol */
@@ -1438,6 +1554,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    live_status_live_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStatusOut"];
+                };
+            };
+        };
+    };
+    live_book_live_book_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveBookOut"];
                 };
             };
         };
