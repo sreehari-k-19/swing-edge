@@ -24,6 +24,7 @@ from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
 from swing_edge.domain.ai.veto import Veto, VetoList
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
+from swing_edge.domain.live.book import LiveFill
 from swing_edge.domain.market.adjustment import ActionKind, CorporateAction, FactorSegment
 from swing_edge.domain.market.events import CorporateEvent, EventKind
 from swing_edge.domain.market.flows import Deal, FiiDiiFlow
@@ -52,6 +53,7 @@ from swing_edge.infrastructure.persistence.orm import (
     FundamentalsRow,
     IndexDailyRow,
     JobRunRow,
+    LivePaperFillRow,
     NewsCheckRow,
     NewsRow,
     PaperAccountRow,
@@ -1239,6 +1241,58 @@ class SqlChancePaperRepository:
                 )
             ).all()
             return [(r.day, r.enabled) for r in rows]
+
+
+class SqlLiveLedgerRepository:
+    """`LiveLedgerRepository` on SQL."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._sessions = session_factory
+
+    def fills(self) -> list[LiveFill]:
+        with self._sessions() as session:
+            rows = session.scalars(
+                select(LivePaperFillRow).order_by(LivePaperFillRow.at, LivePaperFillRow.id)
+            ).all()
+            return [
+                LiveFill(
+                    r.at if r.at.tzinfo else r.at.replace(tzinfo=UTC),
+                    r.lane,
+                    r.ref,
+                    r.symbol,
+                    Side(r.side),
+                    r.quantity,
+                    r.price,
+                    r.costs,
+                    r.reason,
+                    r.stop_price,
+                    r.hold_months,
+                )
+                for r in rows
+            ]
+
+    def add(self, fill: LiveFill) -> bool:
+        values = {
+            "at": fill.at,
+            "lane": fill.lane,
+            "ref": fill.ref,
+            "symbol": fill.symbol,
+            "side": fill.side.value,
+            "quantity": fill.quantity,
+            "price": fill.price,
+            "costs": fill.costs,
+            "reason": fill.reason,
+            "stop_price": fill.stop_price,
+            "hold_months": fill.hold_months,
+        }
+        with self._sessions.begin() as session:
+            stmt = (
+                sqlite_insert(LivePaperFillRow)
+                .values(values)
+                .on_conflict_do_nothing()
+                .returning(LivePaperFillRow.id)
+            )
+            return session.execute(stmt).first() is not None
 
 
 class SqlVetoRepository:

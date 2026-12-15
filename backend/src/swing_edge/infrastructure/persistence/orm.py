@@ -363,6 +363,26 @@ class AiSwingPlanRow(Base):
     lines: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
 
 
+class LivePaperFillRow(Base):
+    """Live paper buys and sells (ADR 0015), tagged by lane. One fill per lane/day/stock/side."""
+
+    __tablename__ = "live_paper_fills"
+    __table_args__ = (UniqueConstraint("lane", "ref", "symbol", "side"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    lane: Mapped[str] = mapped_column(String(24))
+    ref: Mapped[date] = mapped_column(Date)
+    symbol: Mapped[str] = mapped_column(Ticker)
+    side: Mapped[str] = mapped_column(String(4))
+    quantity: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal] = mapped_column(Money)
+    costs: Mapped[Decimal] = mapped_column(Money)
+    reason: Mapped[str] = mapped_column(String(8))
+    stop_price: Mapped[Decimal | None] = mapped_column(Money)
+    hold_months: Mapped[int | None] = mapped_column(Integer)
+
+
 class AiVetoRow(Base):
     """AI veto lists (ADR 0013): the model may only mark card stocks "skip"."""
 

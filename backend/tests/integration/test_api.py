@@ -323,3 +323,12 @@ def test_ai_swing_routes_guard_and_empty_state(client: TestClient) -> None:
     assert client.post("/ai/swing/ask").status_code == 403  # header missing
     asked = client.post("/ai/swing/ask", headers={"X-Swing-Edge": "ai-swing"})
     assert asked.status_code in {409, 503}  # no price data, or no model: never a crash
+
+
+def test_live_watch_is_off_without_a_token_and_the_book_is_empty(client: TestClient) -> None:
+    status = client.get("/live/status").json()
+    assert status["running"] is False and status["reason"] == "not started"  # no lifespan here
+    assert status["watching"] == 0 and status["last_error"] is None
+    book = client.get("/live/book").json()
+    assert [x["name"] for x in book["lanes"]] == ["Live v2 card (paper)", "Live AI swing (paper)"]
+    assert all(x["total"] == 0 and x["positions"] == [] and x["fills"] == 0 for x in book["lanes"])

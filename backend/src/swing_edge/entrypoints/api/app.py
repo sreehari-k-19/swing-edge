@@ -1,10 +1,12 @@
 """FastAPI app (spec: backend API). Local only: run with `swing-edge api`.
 
-Read-only except POST /run-check (ADR 0012), which starts the evening job.
+Read-only except POST /run-check (ADR 0012), the v3 switch (0011) and "Ask AI now" (0014).
 
 Routers only translate: they call use cases and repositories, never trading rules.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -34,6 +36,7 @@ from swing_edge.entrypoints.api.routers.ai_swing import (
     scorecard_out,
 )
 from swing_edge.entrypoints.api.routers.chance_paper import ChanceBookCache, add_chance_paper_routes
+from swing_edge.entrypoints.api.routers.live import add_live_routes
 from swing_edge.entrypoints.api.routers.run_check import add_run_check_routes
 from swing_edge.entrypoints.api.routers.trade_book import add_trade_book_routes
 from swing_edge.entrypoints.api.schemas import (
@@ -68,6 +71,7 @@ from swing_edge.entrypoints.api.schemas import (
     ReasonOut,
     RegimeOut,
 )
+from swing_edge.entrypoints.live_watcher import LiveWatcher
 from swing_edge.infrastructure.daily_runner import DailyRunner
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
@@ -94,11 +98,20 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
 
 def create_app(settings: Settings) -> FastAPI:
     sessions = make_session_factory(make_engine(settings.database_url))
-    app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs")
+    watcher = LiveWatcher(settings, sessions)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        watcher.start()  # live paper watch (ADR 0015); does nothing without an Upstox token
+        yield
+        watcher.stop()
+
+    app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs", lifespan=lifespan)
     # Blocks DNS-rebinding pages from reaching the local API (ADR 0012).
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     _routes(app, sessions)
     add_run_check_routes(app, DailyRunner(settings.data_dir))
+    add_live_routes(app, sessions, watcher)
     book_cache = ChanceBookCache(sessions)
     add_chance_paper_routes(app, sessions, book_cache)
     add_trade_book_routes(

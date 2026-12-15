@@ -115,7 +115,7 @@ class _Sim:
 
     def sell_expired(self, day: date) -> None:
         for symbol, pos in list(self.held.items()):
-            if _hold_over(pos.entry_day, day, pos.hold_months):
+            if hold_over(pos.entry_day, day, pos.hold_months):
                 self._sell(symbol, day, ExitReason.HOLD)
 
     def rebalance(self, day: date, plan: AiPlan) -> None:
@@ -205,7 +205,7 @@ def _next_day(days: Sequence[date], day: date) -> date | None:
     return later[0] if later else None
 
 
-def _hold_over(entry: date, day: date, months: int) -> bool:
+def hold_over(entry: date, day: date, months: int) -> bool:
     """True once `months` calendar months have passed since the fill day."""
     return (day.year - entry.year) * 12 + (day.month - entry.month) > months or (
         _months_between(entry, day) == months and day.day >= entry.day

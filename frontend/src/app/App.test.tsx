@@ -116,6 +116,19 @@ const RESPONSES: Record<string, [number, unknown]> = {
   ],
   "/api/ai/swing": [404, { detail: "no AI swing plan yet" }],
   "/api/ai/swing/scorecard": [200, { trades: [], total: null, benchmark_total: null, stopped: 0 }],
+  "/api/live/status": [
+    200,
+    { running: false, reason: "off: no Upstox token", market_open: false, last_poll: null, last_error: null, watching: 0 },
+  ],
+  "/api/live/book": [
+    200,
+    {
+      lanes: [
+        { name: "Live v2 card (paper)", cash: "100000", equity: "100000", total: 0, fills: 0, positions: [], trades: [] },
+        { name: "Live AI swing (paper)", cash: "100000", equity: "100000", total: 0, fills: 0, positions: [], trades: [] },
+      ],
+    },
+  ],
   "/api/lanes/compare": [
     200,
     {
@@ -303,4 +316,21 @@ test("v3 page says it failed its gate, shows the card, and offers the switch", a
   expect(screen.getByText("stop hit")).toBeInTheDocument();
   expect(screen.getByText("OFF")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Start new buys" })).toBeInTheDocument();
+});
+
+test("live page shows the watch is off, the lanes, and that no orders are placed", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "Live" }));
+  expect(await screen.findByText("off: no Upstox token")).toBeInTheDocument();
+  expect(await screen.findByText("Live v2 card (paper)")).toBeInTheDocument();
+  expect(screen.getByText("Live AI swing (paper)")).toBeInTheDocument();
+  expect(screen.getAllByText("Nothing held yet.")).toHaveLength(2);
+  expect(screen.getByText(/No orders are ever placed/)).toBeInTheDocument();
+});
+
+test("ask AI now button is on the AI picks page and says paper only", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "AI picks" }));
+  expect(await screen.findByRole("button", { name: "Ask AI now" })).toBeInTheDocument();
+  expect(await screen.findByText(/No AI swing plan yet/)).toBeInTheDocument();
 });

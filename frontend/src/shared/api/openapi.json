@@ -319,6 +319,44 @@
         }
       }
     },
+    "/live/status": {
+      "get": {
+        "summary": "Live Status",
+        "description": "Is the live watch running, and what did its last poll do?",
+        "operationId": "live_status_live_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveStatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/live/book": {
+      "get": {
+        "summary": "Live Book",
+        "description": "Both live paper lanes: cash, open positions at the last live price, closed trades.",
+        "operationId": "live_book_live_book_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveBookOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v3/book": {
       "get": {
         "summary": "V3 Book",
@@ -1635,6 +1673,224 @@
           "too_early"
         ],
         "title": "LaneOut"
+      },
+      "LiveBookOut": {
+        "properties": {
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/LiveLaneOut"
+            },
+            "type": "array",
+            "title": "Lanes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lanes"
+        ],
+        "title": "LiveBookOut"
+      },
+      "LiveLaneOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cash": {
+            "type": "string",
+            "title": "Cash"
+          },
+          "equity": {
+            "type": "string",
+            "title": "Equity"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          },
+          "fills": {
+            "type": "integer",
+            "title": "Fills"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/LivePositionOut"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/LiveTradeOut"
+            },
+            "type": "array",
+            "title": "Trades"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "cash",
+          "equity",
+          "total",
+          "fills",
+          "positions",
+          "trades"
+        ],
+        "title": "LiveLaneOut"
+      },
+      "LivePositionOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "entry_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Day"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "last_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Price"
+          },
+          "pnl_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "quantity",
+          "entry_price",
+          "entry_day",
+          "stop_price",
+          "last_price",
+          "pnl_pct"
+        ],
+        "title": "LivePositionOut"
+      },
+      "LiveStatusOut": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "market_open": {
+            "type": "boolean",
+            "title": "Market Open"
+          },
+          "last_poll": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Poll"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "watching": {
+            "type": "integer",
+            "title": "Watching"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "reason",
+          "market_open",
+          "last_poll",
+          "last_error",
+          "watching"
+        ],
+        "title": "LiveStatusOut"
+      },
+      "LiveTradeOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "entry_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Day"
+          },
+          "exit_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Exit Day"
+          },
+          "pnl_pct": {
+            "type": "number",
+            "title": "Pnl Pct"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "entry_day",
+          "exit_day",
+          "pnl_pct",
+          "reason"
+        ],
+        "title": "LiveTradeOut"
       },
       "NewsCheckOut": {
         "properties": {

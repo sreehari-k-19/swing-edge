@@ -1,6 +1,6 @@
 """API response models (Pydantic at the edge only). Money is sent as strings, never floats."""
 
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -362,3 +362,44 @@ class TradeBookOut(BaseModel):
     closed: list[ClosedTradeOut]
     summary: TradeSummaryOut
     fills: list[PaperFillOut]
+
+
+class LiveStatusOut(BaseModel):
+    running: bool
+    reason: str
+    market_open: bool
+    last_poll: datetime | None
+    last_error: str | None
+    watching: int
+
+
+class LivePositionOut(BaseModel):
+    symbol: str
+    quantity: int
+    entry_price: str
+    entry_day: date
+    stop_price: str | None
+    last_price: str | None
+    pnl_pct: float | None  # vs the entry price, before costs
+
+
+class LiveTradeOut(BaseModel):
+    symbol: str
+    entry_day: date
+    exit_day: date
+    pnl_pct: float  # after costs
+    reason: str  # card | stop | hold
+
+
+class LiveLaneOut(BaseModel):
+    name: str
+    cash: str
+    equity: str
+    total: float  # equity vs the starting Rs 1 lakh
+    fills: int
+    positions: list[LivePositionOut]
+    trades: list[LiveTradeOut]
+
+
+class LiveBookOut(BaseModel):
+    lanes: list[LiveLaneOut]
