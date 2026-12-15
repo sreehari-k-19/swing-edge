@@ -4,6 +4,7 @@ Month-end close: `make_card` plans sells/buys. Next trading day: `fill_card` fil
 pending card at that day's real open with full costs. No real orders, ever.
 """
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -22,7 +23,7 @@ from swing_edge.application.ports.repositories import (
 )
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.log import get_logger
-from swing_edge.domain.journal.fills import average_slippage_bps
+from swing_edge.domain.journal.fills import Fill, average_slippage_bps
 from swing_edge.domain.portfolio.gate_c import GateCCheck, gate_c_v2
 from swing_edge.domain.portfolio.momentum import MomentumParams, momentum_scores
 from swing_edge.domain.portfolio.paper_trades import PaperFill, Side
@@ -306,10 +307,40 @@ def paper_report(
     ]
     slippage = average_slippage_bps(pairs)
     months = (end - start).days / 30.44
-    checks = tuple(gate_c_v2(months, paper_ret, bt_ret, slippage))
+    followed = rule_following(paper.cards(), journal.fills())
+    checks = tuple(gate_c_v2(months, paper_ret, bt_ret, slippage, followed, _max_drawdown(curve)))
     return PaperReport(
         start, end, months, paper_ret, bt_ret, bench_ret, slippage, len(pairs), checks
     )
+
+
+def rule_following(cards: Sequence[RebalanceCard], fills: Sequence[Fill]) -> float | None:
+    """Share of card lines matched by a real fill: same stock, side, exact quantity, after the card.
+
+    Missed lines count as failures; fills with no card line count as failures too.
+    None when no real fills are logged (nothing to judge).
+    """
+    if not fills:
+        return None
+    lines = {
+        (card.as_of, c.symbol, side, c.quantity)
+        for card in cards
+        for side, group in (("sell", card.sells), ("buy", card.buys))
+        for c in group
+    }
+    done = {(f.card_date, f.symbol, f.side, f.quantity) for f in fills if f.card_date}
+    matched = len(lines & done)
+    total = len(lines | done) + sum(1 for f in fills if not f.card_date)
+    return matched / total if total else None
+
+
+def _max_drawdown(curve: Mapping[date, Decimal]) -> float:
+    peak, worst = Decimal(0), 0.0
+    for day in sorted(curve):
+        peak = max(peak, curve[day])
+        if peak > 0:
+            worst = max(worst, float(1 - curve[day] / peak))
+    return worst
 
 
 def _period_return(series: pd.Series, start: date, end: date) -> float:

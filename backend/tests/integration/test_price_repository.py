@@ -256,6 +256,17 @@ def test_fundamentals_repository(db_url: str) -> None:
     assert repo.latest_as_of() == date(2026, 1, 12)
 
 
+def test_sector_snapshots_newest_per_symbol(db_url: str) -> None:
+    repo = SqlFundamentalsRepository(make_session_factory(make_engine(db_url)))
+    old = FundamentalsSnapshot("AAA", date(2026, 1, 5), "y", roe_pct=1.0, sector="IT")
+    new = FundamentalsSnapshot("AAA", date(2026, 2, 5), "y", roe_pct=2.0, sector="IT")
+    other = FundamentalsSnapshot("BBB", date(2026, 1, 5), "y", roe_pct=3.0, sector="Energy")
+    repo.upsert_snapshots([old, new, other])
+    assert repo.sector_snapshots("IT", date(2026, 3, 1)) == [new]
+    assert repo.sector_snapshots("IT", date(2026, 1, 20)) == [old]  # no look-ahead
+    assert repo.sector_snapshots("Nope", date(2026, 3, 1)) == []
+
+
 def test_ban_and_surveillance_repositories(db_url: str) -> None:
     sessions = make_session_factory(make_engine(db_url))
     bans, surv = SqlBanRepository(sessions), SqlSurveillanceRepository(sessions)

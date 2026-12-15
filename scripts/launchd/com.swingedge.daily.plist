@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Runs `swing-edge daily` on weekdays at 18:30 local time (set the Mac to IST).
+<!-- Runs `swing-edge daily` at login and on weekdays at 18:30 local time (set the Mac to IST).
      Install (your choice):  make schedule-install    Remove:  make schedule-remove -->
 <plist version="1.0">
 <dict>
@@ -18,6 +18,6 @@
     <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
     <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
   </array>
-  <key>RunAtLoad</key><false/>
+  <key>RunAtLoad</key><true/>  <!-- also at login, for days the Mac was off (user, 2026-12-15) -->
 </dict>
 </plist>

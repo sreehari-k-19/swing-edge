@@ -35,6 +35,8 @@ class LabInputs:
     news_mood: pd.DataFrame | None = None  # date x symbol, 30-day mean FinBERT score
     results_soon: pd.DataFrame | None = None  # date x symbol, results known within 10 days
     pump: pd.DataFrame | None = None  # date x symbol, pump pattern within 20 days (L9)
+    adx: pd.DataFrame | None = None  # date x symbol, ADX 14 (C5)
+    obv_trend: pd.DataFrame | None = None  # date x symbol, 60-day net volume flow (C5)
 
 
 def composite_scores(spec: StrategySpec, inputs: LabInputs, params: MomentumParams) -> pd.DataFrame:
@@ -85,9 +87,19 @@ def _panels(
             if inputs.news_mood is None:
                 raise MissingDataError("news mood panel not loaded (NEWS_MOOD_30D)")
             out[block] = inputs.news_mood.reindex_like(inputs.base.closes)
+        elif block is Block.ADX_14:
+            out[block] = _required(inputs.adx, "ADX_14", inputs)
+        elif block is Block.OBV_TREND_60:
+            out[block] = _required(inputs.obv_trend, "OBV_TREND_60", inputs)
         else:
             out[block] = features[block.value]
     return out
+
+
+def _required(panel: pd.DataFrame | None, name: str, inputs: LabInputs) -> pd.DataFrame:
+    if panel is None:
+        raise MissingDataError(f"{name} panel not loaded (needs high, low and volume bars)")
+    return panel.reindex_like(inputs.base.closes)
 
 
 def _zscore(x: pd.DataFrame, where: pd.DataFrame) -> pd.DataFrame:

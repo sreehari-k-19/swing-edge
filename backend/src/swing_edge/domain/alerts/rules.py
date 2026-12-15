@@ -17,7 +17,7 @@ GAP_LIMIT = Decimal("0.05")  # a buy opening > 5% above its card reference
 CRASH_LIMIT = -0.10  # a holding closing > 10% down in a day
 BUFFER_MARGIN = 5  # alerts plan: warn when a holding is within 5 ranks of the exit (25 of 30)
 EVENT_WINDOW_DAYS = 5  # trading days ahead
-DRAWDOWN_LEVELS = (0.10, 0.15)  # spec: 10% awareness, 15% pause and review
+DRAWDOWN_LEVELS = (0.10, 0.15, 0.20)  # spec: 10% aware, 15% pause; user 2026-12-15: 20% stop
 SUPPRESS_DAYS = 5  # weekdays before the same alert may repeat (unless worse)
 
 
@@ -142,6 +142,12 @@ def drawdown_alert(day: date, curve: Mapping[date, Decimal]) -> list[Alert]:
     if level == 0:
         return []
     if level == len(DRAWDOWN_LEVELS):
+        text = (
+            f"Paper equity is {drawdown:.1%} below its peak. Paper-trading rule: stop and "
+            "review before any new buy (you decide)."
+        )
+        return [Alert(AlertKind.DRAWDOWN, day, None, Urgency.URGENT, text, level)]
+    if level == len(DRAWDOWN_LEVELS) - 1:
         text = (
             f"Paper equity is {drawdown:.1%} below its peak. Spec: pause and review (you decide)."
         )

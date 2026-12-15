@@ -13,6 +13,9 @@ import {
   type FillRow,
   type Health,
   type IndexPoint,
+  type LaneCompare,
+  type Peers,
+  type PortfolioRisk,
   type TradeBook,
   type PaperStatus,
   type Regime,
@@ -37,6 +40,11 @@ export const usePickScorecard = () =>
 export const useAiPlan = () => useQuery({ queryKey: ["ai", "plan"], queryFn: () => getJson<AiPlan>("/ai/plan") });
 export const usePlanScorecard = () =>
   useQuery({ queryKey: ["ai", "plan-score"], queryFn: () => getJson<PlanScorecard>("/ai/plan/scorecard") });
+export const usePeers = () => useQuery({ queryKey: ["ai", "peers"], queryFn: () => getJson<Peers>("/ai/peers") });
+export const usePortfolioRisk = () =>
+  useQuery({ queryKey: ["paper", "risk"], queryFn: () => getJson<PortfolioRisk>("/paper/risk") });
+export const useLaneCompare = () =>
+  useQuery({ queryKey: ["lanes"], queryFn: () => getJson<LaneCompare>("/lanes/compare") });
 export const useFills = () => useQuery({ queryKey: ["fills"], queryFn: () => getJson<FillRow[]>("/journal/fills") });
 
 export function useIndex(name: string, start: string | undefined) {

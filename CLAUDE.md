@@ -12,6 +12,7 @@ Read first, in this order:
 6. `docs/strategy-proposal-v2.md` + ADR 0005: **the live strategy is now monthly momentum (v2)**; the swing setups are research only.
 7. `docs/phase-ai-strategy-lab.md` + ADR 0007: AI strategy lab (research only; the LLM fills a typed spec, never writes code).
 8. ADR 0008: AI pick list. ADR 0009: AI advice notes (A), tested exit/size rules in the lab (B), AI full trade plan within hard limits (C).
+9. `docs/phase-v3-chance-swing.md` + ADR 0011: v3 "trade on chance" swing, research next to v2 (v2 stays live).
    ADR 0008 detail: AI pick list. The AI may choose 5 stocks from the momentum top 40 for a separate, "untested" list tracked on paper; sizing, entry and holding stay fixed formulas.
 
 ## 1. Working the build steps

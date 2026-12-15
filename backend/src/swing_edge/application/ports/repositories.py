@@ -154,6 +154,10 @@ class FundamentalsRepository(Protocol):
         """Date of the most recent snapshot of any symbol."""
         ...
 
+    def sector_snapshots(self, sector: str, day: date) -> list[FundamentalsSnapshot]:
+        """Newest snapshot on or before `day` for each symbol of `sector`."""
+        ...
+
 
 class BanRepository(Protocol):
     def upsert_bans(self, entries: Sequence[BanEntry]) -> int: ...

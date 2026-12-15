@@ -15,6 +15,7 @@ from swing_edge.application.use_cases.paper import (
     paper_report,
     paper_status,
     rebalance_due,
+    rule_following,
 )
 from swing_edge.domain.journal.fills import Fill
 from swing_edge.domain.market.models import INDIA_VIX, NIFTY_50, Candle, IndexBar
@@ -205,7 +206,22 @@ def test_mark_and_report() -> None:
         0.12
     )
     assert report.fills == 1 and report.slippage_bps == pytest.approx(10.0)
-    assert {c.name for c in report.checks} == {"months", "return_gap", "slippage_bps"}
+    assert {c.name for c in report.checks} == {
+        "months", "return_gap", "drawdown", "slippage_bps", "rule_following"
+    }  # fmt: skip
+
+
+def test_rule_following() -> None:
+    card = RebalanceCard(
+        DAYS[0], "bullish", (CardLine("OLD", 10, D(50)),), (CardLine("UP", 100, D(100)),), ()
+    )
+    ok = Fill(DAYS[1], "UP", "buy", 100, D(100), DAYS[0])
+    assert rule_following([card], []) is None
+    assert rule_following([card], [ok]) == pytest.approx(0.5)  # sell missed
+    sell = Fill(DAYS[1], "OLD", "sell", 10, D(50), DAYS[0])
+    assert rule_following([card], [ok, sell]) == 1.0
+    wrong = Fill(DAYS[1], "UP", "buy", 99, D(100), DAYS[0])  # wrong size
+    assert rule_following([card], [wrong, sell]) == pytest.approx(1 / 3)
 
 
 class Journal:

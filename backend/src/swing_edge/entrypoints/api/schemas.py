@@ -16,6 +16,11 @@ class Health(BaseModel):
     jobs: list[JobStep]
 
 
+class RunCheckOut(BaseModel):
+    running: bool
+    last_exit: int | None
+
+
 class RegimeOut(BaseModel):
     day: date | None
     regime: str | None
@@ -52,6 +57,7 @@ class CardOut(BaseModel):
     buys: list[CardLineOut]
     keeps: list[str]
     notes: list[str]
+    late: bool = False  # the first 9:15 open after the card may have passed
 
 
 class EquityPoint(BaseModel):
@@ -103,6 +109,26 @@ class AiCardOut(BaseModel):
     as_of: date
     reasons: list[ReasonOut]
     checks: list[NewsCheckOut]  # shadow mode: these never change the card
+
+
+class PeerMetricOut(BaseModel):
+    label: str
+    value: float
+    median: float  # of the other stocks in the sector
+    peers: int
+    better: bool
+
+
+class PeerViewOut(BaseModel):
+    symbol: str
+    sector: str
+    metrics: list[PeerMetricOut]
+    contradiction: str | None
+
+
+class PeersOut(BaseModel):
+    as_of: date
+    stocks: list[PeerViewOut]
 
 
 class NewsStatusOut(BaseModel):
@@ -192,6 +218,38 @@ class PlanScorecardOut(BaseModel):
     total: float | None
     benchmark_total: float | None
     stopped: int
+
+
+class LaneOut(BaseModel):
+    name: str
+    has_data: bool
+    total: float | None
+    benchmark_total: float | None
+    max_drawdown: float | None
+    trades: int
+    win_rate: float | None
+    days: int
+    too_early: bool  # under about 3 months: do not read a verdict into it
+
+
+class LaneCompareOut(BaseModel):
+    lanes: list[LaneOut]
+
+
+class CorrelatedPairOut(BaseModel):
+    first: str
+    second: str
+    correlation: float
+
+
+class PortfolioRiskOut(BaseModel):
+    as_of: date
+    holdings: int
+    beta: float | None
+    volatility: float | None  # annualised
+    var_95: float | None  # one-day loss fraction
+    cvar_95: float | None
+    pairs: list[CorrelatedPairOut]  # holdings that move almost together
 
 
 class HoldingOut(BaseModel):

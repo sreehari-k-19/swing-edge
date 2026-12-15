@@ -1,25 +1,33 @@
-"""FastAPI app (spec: backend API). Read-only, local only: run with `swing-edge api`.
+"""FastAPI app (spec: backend API). Local only: run with `swing-edge api`.
+
+Read-only except POST /run-check (ADR 0012), which starts the evening job.
 
 Routers only translate: they call use cases and repositories, never trading rules.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.application.use_cases.ai_picks import PickStores, pick_scorecard
 from swing_edge.application.use_cases.ai_plans import plan_scorecard
 from swing_edge.application.use_cases.explain_card import ExplainStores, card_reasons
+from swing_edge.application.use_cases.lane_compare import lane_compare
 from swing_edge.application.use_cases.paper import paper_status
+from swing_edge.application.use_cases.peer_compare import peer_views
+from swing_edge.application.use_cases.portfolio_risk import portfolio_risk
 from swing_edge.application.use_cases.regime_history import regime_history
+from swing_edge.core.clock import IST
 from swing_edge.core.config import Settings
 from swing_edge.domain.market.models import NIFTY_200
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.paper_trades import Side, fill_gap
-from swing_edge.domain.portfolio.rebalance import CardLine
+from swing_edge.domain.portfolio.rebalance import CardLine, open_may_have_passed
 from swing_edge.domain.risk.costs import CostModel
+from swing_edge.entrypoints.api.routers.run_check import add_run_check_routes
 from swing_edge.entrypoints.api.routers.trade_book import add_trade_book_routes
 from swing_edge.entrypoints.api.schemas import (
     AdviceGroupOut,
@@ -30,28 +38,37 @@ from swing_edge.entrypoints.api.schemas import (
     AlertOut,
     CardLineOut,
     CardOut,
+    CorrelatedPairOut,
     EquityPoint,
     FillOut,
     Health,
     IndexPoint,
     JobStep,
+    LaneCompareOut,
+    LaneOut,
     NewsCheckOut,
     NewsStatusOut,
     PaperStatusOut,
+    PeerMetricOut,
+    PeersOut,
+    PeerViewOut,
     PickAdviceOut,
     PickPeriodOut,
     PickScorecardOut,
     PlanLineOut,
     PlanScorecardOut,
     PlanTradeOut,
+    PortfolioRiskOut,
     PositionOut,
     ReasonOut,
     RegimeOut,
 )
+from swing_edge.infrastructure.daily_runner import DailyRunner
 from swing_edge.infrastructure.persistence.db import make_engine, make_session_factory
 from swing_edge.infrastructure.persistence.repositories import (
     SqlAlertLog,
     SqlEventRepository,
+    SqlFundamentalsRepository,
     SqlIndexRepository,
     SqlJobLog,
     SqlJournalRepository,
@@ -65,11 +82,16 @@ from swing_edge.infrastructure.persistence.repositories import (
     SqlUniverseRepository,
 )
 
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
+
 
 def create_app(settings: Settings) -> FastAPI:
     sessions = make_session_factory(make_engine(settings.database_url))
     app = FastAPI(title="Swing Edge", version="0.1.0", docs_url="/docs")
+    # Blocks DNS-rebinding pages from reaching the local API (ADR 0012).
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     _routes(app, sessions)
+    add_run_check_routes(app, DailyRunner(settings.data_dir))
     add_trade_book_routes(
         app,
         SqlPaperRepository(sessions),
@@ -135,6 +157,25 @@ def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
             ],
         )
 
+    @app.get("/paper/risk", response_model=PortfolioRiskOut)
+    def paper_risk() -> PortfolioRiskOut:
+        """Beta, volatility, VaR, CVaR and correlated pairs of the paper holdings (info only)."""
+        risk = portfolio_risk(paper, prices, SqlIndexRepository(sessions), NIFTY_200)
+        if risk is None:
+            raise HTTPException(404, "no paper holdings or no price data")
+        return PortfolioRiskOut(
+            as_of=risk.as_of,
+            holdings=risk.holdings,
+            beta=risk.beta,
+            volatility=risk.volatility,
+            var_95=risk.var_95,
+            cvar_95=risk.cvar_95,
+            pairs=[
+                CorrelatedPairOut(first=p.first, second=p.second, correlation=p.correlation)
+                for p in risk.pairs
+            ],
+        )
+
     @app.get("/paper/card", response_model=CardOut)
     def card() -> CardOut:
         latest = paper.latest_card()
@@ -152,6 +193,7 @@ def _routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
             buys=_lines(c.buys, bought),
             keeps=list(c.keeps),
             notes=list(c.notes),
+            late=open_may_have_passed(c.as_of, datetime.now(IST)),
         )
 
     @app.get("/paper/equity", response_model=list[EquityPoint])
@@ -238,6 +280,37 @@ def _ai_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
             if c.symbol in {line.symbol for line in card.buys}  # not ad-hoc `ai check` runs
         ]
         return AiCardOut(as_of=card.as_of, reasons=cache[card.as_of], checks=checks)
+
+    @app.get("/ai/peers", response_model=PeersOut)
+    def ai_peers() -> PeersOut:
+        """Each bought or kept stock against its sector's median (information only)."""
+        latest = paper.latest_card()
+        if latest is None:
+            raise HTTPException(status_code=404, detail="no card yet")
+        card = latest[0]
+        symbols = {line.symbol for line in card.buys} | set(card.keeps)
+        views = peer_views(symbols, SqlFundamentalsRepository(sessions), card.as_of)
+        return PeersOut(
+            as_of=card.as_of,
+            stocks=[
+                PeerViewOut(
+                    symbol=v.symbol,
+                    sector=v.sector,
+                    contradiction=v.contradiction,
+                    metrics=[
+                        PeerMetricOut(
+                            label=m.label,
+                            value=m.value,
+                            median=m.median,
+                            peers=m.peers,
+                            better=m.better,
+                        )
+                        for m in v.metrics
+                    ],
+                )
+                for v in views
+            ],
+        )
 
     @app.get("/ai/news/status", response_model=NewsStatusOut)
     def news_status() -> NewsStatusOut:
@@ -340,6 +413,27 @@ def _pick_routes(app: FastAPI, sessions: sessionmaker[Session]) -> None:
             total=card.total,
             benchmark_total=card.benchmark_total,
             stopped=card.stopped,
+        )
+
+    @app.get("/lanes/compare", response_model=LaneCompareOut)
+    def lanes_compare() -> LaneCompareOut:
+        """Paper lanes side by side: v2, AI picks, AI full plan (same maths, after costs)."""
+        rows = lane_compare(stores, plans, SqlPaperRepository(sessions), CostModel(), NIFTY_200)
+        return LaneCompareOut(
+            lanes=[
+                LaneOut(
+                    name=r.name,
+                    has_data=r.has_data,
+                    total=r.total,
+                    benchmark_total=r.benchmark_total,
+                    max_drawdown=r.max_drawdown,
+                    trades=r.trades,
+                    win_rate=r.win_rate,
+                    days=r.days,
+                    too_early=r.too_early,
+                )
+                for r in rows
+            ]
         )
 
     @app.get("/ai/picks/scorecard", response_model=PickScorecardOut)

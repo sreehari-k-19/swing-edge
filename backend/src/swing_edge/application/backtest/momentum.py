@@ -54,6 +54,10 @@ class MomentumConfig:
     rebalance_every: int = 1  # rebalance every N month-ends (hold 1-3 months)
     size_mode: str = "equal"  # "equal" | "inverse_vol" (new buys weighted by 1 / 60-day vol)
     extra_weak: frozenset[date] = frozenset()  # L9 market guard: more no-new-buys days
+    # v2.1 study: sector cap, and dividends as a yield of the previous close, per ex-date.
+    sectors: Mapping[str, str] | None = None
+    max_per_sector: int | None = None
+    dividends: Mapping[date, Mapping[str, float]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +135,7 @@ class _MomentumSim:
         peak, braked, brakes = 0.0, False, []
         cut: float | None = None  # brake exposure to apply at the next open
         for day in self.data.days:
+            self._dividends(day)
             if cut is not None:
                 self._scale_down(day, cut)
                 cut = None
@@ -165,6 +170,14 @@ class _MomentumSim:
             self.traded,
             tuple(brakes),
         )
+
+    def _dividends(self, day: date) -> None:
+        """Cash on the ex-date to whoever held at the previous close (tax not modelled)."""
+        for symbol, rate in (self.config.dividends or {}).get(day, {}).items():
+            h = self.held.get(symbol)
+            if h is not None:
+                price = self.last_close.get(symbol, h.entry_price)
+                self.cash += to_decimal(float(price) * rate * h.quantity)
 
     def _brake(
         self, day: date, value: float, peak: float, month_end: bool
@@ -214,6 +227,8 @@ class _MomentumSim:
             self.config.params,
             allow_new=not is_weak_market(regime.value if regime else None)
             and day not in self.config.extra_weak,
+            sectors=self.config.sectors,
+            max_per_sector=self.config.max_per_sector,
         )
 
     def _value(self) -> Decimal:

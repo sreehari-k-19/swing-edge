@@ -8,6 +8,7 @@ from swing_edge.application.backtest.engine import (
     MAX_HOLD_DAYS,
     BacktestConfig,
     BacktestData,
+    EntryMode,
     ExitMode,
     run_backtest,
 )
@@ -183,3 +184,42 @@ def test_trailing_rest_gap_and_max_hold() -> None:
         data(base | hold), BacktestConfig(exit_mode=ExitMode.PARTIAL_TRAIL, max_hold_days=6)
     )
     assert held.trades[0].trade.exit_reason is ExitReason.MANUAL
+
+
+def _stop_entry(path: dict[int, tuple[float, float, float, float]]):  # type: ignore[no-untyped-def]
+    return run_backtest(data(path), BacktestConfig(entry_mode=EntryMode.BUY_STOP))
+
+
+def test_buy_stop_waits_for_a_move_above_the_signal_high() -> None:
+    result = _stop_entry({1: (100.0, 100.5, 99.5, 100.0)})  # never trades above 100.5
+    assert result.trades == () and result.rejections["no_trigger"] == 1
+
+
+def test_buy_stop_fills_at_the_level_not_the_open() -> None:
+    result = _stop_entry({1: (100.0, 101.0, 99.8, 100.6), 3: (104.0, 110.0, 103.0, 109.0)})
+    assert result.trades[0].trade.entry_price == D("100.55")  # signal high 100.5 + one tick
+
+
+def test_buy_stop_gap_up_fills_at_the_open_with_fewer_shares() -> None:
+    result = _stop_entry({1: (101.5, 101.8, 101.0, 101.6), 3: (104.0, 110.0, 103.0, 109.0)})
+    trade = result.trades[0].trade
+    assert trade.entry_price == D("101.5")
+    assert trade.quantity < 1980  # same rupee risk over a wider stop distance
+
+
+def test_buy_stop_still_skips_a_big_gap() -> None:
+    assert _stop_entry({1: (102.5, 103.0, 102.0, 102.6)}).rejections["gap_skip"] == 1
+
+
+def test_buy_stop_that_shrinks_to_zero_shares_does_not_trade() -> None:
+    from dataclasses import replace  # noqa: PLC0415
+
+    from swing_edge.domain.risk.settings import RiskSettings  # noqa: PLC0415
+
+    config = BacktestConfig(
+        capital=D(5_000),  # a one-share card
+        entry_mode=EntryMode.BUY_STOP,
+        risk=replace(RiskSettings(), max_position_pct=D("0.03")),
+    )
+    result = run_backtest(data({1: (101.5, 101.8, 101.0, 101.6)}), config)
+    assert result.trades == ()

@@ -39,6 +39,8 @@ class Block(StrEnum):
     MAXDD_6M = "maxdd_6m"  # worst drop in 6 months (negative)
     BETA_126 = "beta_126"
     NEWS_MOOD_30D = "news_mood_30d"  # mean FinBERT score of filings, 30 days
+    ADX_14 = "adx_14"  # trend strength 0-100 (not direction); C5
+    OBV_TREND_60 = "obv_trend_60"  # net volume flow over 60 days, -1 to +1; C5
 
 
 class Filter(StrEnum):

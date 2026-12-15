@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/paper/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Paper Risk
+         * @description Beta, volatility, VaR, CVaR and correlated pairs of the paper holdings (info only).
+         */
+        get: operations["paper_risk_paper_risk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/paper/card": {
         parameters: {
             query?: never;
@@ -146,6 +166,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/run-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** State */
+        get: operations["state_run_check_get"];
+        put?: never;
+        /**
+         * Run
+         * @description The custom header stops other web pages from triggering it (no CORS is allowed).
+         */
+        post: operations["run_run_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/paper/book": {
         parameters: {
             query?: never;
@@ -198,6 +239,26 @@ export interface paths {
          * @description Why the latest card holds what it holds, plus the AI news check (shadow mode).
          */
         get: operations["ai_card_ai_card_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/peers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Peers
+         * @description Each bought or kept stock against its sector's median (information only).
+         */
+        get: operations["ai_peers_ai_peers_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -275,6 +336,26 @@ export interface paths {
          * @description Paper scorecard of every AI full plan vs Nifty 200 (after costs).
          */
         get: operations["ai_plan_scorecard_ai_plan_scorecard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lanes/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lanes Compare
+         * @description Paper lanes side by side: v2, AI picks, AI full plan (same maths, after costs).
+         */
+        get: operations["lanes_compare_lanes_compare_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -426,6 +507,11 @@ export interface components {
             keeps: string[];
             /** Notes */
             notes: string[];
+            /**
+             * Late
+             * @default false
+             */
+            late: boolean;
         };
         /** ClosedTradeOut */
         ClosedTradeOut: {
@@ -457,6 +543,15 @@ export interface components {
             pnl_pct: number;
             /** Won */
             won: boolean;
+        };
+        /** CorrelatedPairOut */
+        CorrelatedPairOut: {
+            /** First */
+            first: string;
+            /** Second */
+            second: string;
+            /** Correlation */
+            correlation: number;
         };
         /** EquityPoint */
         EquityPoint: {
@@ -545,6 +640,32 @@ export interface components {
             /** Started At */
             started_at: string;
         };
+        /** LaneCompareOut */
+        LaneCompareOut: {
+            /** Lanes */
+            lanes: components["schemas"]["LaneOut"][];
+        };
+        /** LaneOut */
+        LaneOut: {
+            /** Name */
+            name: string;
+            /** Has Data */
+            has_data: boolean;
+            /** Total */
+            total: number | null;
+            /** Benchmark Total */
+            benchmark_total: number | null;
+            /** Max Drawdown */
+            max_drawdown: number | null;
+            /** Trades */
+            trades: number;
+            /** Win Rate */
+            win_rate: number | null;
+            /** Days */
+            days: number;
+            /** Too Early */
+            too_early: boolean;
+        };
         /** NewsCheckOut */
         NewsCheckOut: {
             /** Symbol */
@@ -615,6 +736,40 @@ export interface components {
             return_pct: number;
             /** Positions */
             positions: components["schemas"]["PositionOut"][];
+        };
+        /** PeerMetricOut */
+        PeerMetricOut: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: number;
+            /** Median */
+            median: number;
+            /** Peers */
+            peers: number;
+            /** Better */
+            better: boolean;
+        };
+        /** PeerViewOut */
+        PeerViewOut: {
+            /** Symbol */
+            symbol: string;
+            /** Sector */
+            sector: string;
+            /** Metrics */
+            metrics: components["schemas"]["PeerMetricOut"][];
+            /** Contradiction */
+            contradiction: string | null;
+        };
+        /** PeersOut */
+        PeersOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Stocks */
+            stocks: components["schemas"]["PeerViewOut"][];
         };
         /** PickAdviceOut */
         PickAdviceOut: {
@@ -713,6 +868,26 @@ export interface components {
             /** Ret */
             ret: number;
         };
+        /** PortfolioRiskOut */
+        PortfolioRiskOut: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Holdings */
+            holdings: number;
+            /** Beta */
+            beta: number | null;
+            /** Volatility */
+            volatility: number | null;
+            /** Var 95 */
+            var_95: number | null;
+            /** Cvar 95 */
+            cvar_95: number | null;
+            /** Pairs */
+            pairs: components["schemas"]["CorrelatedPairOut"][];
+        };
         /** PositionOut */
         PositionOut: {
             /** Symbol */
@@ -737,6 +912,13 @@ export interface components {
             day: string | null;
             /** Regime */
             regime: string | null;
+        };
+        /** RunCheckOut */
+        RunCheckOut: {
+            /** Running */
+            running: boolean;
+            /** Last Exit */
+            last_exit: number | null;
         };
         /** TradeBookOut */
         TradeBookOut: {
@@ -872,6 +1054,26 @@ export interface operations {
             };
         };
     };
+    paper_risk_paper_risk_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioRiskOut"];
+                };
+            };
+        };
+    };
     card_paper_card_get: {
         parameters: {
             query?: never;
@@ -997,6 +1199,57 @@ export interface operations {
             };
         };
     };
+    state_run_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCheckOut"];
+                };
+            };
+        };
+    };
+    run_run_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-swing-edge"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     paper_view_paper_book_get: {
         parameters: {
             query?: never;
@@ -1053,6 +1306,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiCardOut"];
+                };
+            };
+        };
+    };
+    ai_peers_ai_peers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeersOut"];
                 };
             };
         };
@@ -1133,6 +1406,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanScorecardOut"];
+                };
+            };
+        };
+    };
+    lanes_compare_lanes_compare_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaneCompareOut"];
                 };
             };
         };

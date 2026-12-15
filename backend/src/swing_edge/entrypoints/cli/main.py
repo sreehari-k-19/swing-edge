@@ -12,7 +12,12 @@ import pandas as pd
 import typer
 from sqlalchemy.orm import Session, sessionmaker
 
-from swing_edge.application.backtest.engine import BacktestConfig, BacktestData, run_backtest
+from swing_edge.application.backtest.engine import (
+    BacktestConfig,
+    BacktestData,
+    EntryMode,
+    run_backtest,
+)
 from swing_edge.application.backtest.momentum import MomentumConfig, run_momentum
 from swing_edge.application.backtest.momentum_validation import (
     config_walk_forward,
@@ -107,12 +112,15 @@ from swing_edge.domain.signals.rs_leader import DEFAULT_RS
 from swing_edge.domain.signals.setups import SetupParams
 from swing_edge.domain.signals.trend_pullback import DEFAULT_PARAMS
 from swing_edge.entrypoints.api.app import create_app
+from swing_edge.entrypoints.cli.chance import chance_app
 from swing_edge.entrypoints.cli.lab import lab_app
+from swing_edge.entrypoints.cli.v21 import v1_guard_report, v21_report
 from swing_edge.entrypoints.jobs.analysts import build_analysts, build_pickers, build_planners
 from swing_edge.entrypoints.jobs.daily import run_daily
 from swing_edge.entrypoints.upstox_wiring import backup_close_source, live_price_source
 from swing_edge.infrastructure.ai.finbert import FinbertScorer
 from swing_edge.infrastructure.ai.lightgbm_ranker import LightGbmRanker
+from swing_edge.infrastructure.job_lock import job_lock
 from swing_edge.infrastructure.market_data import yfinance_fundamentals, yfinance_splits
 from swing_edge.infrastructure.market_data.http import ArchiveClient
 from swing_edge.infrastructure.market_data.manual_actions import (
@@ -173,6 +181,9 @@ app.add_typer(signals_app, name="signals")
 backtest_app = typer.Typer(help="Backtest commands.", no_args_is_help=True)
 app.add_typer(backtest_app, name="backtest")
 app.add_typer(lab_app, name="lab")
+app.add_typer(chance_app, name="chance")
+app.command("v21")(v21_report)
+app.command("v1-guard")(v1_guard_report)
 ai_app = typer.Typer(
     help="Phase 2 AI tools (optional `ai` group: make setup-ai).", no_args_is_help=True
 )
@@ -841,6 +852,9 @@ def backtest_run(
         int, typer.Option(min=10_000, help="Starting capital in rupees.")
     ] = 1_000_000,
     setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
+    entry: Annotated[EntryMode, typer.Option(help="open, or buy_stop (above the signal high).")] = (
+        EntryMode.OPEN
+    ),
 ) -> None:
     """Run the backtest for one setup. Results are trusted only after Gate A has passed."""
     settings = get_settings()
@@ -853,7 +867,7 @@ def backtest_run(
         SqlBanRepository(sessions),
     )
     data = prepare_backtest_data(stores, start.date(), end.date(), _setup_params(setup))
-    result = run_backtest(data, BacktestConfig(capital=Decimal(capital)))
+    result = run_backtest(data, BacktestConfig(capital=Decimal(capital), entry_mode=entry))
     review = settings.data_dir / "review"
     write_trades(review / "backtest_trades.csv", result.trades)
     write_equity(review / "backtest_equity.csv", result.equity)
@@ -913,11 +927,14 @@ def backtest_walk_forward(
     start: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="First day, YYYY-MM-DD.")],
     end: Annotated[datetime, typer.Option(formats=[DATE_FMT], help="Last day, YYYY-MM-DD.")],
     setup: Annotated[SetupChoice, typer.Option(help="Setup to test.")] = SetupChoice.PULLBACK,
+    entry: Annotated[EntryMode, typer.Option(help="open, or buy_stop (above the signal high).")] = (
+        EntryMode.OPEN
+    ),
 ) -> None:
     """Walk-forward test (train 3 years, test 1, roll); prints out-of-sample Gate B checks."""
     data = _backtest_data(start, end, setup)
     variants = stability_variants(_setup_params(setup))
-    result = walk_forward(data, BacktestConfig(), variants)
+    result = walk_forward(data, BacktestConfig(entry_mode=entry), variants)
     for w in result.windows:
         typer.echo(
             f"train {w.train[0]}..{w.train[1]} -> {w.chosen:22s} | test {w.test[0].year}: "
@@ -971,6 +988,14 @@ def backtest_study(
 def daily() -> None:
     """Evening data job: load, adjust, universe, events, surveillance, validate. Exit 1 on stop."""
     settings, clock = get_settings(), SystemClock()
+    with job_lock(settings.data_dir / "daily.lock") as mine:
+        if not mine:
+            typer.echo("A daily run is already going: nothing to do.")
+            return
+        _daily(settings, clock)
+
+
+def _daily(settings: Settings, clock: SystemClock) -> None:
     result, messages = run_daily(settings, clock)
     for step in result.steps:
         typer.echo(f"{step.status.upper():8s} {step.name:13s} {step.summary}")

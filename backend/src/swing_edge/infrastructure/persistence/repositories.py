@@ -481,6 +481,28 @@ class SqlFundamentalsRepository:
         with self._sessions() as session:
             return session.scalar(select(func.max(FundamentalsRow.as_of)))
 
+    def sectors(self) -> dict[str, str]:
+        """Newest known sector per symbol (for the sector cap; unknown symbols are absent)."""
+        t = FundamentalsRow
+        query = select(t.symbol, t.sector).where(t.sector.is_not(None)).order_by(t.as_of)
+        with self._sessions() as session:
+            return {row.symbol: str(row.sector) for row in session.execute(query)}
+
+    def sector_snapshots(self, sector: str, day: date) -> list[FundamentalsSnapshot]:
+        t = FundamentalsRow
+        query = select(t).where(t.sector == sector, t.as_of <= day).order_by(t.as_of)
+        with self._sessions() as session:
+            newest = {row.symbol: row for row in session.scalars(query)}  # later rows win
+        return [
+            FundamentalsSnapshot(
+                symbol=row.symbol,
+                as_of=row.as_of,
+                source=row.source,
+                **{f: getattr(row, f) for f in _SNAPSHOT_FIELDS},
+            )
+            for row in newest.values()
+        ]
+
     def latest_known(self, symbol: str, day: date) -> FundamentalsSnapshot | None:
         t = FundamentalsRow
         query = (
