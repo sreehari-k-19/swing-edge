@@ -100,6 +100,7 @@ def _holding(h: Holding) -> HoldingOut:
         pnl_pct=h.pnl_pct,
         weight=h.weight,
         days_held=h.days_held,
+        cost=str(h.buy_price * h.quantity),
     )
 
 
@@ -116,6 +117,7 @@ def _trade(t: ClosedTrade) -> ClosedTradeOut:
         pnl=str(t.pnl),
         pnl_pct=t.pnl_pct,
         won=t.won,
+        cost=str(t.buy_price * t.quantity),
     )
 
 

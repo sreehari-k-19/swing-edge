@@ -24,6 +24,7 @@ from swing_edge.core.log import get_logger
 from swing_edge.domain.ai.news_check import prompt_hash
 from swing_edge.domain.ai.picks import (
     N_PICKS,
+    PICK_EXIT,
     POOL_SIZE,
     AdviceGroup,
     AiPickList,
@@ -150,7 +151,12 @@ def pick_scorecard(stores: PickStores, costs: CostModel, benchmark: str) -> Pick
     opens, closes = _panels(stores.prices, symbols, first, last)
     entries = [(pl.as_of, tuple(p.symbol for p in pl.picks)) for pl in lists]
     periods, equity = scorecard(
-        entries, opens, closes, days, round_trip_cost=round_trip_rate(costs)
+        entries,
+        opens,
+        closes,
+        days,
+        round_trip_cost=round_trip_rate(costs),
+        exit_rule=PICK_EXIT,
     )
     bars = stores.indices.get_bars(benchmark, first, last)
     index = pd.Series([b.close for b in bars], index=[b.trade_date for b in bars], dtype=float)

@@ -47,10 +47,10 @@ def test_make_plan_fallback_and_reuse() -> None:
 
 def test_scorecard_on_saved_plans() -> None:
     st, plans = pick_stores(), Plans()
-    for day in (DAYS[-90], DAYS[-60]):
+    for day in (DAYS[-90], DAYS[-86]):  # a week apart: the second plan finds A held
         make_plan(day, st, plans, [Planner("ollama", True)], P)
     card = plan_scorecard(st, plans, CostModel(), NIFTY_50)
-    assert [t.symbol for t in card.trades] == ["UP"]  # held 2 months, not bought twice
+    assert [t.symbol for t in card.trades] == ["UP"]  # held 2 weeks, not bought twice
     assert card.total is not None and card.total > 0  # UP rises steadily
     assert card.stopped == 0 and card.benchmark_total is not None
     empty = plan_scorecard(pick_stores(), Plans(), CostModel(), NIFTY_50)

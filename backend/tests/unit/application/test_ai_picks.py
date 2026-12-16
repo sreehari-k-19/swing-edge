@@ -78,10 +78,11 @@ def test_fallback_save_and_reuse() -> None:
 
 def test_scorecard_from_saved_lists() -> None:
     st = pick_stores()
-    for day in (DAYS[-80], DAYS[-40]):
+    for day in (DAYS[-80], DAYS[-8]):  # the second list is younger than the 3 week hold
         make_pick_list(day, st, [Picker("ollama", ["UP", "MID"])], P)
     card = pick_scorecard(st, CostModel(), NIFTY_50)
     assert len(card.periods) == 2 and card.periods[-1].is_open
+    assert card.periods[0].legs[0].reason in {"hold", "target", "stop"}  # sold on the fixed rule
     assert card.periods[0].ret > 0  # rising stocks beat costs
     assert card.equity.iloc[-1] > 1 and card.benchmark.iloc[0] == 1.0
     assert 0.002 < round_trip_rate(CostModel()) < 0.006

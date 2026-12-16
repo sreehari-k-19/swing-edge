@@ -101,6 +101,7 @@ def _out(book: ChanceBook) -> ChanceBookOut:
                 days_held=h.days_held,
                 last_close=str(h.last_close),
                 pnl=str((h.last_close - h.entry_price) * h.quantity),
+                cost=str(h.entry_price * h.quantity),
             )
             for h in book.holdings
         ],
@@ -121,6 +122,10 @@ def _out(book: ChanceBook) -> ChanceBookOut:
                 exit_kind=t.exit_kind.value,
                 pnl=str(t.pnl),
                 r_multiple=float(t.r_multiple),
+                quantity=t.quantity,
+                entry_price=str(t.entry_price),
+                exit_price=str(t.exit_price),
+                cost=str(t.entry_price * t.quantity),
             )
             for t in reversed(book.trades)
         ],

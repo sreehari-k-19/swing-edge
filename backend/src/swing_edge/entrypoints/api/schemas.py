@@ -171,6 +171,22 @@ class AiPickListOut(BaseModel):
     picks: list[AiPickOut]
 
 
+class PickStockOut(BaseModel):
+    symbol: str
+    buy_price: str  # simulated fill at the next open
+    sell_price: str  # next list's open, or the latest close while held
+    ret: float  # before costs
+    weight: float  # equal share of the list's money
+    example_shares: int  # shares if the money were example_capital (reading aid only)
+    example_amount: str  # shares x buy price
+    exit_day: date  # day of the sale, or the latest day while held
+    exit_reason: str  # stop | target | hold | next list | delisted | held
+    held: bool
+    stop_price: str  # fixed formula stop (ADR 0016 amendment); the AI sets none
+    target_price: str  # buy price + 2 x the stop distance
+    hold_until: date  # buy day + 3 weeks
+
+
 class PickPeriodOut(BaseModel):
     as_of: date
     fill_day: date
@@ -178,6 +194,7 @@ class PickPeriodOut(BaseModel):
     symbols: list[str]
     ret: float
     is_open: bool
+    stocks: list[PickStockOut]
 
 
 class PickScorecardOut(BaseModel):
@@ -185,6 +202,7 @@ class PickScorecardOut(BaseModel):
     ai_total: float | None
     benchmark_total: float | None  # Nifty 200 over the same span
     advice: list[AdviceGroupOut]
+    example_capital: str
 
 
 class PlanLineOut(BaseModel):
@@ -192,7 +210,7 @@ class PlanLineOut(BaseModel):
     entry: str  # next_open | skip
     weight: float
     stop_pct: float | None
-    hold_months: int | None
+    hold_weeks: int | None
     why: str
 
 
@@ -209,8 +227,16 @@ class PlanTradeOut(BaseModel):
     weight: float
     entry_day: date
     exit_day: date
-    reason: str  # hold | stop | open
+    reason: str  # hold | stop | target | open
     ret: float
+    entry_price: str  # simulated fill at the next open
+    exit_price: str  # sell price, or the latest close while open
+    stop_price: str | None  # fixed stop level set at the fill
+    target_price: str | None  # profit target by formula (buy + 2 x the stop distance)
+    hold_weeks: int  # the AI's hold time
+    example_shares: int  # shares if the money were example_capital (reading aid only)
+    example_amount: str  # shares x buy price
+    hold_until: date  # earliest planned sale by the hold rule (entry + hold months)
 
 
 class PlanScorecardOut(BaseModel):
@@ -218,6 +244,8 @@ class PlanScorecardOut(BaseModel):
     total: float | None
     benchmark_total: float | None
     stopped: int
+    target_hits: int
+    example_capital: str
 
 
 class LaneOut(BaseModel):
@@ -262,6 +290,7 @@ class ChanceHoldingOut(BaseModel):
     days_held: int
     last_close: str
     pnl: str  # before the sell costs
+    cost: str  # shares x entry price
 
 
 class ChanceOrderOut(BaseModel):
@@ -278,6 +307,10 @@ class ChanceTradeOut(BaseModel):
     exit_kind: str
     pnl: str  # after costs
     r_multiple: float
+    quantity: int
+    entry_price: str
+    exit_price: str
+    cost: str  # shares x entry price
 
 
 class ChanceBookOut(BaseModel):
@@ -308,6 +341,7 @@ class HoldingOut(BaseModel):
     pnl_pct: float
     weight: float
     days_held: int
+    cost: str  # shares x buy price, before costs
 
 
 class ClosedTradeOut(BaseModel):
@@ -322,6 +356,7 @@ class ClosedTradeOut(BaseModel):
     pnl: str  # after buy and sell costs
     pnl_pct: float
     won: bool
+    cost: str  # shares x buy price, before costs
 
 
 class PaperFillOut(BaseModel):
@@ -379,8 +414,11 @@ class LivePositionOut(BaseModel):
     entry_price: str
     entry_day: date
     stop_price: str | None
+    target_price: str | None  # profit target by formula (ADR 0016)
     last_price: str | None
     pnl_pct: float | None  # vs the entry price, before costs
+    cost: str  # shares x entry price
+    entry_at: datetime | None  # when the live watcher filled it (UTC)
 
 
 class LiveTradeOut(BaseModel):
@@ -389,6 +427,12 @@ class LiveTradeOut(BaseModel):
     exit_day: date
     pnl_pct: float  # after costs
     reason: str  # card | stop | hold
+    quantity: int
+    entry_price: str
+    exit_price: str
+    cost: str  # shares x entry price
+    entry_at: datetime | None
+    exit_at: datetime | None
 
 
 class LiveLaneOut(BaseModel):

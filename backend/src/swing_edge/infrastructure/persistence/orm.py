@@ -380,7 +380,8 @@ class LivePaperFillRow(Base):
     costs: Mapped[Decimal] = mapped_column(Money)
     reason: Mapped[str] = mapped_column(String(8))
     stop_price: Mapped[Decimal | None] = mapped_column(Money)
-    hold_months: Mapped[int | None] = mapped_column(Integer)
+    hold_weeks: Mapped[int | None] = mapped_column(Integer)
+    target_price: Mapped[Decimal | None] = mapped_column(Money)
 
 
 class AiVetoRow(Base):

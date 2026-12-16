@@ -55,7 +55,7 @@ export function AiSwingSection() {
           )}
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
-          Limits: weight 5–30%, stop 10–25% below the buy price, hold 1–3 months, at most 5 open, no re-buy for 30 days
+          Limits: weight 5–30%, stop 10–25% below the buy price, hold 2–3 weeks, a profit target at 2× the stop distance above the buy (by formula), at most 5 open, no re-buy for 30 days
           after a stop-out. The AI never sets a price target or places an order. Not tested on history. Check every line
           yourself.
         </p>

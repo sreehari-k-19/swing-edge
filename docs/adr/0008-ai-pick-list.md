@@ -37,3 +37,7 @@ backtested honestly: the models were trained on data up to about 2025 and may al
   is that the AI may choose stocks for this separate, untested list.
 - Most likely outcome: picks close to momentum v2, possibly worse after hype. The scorecard
   will show it.
+
+## Amendment 2026-12-16 (ADR 0016)
+
+Picks are no longer held to the next list. Code sells each pick on a fixed rule: stop 15% below the buy, target +30% (2 x the stop distance), or after 3 weeks, at the next open. The AI still picks only the stocks and sets none of these numbers.

@@ -33,3 +33,8 @@ def live_buy_ok(ref_price: Decimal, live: Decimal) -> bool:
 
 def stop_hit(stop_price: Decimal | None, live: Decimal) -> bool:
     return stop_price is not None and live > 0 and live <= stop_price
+
+
+def target_hit(target_price: Decimal | None, live: Decimal) -> bool:
+    """The live price has reached the profit target (ADR 0016)."""
+    return target_price is not None and live > 0 and live >= target_price

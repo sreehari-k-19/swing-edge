@@ -27,3 +27,7 @@ A new paper lane `ai_swing`, separate from v2, the AI picks, the AI full plan an
 ## Amendment 2026-12-15: live move in the facts
 
 When "Ask AI now" is pressed in market hours and the Upstox token is set, each stock's line also carries `live today +x% vs last close` (live price from the read-only LTP API against the last loaded close). It is a fact for the AI to read, not a rule: the AI sets nothing new, all limits are unchanged, and a dead price source just means the old prompt without that field. Outside market hours, or without a token, the prompt is unchanged. Not backtestable, so the lane stays untested.
+
+## Amendment 2026-12-16
+
+The hold is now 2 to 3 weeks and the lane carries a formula profit target (fill + 2 x the stop distance): see ADR 0016.

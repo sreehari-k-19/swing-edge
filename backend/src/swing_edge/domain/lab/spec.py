@@ -24,7 +24,9 @@ MAX_NAME = 60
 MAX_IDEA = 500
 # ADR 0009 option B: fixed-formula exit and size rules
 MIN_STOP_PCT, MAX_STOP_PCT = 0.10, 0.30
+MIN_TARGET_PCT, MAX_TARGET_PCT = 0.10, 0.80  # ADR 0016 research: take profit above the buy
 MIN_HOLD_MONTHS, MAX_HOLD_MONTHS = 1, 3
+MIN_REBALANCE_DAYS, MAX_REBALANCE_DAYS = 5, 30  # ADR 0016 research: trading days
 
 
 class Block(StrEnum):
@@ -103,7 +105,9 @@ class StrategySpec:
     top_n: int = TOP_N
     buffer_rank: int = BUFFER_RANK
     stop_pct: float | None = None  # trailing stop below the high since buying
+    target_pct: float | None = None  # sell after a close this far above the buy (research)
     hold_months: int = 1  # rebalance every N month-ends
+    rebalance_days: int | None = None  # research: rebalance every N trading days instead
     size_mode: SizeMode = SizeMode.EQUAL
     market_guard: MarketGuard = MarketGuard.NONE
 
@@ -124,8 +128,17 @@ class StrategySpec:
             raise InvalidModelError(
                 f"stop_pct {self.stop_pct} outside {MIN_STOP_PCT}-{MAX_STOP_PCT}"
             )
+        if self.target_pct is not None and not MIN_TARGET_PCT <= self.target_pct <= MAX_TARGET_PCT:
+            raise InvalidModelError(
+                f"target_pct {self.target_pct} outside {MIN_TARGET_PCT}-{MAX_TARGET_PCT}"
+            )
         if not MIN_HOLD_MONTHS <= self.hold_months <= MAX_HOLD_MONTHS:
             raise InvalidModelError(f"hold_months {self.hold_months} outside 1-3")
+        days = self.rebalance_days
+        if days is not None and not MIN_REBALANCE_DAYS <= days <= MAX_REBALANCE_DAYS:
+            raise InvalidModelError(
+                f"rebalance_days {days} outside {MIN_REBALANCE_DAYS}-{MAX_REBALANCE_DAYS}"
+            )
         self._check_scoring()
 
     def _check_scoring(self) -> None:
@@ -185,8 +198,12 @@ def _rules_dict(spec: StrategySpec) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if spec.stop_pct is not None:
         out["stop_pct"] = spec.stop_pct
+    if spec.target_pct is not None:
+        out["target_pct"] = spec.target_pct
     if spec.hold_months != MIN_HOLD_MONTHS:
         out["hold_months"] = spec.hold_months
+    if spec.rebalance_days is not None:
+        out["rebalance_days"] = spec.rebalance_days
     if spec.size_mode is not SizeMode.EQUAL:
         out["size_mode"] = spec.size_mode.value
     if spec.market_guard is not MarketGuard.NONE:
@@ -209,7 +226,11 @@ def spec_from_dict(data: dict[str, Any]) -> StrategySpec:
             top_n=int(data.get("top_n", TOP_N)),
             buffer_rank=int(data.get("buffer_rank", BUFFER_RANK)),
             stop_pct=float(data["stop_pct"]) if data.get("stop_pct") is not None else None,
+            target_pct=float(data["target_pct"]) if data.get("target_pct") is not None else None,
             hold_months=int(data.get("hold_months", MIN_HOLD_MONTHS)),
+            rebalance_days=(
+                int(data["rebalance_days"]) if data.get("rebalance_days") is not None else None
+            ),
             size_mode=SizeMode(data.get("size_mode", SizeMode.EQUAL.value)),
             market_guard=MarketGuard(data.get("market_guard", MarketGuard.NONE.value)),
         )

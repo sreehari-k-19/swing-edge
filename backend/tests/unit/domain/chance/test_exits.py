@@ -10,7 +10,7 @@ from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.chance.exits import ChanceExit, ExitRule, exit_levels, exit_on_bar
 
 D = Decimal
-RULE = ExitRule(stop_pct=D("0.10"), goal_r=D("2"), max_days=20)
+RULE = ExitRule(stop_pct=D("0.10"), goal_r=D("2"), max_days=15)
 
 
 def test_levels_from_entry() -> None:
@@ -23,13 +23,14 @@ def test_levels_from_entry() -> None:
     [
         {"stop_pct": D("0.07")},
         {"stop_pct": D("0.16")},
-        {"goal_r": D("0.5")},
-        {"max_days": 2},
-        {"max_days": 61},
+        {"goal_r": D("1.9")},
+        {"goal_r": D("2.1")},
+        {"max_days": 9},
+        {"max_days": 16},
     ],
 )
 def test_rule_bounds(kwargs: dict[str, object]) -> None:
-    base: dict[str, object] = {"stop_pct": D("0.10"), "goal_r": D("2"), "max_days": 20}
+    base: dict[str, object] = {"stop_pct": D("0.10"), "goal_r": D("2"), "max_days": 15}
     with pytest.raises(InvalidModelError):
         ExitRule(**(base | kwargs))  # type: ignore[arg-type]
 
@@ -56,18 +57,18 @@ def test_target_hit() -> None:
 
 def test_time_stop_sells_at_open_after_max_days() -> None:
     lv = exit_levels(D("100"), RULE)
-    assert exit_on_bar(D("101"), D("103"), D("99"), lv, days_held=19, rule=RULE) is None
-    hit = exit_on_bar(D("101"), D("103"), D("99"), lv, days_held=20, rule=RULE)
+    assert exit_on_bar(D("101"), D("103"), D("99"), lv, days_held=14, rule=RULE) is None
+    hit = exit_on_bar(D("101"), D("103"), D("99"), lv, days_held=15, rule=RULE)
     assert hit == (ChanceExit.TIME, D("101"))
 
 
 @given(
     entry=st.decimals(D("10"), D("10000"), places=2),
     pct=st.decimals(D("0.08"), D("0.15"), places=3),
-    r=st.decimals(D("1"), D("5"), places=1),
+    r=st.just(D("2")),
 )
 def test_levels_props(entry: Decimal, pct: Decimal, r: Decimal) -> None:
-    rule = ExitRule(stop_pct=pct, goal_r=r, max_days=20)
+    rule = ExitRule(stop_pct=pct, goal_r=r, max_days=15)
     lv = exit_levels(entry, rule)
     assert lv.stop < entry < lv.target
     assert entry - lv.stop <= entry * D("0.15") + D("0.01")

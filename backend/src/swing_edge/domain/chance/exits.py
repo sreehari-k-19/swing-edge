@@ -15,8 +15,10 @@ from swing_edge.domain.risk.money import to_rupees
 
 # ADR 0011 (user, 2026-12-15): v3 may test stops of 8-15% below entry; v3 only.
 MIN_STOP_PCT, MAX_STOP_PCT = Decimal("0.08"), Decimal("0.15")
-MIN_GOAL_R, MAX_GOAL_R = Decimal("1"), Decimal("5")
-MIN_HOLD_DAYS, MAX_HOLD_DAYS = 3, 60
+# ADR 0016 (user, 2026-12-16): every trade has a 2R profit target and a 2-3 week hold
+# (10-15 trading days). Was goal 1-5R and 3-60 days.
+MIN_GOAL_R, MAX_GOAL_R = Decimal("2"), Decimal("2")
+MIN_HOLD_DAYS, MAX_HOLD_DAYS = 10, 15
 # ASSUMPTION: after 10 trading days without a bar, sell at the last close (v2 also sells a
 # vanished stock at its last known close).
 STALE_DAYS = 10
@@ -39,9 +41,11 @@ class ExitRule:
         if not MIN_STOP_PCT <= self.stop_pct <= MAX_STOP_PCT:
             raise InvalidModelError(f"stop_pct {self.stop_pct} outside 0.08-0.15 (ADR 0011)")
         if not MIN_GOAL_R <= self.goal_r <= MAX_GOAL_R:
-            raise InvalidModelError(f"goal_r {self.goal_r} outside 1-5")
+            raise InvalidModelError(f"goal_r {self.goal_r} is not 2 (ADR 0016)")
         if not MIN_HOLD_DAYS <= self.max_days <= MAX_HOLD_DAYS:
-            raise InvalidModelError(f"max_days {self.max_days} outside 3-60")
+            raise InvalidModelError(
+                f"max_days {self.max_days} outside 10-15 trading days (ADR 0016)"
+            )
 
 
 @dataclass(frozen=True, slots=True)

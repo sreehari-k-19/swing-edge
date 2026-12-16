@@ -1,6 +1,8 @@
 import { useAiPicks, usePickScorecard } from "../../shared/api/hooks";
 import type { AiPickList, PickScorecard } from "../../shared/api/client";
 import { Panel, QueryState, Stat } from "../../shared/ui/Panel";
+import { makePicks } from "../../shared/api/client";
+import { MakeButton } from "./MakeButton";
 import { AiPlanSection } from "./AiPlanSection";
 import { AiSwingSection } from "./AiSwingSection";
 import { LaneCompareSection } from "./LaneCompareSection";
@@ -78,7 +80,7 @@ function PickCards({ data }: { data: AiPickList }) {
     <>
       <p className="mb-3 text-sm text-[var(--text-secondary)]">
         Picked on {data.as_of} · market {data.regime ?? "unknown"} · model {data.model} · equal weight{" "}
-        {Math.round(data.weight * 100)}% each · buy at the next open, hold to the next list
+        {Math.round(data.weight * 100)}% each · buy at the next open, then a fixed rule sells: stop 15% below, target 30% above, or after 3 weeks
       </p>
       {data.picks.length === 0 ? (
         <p className="text-sm">The model picked nothing this time.</p>
@@ -105,7 +107,7 @@ function PickCards({ data }: { data: AiPickList }) {
 
 function Scorecard({ data }: { data: PickScorecard }) {
   if (data.periods.length === 0) {
-    return <p className="text-sm text-[var(--text-secondary)]">No lists to score yet. The first result shows a month after the first list.</p>;
+    return <p className="text-sm text-[var(--text-secondary)]">No lists to score yet. The first result shows about three weeks after the first list.</p>;
   }
   return (
     <div className="space-y-3">
@@ -117,7 +119,7 @@ function Scorecard({ data }: { data: PickScorecard }) {
         <thead>
           <tr className="text-left text-[var(--text-secondary)]">
             <th className="py-1 pr-3 font-normal">List of</th>
-            <th className="py-1 pr-3 font-normal">Stocks</th>
+            <th className="py-1 pr-3 font-normal">Stocks (buy → sold at or now)</th>
             <th className="py-1 pr-3 text-right font-normal">Return</th>
             <th className="py-1 font-normal">Status</th>
           </tr>
@@ -126,9 +128,13 @@ function Scorecard({ data }: { data: PickScorecard }) {
           {data.periods.map((p) => (
             <tr key={p.as_of} className="border-t border-[var(--grid)]">
               <td className="py-1 pr-3 tabular-nums">{p.as_of}</td>
-              <td className="py-1 pr-3">{p.symbols.join(", ")}</td>
+              <td className="py-1 pr-3">
+                {p.stocks.length === 0
+                  ? p.symbols.join(", ")
+                  : p.stocks.map((x) => `${x.symbol} ${x.buy_price} → ${x.sell_price}${x.held ? "" : ` (${x.exit_reason})`}`).join(", ")}
+              </td>
               <td className="py-1 pr-3 text-right tabular-nums">{pct(p.ret)}</td>
-              <td className="py-1 text-[var(--text-secondary)]">{p.is_open ? "held now" : `sold ${p.exit_day}`}</td>
+              <td className="py-1 text-[var(--text-secondary)]">{p.is_open ? "some still held" : `all sold by ${p.exit_day}`}</td>
             </tr>
           ))}
         </tbody>
@@ -172,13 +178,20 @@ export function AiPicksPage() {
         history; the scorecard below tracks them on paper. AI text can be wrong.
       </div>
       <Panel title="This month's AI picks">
+        <div className="mb-3">
+          <MakeButton
+            label="Make AI picks now"
+            run={makePicks}
+            note="Asks the AI on the latest loaded close. Paper only, untested. Press Run check first for fresh data."
+          />
+        </div>
         {picks.data ? (
           <PickCards data={picks.data} />
         ) : (
           <QueryState
             isLoading={picks.isLoading}
             error={picks.error}
-            empty="No AI pick list yet. It arrives at the month-end, or run: swing-edge ai picks --make"
+            empty="No AI pick list yet. Press Make AI picks now."
           />
         )}
       </Panel>

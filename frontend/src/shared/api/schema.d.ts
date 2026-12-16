@@ -444,6 +444,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/picks/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Picks Make
+         * @description Ask the AI for the pick list now, on the latest loaded day (paper only).
+         */
+        post: operations["picks_make_ai_picks_make_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/plan/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan Make
+         * @description Ask the AI for a full plan now, on the latest loaded day (paper only).
+         */
+        post: operations["plan_make_ai_plan_make_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai/plan": {
         parameters: {
             query?: never;
@@ -704,6 +744,8 @@ export interface components {
             last_close: string;
             /** Pnl */
             pnl: string;
+            /** Cost */
+            cost: string;
         };
         /** ChanceOrderOut */
         ChanceOrderOut: {
@@ -744,6 +786,14 @@ export interface components {
             pnl: string;
             /** R Multiple */
             r_multiple: number;
+            /** Quantity */
+            quantity: number;
+            /** Entry Price */
+            entry_price: string;
+            /** Exit Price */
+            exit_price: string;
+            /** Cost */
+            cost: string;
         };
         /** ClosedTradeOut */
         ClosedTradeOut: {
@@ -775,6 +825,8 @@ export interface components {
             pnl_pct: number;
             /** Won */
             won: boolean;
+            /** Cost */
+            cost: string;
         };
         /** CorrelatedPairOut */
         CorrelatedPairOut: {
@@ -852,6 +904,8 @@ export interface components {
             weight: number;
             /** Days Held */
             days_held: number;
+            /** Cost */
+            cost: string;
         };
         /** IndexPoint */
         IndexPoint: {
@@ -935,10 +989,16 @@ export interface components {
             entry_day: string;
             /** Stop Price */
             stop_price: string | null;
+            /** Target Price */
+            target_price: string | null;
             /** Last Price */
             last_price: string | null;
             /** Pnl Pct */
             pnl_pct: number | null;
+            /** Cost */
+            cost: string;
+            /** Entry At */
+            entry_at: string | null;
         };
         /** LiveStatusOut */
         LiveStatusOut: {
@@ -973,6 +1033,18 @@ export interface components {
             pnl_pct: number;
             /** Reason */
             reason: string;
+            /** Quantity */
+            quantity: number;
+            /** Entry Price */
+            entry_price: string;
+            /** Exit Price */
+            exit_price: string;
+            /** Cost */
+            cost: string;
+            /** Entry At */
+            entry_at: string | null;
+            /** Exit At */
+            exit_at: string | null;
         };
         /** NewsCheckOut */
         NewsCheckOut: {
@@ -1117,6 +1189,8 @@ export interface components {
             ret: number;
             /** Is Open */
             is_open: boolean;
+            /** Stocks */
+            stocks: components["schemas"]["PickStockOut"][];
         };
         /** PickScorecardOut */
         PickScorecardOut: {
@@ -1128,6 +1202,43 @@ export interface components {
             benchmark_total: number | null;
             /** Advice */
             advice: components["schemas"]["AdviceGroupOut"][];
+            /** Example Capital */
+            example_capital: string;
+        };
+        /** PickStockOut */
+        PickStockOut: {
+            /** Symbol */
+            symbol: string;
+            /** Buy Price */
+            buy_price: string;
+            /** Sell Price */
+            sell_price: string;
+            /** Ret */
+            ret: number;
+            /** Weight */
+            weight: number;
+            /** Example Shares */
+            example_shares: number;
+            /** Example Amount */
+            example_amount: string;
+            /**
+             * Exit Day
+             * Format: date
+             */
+            exit_day: string;
+            /** Exit Reason */
+            exit_reason: string;
+            /** Held */
+            held: boolean;
+            /** Stop Price */
+            stop_price: string;
+            /** Target Price */
+            target_price: string;
+            /**
+             * Hold Until
+             * Format: date
+             */
+            hold_until: string;
         };
         /** PlanLineOut */
         PlanLineOut: {
@@ -1139,8 +1250,8 @@ export interface components {
             weight: number;
             /** Stop Pct */
             stop_pct: number | null;
-            /** Hold Months */
-            hold_months: number | null;
+            /** Hold Weeks */
+            hold_weeks: number | null;
             /** Why */
             why: string;
         };
@@ -1154,6 +1265,10 @@ export interface components {
             benchmark_total: number | null;
             /** Stopped */
             stopped: number;
+            /** Target Hits */
+            target_hits: number;
+            /** Example Capital */
+            example_capital: string;
         };
         /** PlanTradeOut */
         PlanTradeOut: {
@@ -1175,6 +1290,25 @@ export interface components {
             reason: string;
             /** Ret */
             ret: number;
+            /** Entry Price */
+            entry_price: string;
+            /** Exit Price */
+            exit_price: string;
+            /** Stop Price */
+            stop_price: string | null;
+            /** Target Price */
+            target_price: string | null;
+            /** Hold Weeks */
+            hold_weeks: number;
+            /** Example Shares */
+            example_shares: number;
+            /** Example Amount */
+            example_amount: string;
+            /**
+             * Hold Until
+             * Format: date
+             */
+            hold_until: string;
         };
         /** PortfolioRiskOut */
         PortfolioRiskOut: {
@@ -1814,6 +1948,68 @@ export interface operations {
         };
     };
     swing_ask_ai_swing_ask_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-swing-edge"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    picks_make_ai_picks_make_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-swing-edge"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiPickListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_make_ai_plan_make_post: {
         parameters: {
             query?: never;
             header?: {

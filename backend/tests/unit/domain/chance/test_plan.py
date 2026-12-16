@@ -13,7 +13,7 @@ from swing_edge.domain.risk.portfolio import OpenPosition, PortfolioState, Rejec
 from swing_edge.domain.risk.settings import RiskSettings
 
 D = Decimal
-RULE = ExitRule(stop_pct=D("0.10"), goal_r=D("2"), max_days=20)
+RULE = ExitRule(stop_pct=D("0.10"), goal_r=D("2"), max_days=15)
 S = RiskSettings()
 COSTS = CostModel()
 
@@ -142,7 +142,7 @@ def test_small_account_blocked_by_spec_cost_filter() -> None:
 def test_never_over_one_percent_or_twenty_percent(
     price: Decimal, capital: Decimal, pct: Decimal
 ) -> None:
-    rule = ExitRule(stop_pct=pct, goal_r=D("2"), max_days=20)
+    rule = ExitRule(stop_pct=pct, goal_r=D("2"), max_days=15)
     plan = plan_chance(
         "A",
         None,

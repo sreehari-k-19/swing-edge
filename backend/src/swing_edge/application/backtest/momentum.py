@@ -51,7 +51,11 @@ class MomentumConfig:
     scores: pd.DataFrame | None = None
     # ADR 0009 option B (lab rules, fixed formulas; defaults = v2 exactly):
     stop_pct: float | None = None  # trailing stop: close this far below the high since buying
+    # ADR 0016 research: sell at the next open after a close this far above the buy price.
+    target_pct: float | None = None
     rebalance_every: int = 1  # rebalance every N month-ends (hold 1-3 months)
+    # ADR 0016 research: rebalance every N trading days instead of at month-ends (2-3 weeks).
+    rebalance_days: int | None = None
     size_mode: str = "equal"  # "equal" | "inverse_vol" (new buys weighted by 1 / 60-day vol)
     extra_weak: frozenset[date] = frozenset()  # L9 market guard: more no-new-buys days
     # v2.1 study: sector cap, and dividends as a yield of the previous close, per ex-date.
@@ -128,7 +132,7 @@ class _MomentumSim:
         self.decided: date | None = None  # the close the pending targets were chosen at
 
     def run(self) -> MomentumResult:
-        rebalance = set(month_ends(self.data.days)[:: self.config.rebalance_every])
+        rebalance = self._rebalance_days()
         equity: dict[date, float] = {}
         pending: list[str] | None = None
         stopped: list[str] = []  # stop breached at yesterday's close: sell at today's open
@@ -170,6 +174,13 @@ class _MomentumSim:
             self.traded,
             tuple(brakes),
         )
+
+    def _rebalance_days(self) -> set[date]:
+        """Month-ends (every N-th), or every N trading days in the research variant."""
+        n = self.config.rebalance_days
+        if n is not None:
+            return set(self.data.days[n - 1 :: n])
+        return set(month_ends(self.data.days)[:: self.config.rebalance_every])
 
     def _dividends(self, day: date) -> None:
         """Cash on the ex-date to whoever held at the previous close (tax not modelled)."""
@@ -236,17 +247,21 @@ class _MomentumSim:
         return self.cash + sum(held, Decimal(0))
 
     def _stop_breaches(self) -> list[str]:
-        """Holdings whose close fell more than `stop_pct` below their high since buying."""
-        if self.config.stop_pct is None:
+        """Holdings to sell at the next open: the close fell more than `stop_pct` below the high
+        since buying, or rose to `target_pct` above the buy price (ADR 0016 research)."""
+        cfg = self.config
+        if cfg.stop_pct is None and cfg.target_pct is None:
             return []
         out = []
-        for s in self.held:
+        for s, holding in self.held.items():
             close = self.last_close.get(s)
             if close is None:
                 continue
             high = max(self.high.get(s, close), close)
             self.high[s] = high
-            if close < high * Decimal(str(1 - self.config.stop_pct)):
+            stop_hit = cfg.stop_pct is not None and close < high * Decimal(str(1 - cfg.stop_pct))
+            target = holding.entry_price * Decimal(str(1 + (cfg.target_pct or 0)))
+            if stop_hit or (cfg.target_pct is not None and close >= target):
                 out.append(s)
         return out
 

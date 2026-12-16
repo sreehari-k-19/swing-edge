@@ -60,8 +60,11 @@ def add_live_routes(app: FastAPI, sessions: sessionmaker[Session], watcher: Live
                             entry_price=str(p.entry_price),
                             entry_day=p.entry_day,
                             stop_price=None if p.stop_price is None else str(p.stop_price),
+                            target_price=None if p.target_price is None else str(p.target_price),
                             last_price=str(prices[s]) if s in prices else None,
                             pnl_pct=float(prices[s] / p.entry_price - 1) if s in prices else None,
+                            cost=str(p.entry_price * p.quantity),
+                            entry_at=p.entry_at,
                         )
                         for s, p in held.items()
                     ],
@@ -72,6 +75,12 @@ def add_live_routes(app: FastAPI, sessions: sessionmaker[Session], watcher: Live
                             exit_day=t.exit_day,
                             pnl_pct=t.pnl_pct,
                             reason=t.reason,
+                            quantity=t.quantity,
+                            entry_price=str(t.entry_price),
+                            exit_price=str(t.exit_price),
+                            cost=str(t.entry_price * t.quantity),
+                            entry_at=t.entry_at,
+                            exit_at=t.exit_at,
                         )
                         for t in closed_trades(fills, lane)
                     ],

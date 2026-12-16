@@ -20,7 +20,8 @@ class LiveFill:
     costs: Decimal
     reason: str  # card | plan | stop | hold
     stop_price: Decimal | None = None
-    hold_months: int | None = None
+    hold_weeks: int | None = None
+    target_price: Decimal | None = None  # profit target by formula (ADR 0016)
 
     @property
     def day(self) -> date:
@@ -34,7 +35,9 @@ class LivePosition:
     entry_price: Decimal
     entry_day: date
     stop_price: Decimal | None
-    hold_months: int | None
+    hold_weeks: int | None
+    entry_at: datetime | None = None  # UTC time of the fill
+    target_price: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,11 @@ class LiveTrade:
     exit_day: date
     pnl_pct: float  # after costs
     reason: str
+    quantity: int = 0
+    entry_price: Decimal = Decimal(0)
+    exit_price: Decimal = Decimal(0)
+    entry_at: datetime | None = None  # UTC times of the two fills
+    exit_at: datetime | None = None
 
 
 def cash(fills: Sequence[LiveFill], lane: str, capital: Decimal) -> Decimal:
@@ -62,7 +70,14 @@ def open_positions(fills: Sequence[LiveFill], lane: str) -> dict[str, LivePositi
     for f in sorted((f for f in fills if f.lane == lane), key=lambda x: x.at):
         if f.side is Side.BUY:
             held[f.symbol] = LivePosition(
-                f.symbol, f.quantity, f.price, f.day, f.stop_price, f.hold_months
+                f.symbol,
+                f.quantity,
+                f.price,
+                f.day,
+                f.stop_price,
+                f.hold_weeks,
+                f.at,
+                f.target_price,
             )
         else:
             held.pop(f.symbol, None)
@@ -81,7 +96,21 @@ def closed_trades(fills: Sequence[LiveFill], lane: str) -> list[LiveTrade]:
             continue
         cost = buy.price * buy.quantity + buy.costs
         proceeds = f.price * f.quantity - f.costs
-        trades.append(LiveTrade(f.symbol, buy.day, f.day, float(proceeds / cost - 1), f.reason))
+        pnl_pct = float(proceeds / cost - 1)
+        trades.append(
+            LiveTrade(
+                f.symbol,
+                buy.day,
+                f.day,
+                pnl_pct,
+                f.reason,
+                buy.quantity,
+                buy.price,
+                f.price,
+                buy.at,
+                f.at,
+            )
+        )
     return trades
 
 

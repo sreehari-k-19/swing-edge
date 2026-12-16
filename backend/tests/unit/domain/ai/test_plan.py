@@ -15,13 +15,14 @@ from swing_edge.domain.ai.plan import (
     build_plan_prompt,
     plan_text,
     stop_price,
+    target_price,
 )
 from tests.unit.domain.ai.test_picks import facts
 
 D = date(2026, 12, 31)
 
 
-def buy(symbol: str, weight: float = 0.2, stop: float = 0.15, hold: int = 1) -> PlanLine:
+def buy(symbol: str, weight: float = 0.2, stop: float = 0.15, hold: int = 2) -> PlanLine:
     return PlanLine(symbol, Entry.NEXT_OPEN, weight, stop, hold, "steady trend")
 
 
@@ -44,9 +45,9 @@ def test_valid_plan_and_cash_left() -> None:
         lambda: buy("A", weight=MAX_WEIGHT + 0.01),
         lambda: buy("A", stop=0.09),
         lambda: buy("A", stop=MAX_STOP_PCT + 0.01),
-        lambda: buy("A", hold=0),
+        lambda: buy("A", hold=1),
         lambda: buy("A", hold=4),
-        lambda: PlanLine("A", Entry.NEXT_OPEN, 0.2, None, 1, "no stop"),
+        lambda: PlanLine("A", Entry.NEXT_OPEN, 0.2, None, 2, "no stop"),
         lambda: PlanLine("A", Entry.SKIP, 0.1, None, None, "skip with money"),
     ],
 )
@@ -67,12 +68,20 @@ def test_stop_price_by_formula() -> None:
     assert stop_price(Decimal("123.45"), 0.2) == Decimal("98.75")  # rounded down to a 5-paise tick
 
 
+def test_target_is_two_times_the_stop_distance_by_formula() -> None:
+    # stop 15% below 500 is 425, a distance of 75, so the target is 500 + 150
+    assert target_price(Decimal("500.00"), 0.15) == Decimal("650.00")
+    assert target_price(Decimal("123.45"), 0.2) == Decimal(
+        "172.85"
+    )  # 123.45 + 2 x 24.70, on the tick
+
+
 def test_prompt_states_the_limits_and_text_says_untested() -> None:
     p = build_plan_prompt(D, "bullish", [facts("ABC", 1)], 5)
     for words in (
         "5% to 30%",
         "10% to 25%",
-        "1 to 3 months",
+        "2 to 3 weeks",
         '"next_open" or "skip"',
         "at most 100%",
     ):
@@ -91,7 +100,7 @@ def test_prompt_states_the_limits_and_text_says_untested() -> None:
     text = plan_text(plan)
     assert text.startswith("AI full plan for 2026-12-31 (UNTESTED")
     assert (
-        "ABC: buy at the next open, 30% of the money, stop 20% below the buy price, hold 2 months"
+        "ABC: buy at the next open, 30% of the money, stop 20% below the buy price, hold 2 weeks"
         in text
     )
     assert "XYZ: skip (results in 3 days)" in text and "70% stays in cash" not in text

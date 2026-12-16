@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -64,12 +65,15 @@ def test_empty_database(client: TestClient) -> None:
         "total": None,
         "benchmark_total": None,
         "stopped": 0,
+        "target_hits": 0,
+        "example_capital": "100000",
     }
     assert client.get("/ai/picks/scorecard").json() == {
         "periods": [],
         "ai_total": None,
         "benchmark_total": None,
         "advice": [],
+        "example_capital": "100000",
     }
     assert client.get("/paper/risk").status_code == 404
     assert client.get("/v3/book").status_code == 404
@@ -110,6 +114,24 @@ def _check_peers_and_risk(client: TestClient) -> None:
     assert "ROE" in peers["stocks"][0]["contradiction"]
     risk = client.get("/paper/risk").json()
     assert risk["holdings"] == 1 and risk["pairs"] == []
+
+
+def _check_pick_exit_rule(periods: list[dict[str, Any]]) -> None:
+    """AI picks: a fixed stop 15% below, target +30%, 3 weeks (ADR 0016 amendment)."""
+    assert len(periods) == 1 and not periods[0]["is_open"]  # the 3 week hold is over
+    assert periods[0]["symbols"] == ["ABC", "XYZ"]
+    for stock in periods[0]["stocks"]:
+        assert stock["exit_reason"] in {"stop", "target", "hold"} and not stock["held"]
+        buy = float(stock["buy_price"])
+        assert float(stock["stop_price"]) == pytest.approx(buy * 0.85, abs=0.01)
+        assert float(stock["target_price"]) == pytest.approx(buy * 1.30, abs=0.01)
+
+
+def _check_open_plan_trade(score: dict[str, Any]) -> None:
+    trade = score["trades"][0]
+    assert trade["reason"] == "open" and score["stopped"] == 0 and score["target_hits"] == 0
+    assert trade["hold_weeks"] == 2 and trade["hold_until"] == str(DAYS[-9] + timedelta(days=14))
+    assert float(trade["target_price"]) == pytest.approx(float(trade["entry_price"]) * 1.3)  # 2R
 
 
 def test_with_data(tmp_path: Path) -> None:
@@ -163,7 +185,7 @@ def test_with_data(tmp_path: Path) -> None:
     )
     SqlPlanRepository(sessions).save(
         AiPlan(
-            DAYS[-30],
+            DAYS[-10],  # 10 days ago: the 2-week hold is not over yet
             "bullish",
             (
                 PlanLine("ABC", Entry.NEXT_OPEN, 0.3, 0.15, 2, "trend"),
@@ -231,14 +253,13 @@ def test_with_data(tmp_path: Path) -> None:
     assert picks["as_of"] == str(DAYS[-30]) and picks["weight"] == 0.5
     assert [p["symbol"] for p in picks["picks"]] == ["XYZ", "ABC"]  # highest conviction first
     card = client.get("/ai/picks/scorecard").json()
-    assert len(card["periods"]) == 1 and card["periods"][0]["is_open"]
-    assert card["periods"][0]["symbols"] == ["ABC", "XYZ"]
+    _check_pick_exit_rule(card["periods"])
     assert card["ai_total"] is not None
     plan = client.get("/ai/plan").json()
     assert plan["cash"] == 0.7 and [x["entry"] for x in plan["lines"]] == ["next_open", "skip"]
     score = client.get("/ai/plan/scorecard").json()
     assert [t["symbol"] for t in score["trades"]] == ["ABC"]
-    assert score["trades"][0]["reason"] == "open" and score["stopped"] == 0
+    _check_open_plan_trade(score)
 
 
 def test_paper_book_and_card_fill_prices(tmp_path: Path) -> None:
@@ -332,3 +353,10 @@ def test_live_watch_is_off_without_a_token_and_the_book_is_empty(client: TestCli
     book = client.get("/live/book").json()
     assert [x["name"] for x in book["lanes"]] == ["Live v2 card (paper)", "Live AI swing (paper)"]
     assert all(x["total"] == 0 and x["positions"] == [] and x["fills"] == 0 for x in book["lanes"])
+
+
+def test_ai_make_routes_guard_and_never_crash(client: TestClient) -> None:
+    for path in ("/ai/picks/make", "/ai/plan/make"):
+        assert client.post(path).status_code == 403  # header missing
+        asked = client.post(path, headers={"X-Swing-Edge": "ai-make"})
+        assert asked.status_code in {409, 503}  # no price data, or no model

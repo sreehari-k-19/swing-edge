@@ -16,7 +16,7 @@ def line(symbol: str, **kw: Any) -> dict[str, Any]:
         "entry": "next_open",
         "weight": 0.25,
         "stop_pct": 0.15,
-        "hold_months": 2,
+        "hold_weeks": 2,
         "why": "trend",
     } | kw
 
@@ -32,7 +32,7 @@ def test_valid_plan_with_a_skip() -> None:
         5,
         "m",
     )
-    assert lines[0].symbol == "ABC" and lines[0].hold_months == 2
+    assert lines[0].symbol == "ABC" and lines[0].hold_weeks == 2
     assert lines[1].entry is Entry.SKIP and lines[1].weight == 0.0  # a skip carries no money
 
 
@@ -42,7 +42,7 @@ def test_valid_plan_with_a_skip() -> None:
         (raw(line("ABC", weight=0.35)), "breaks a limit"),
         (raw(line("ABC", stop_pct=0.05)), "breaks a limit"),
         (raw(line("ABC", stop_pct=None)), "breaks a limit"),
-        (raw(line("ABC", hold_months=6)), "breaks a limit"),
+        (raw(line("ABC", hold_weeks=6)), "breaks a limit"),
         (raw(*(line(s, weight=0.3) for s in POOL)), "breaks a limit"),  # 120%
         (raw(line("ABC"), line("ABC")), "breaks a limit"),
         (raw(line("NOPE")), "outside the pool"),

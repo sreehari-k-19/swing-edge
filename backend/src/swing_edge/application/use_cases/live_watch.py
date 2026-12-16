@@ -1,7 +1,7 @@
 """Use case: one live paper tick (ADR 0015). Paper only; orders are never placed.
 
 Reads live prices, then fills the waiting v2 card and the latest AI swing plan at the live
-price, and exits swing positions on a stop hit or when the hold is over.
+price, and exits swing positions on a stop hit, a profit target hit or when the hold is over.
 """
 
 from collections.abc import Mapping
@@ -12,7 +12,7 @@ from decimal import Decimal
 from swing_edge.application.ports.market_data import LivePriceSource
 from swing_edge.application.ports.models import PlanRepository
 from swing_edge.application.ports.repositories import LiveLedgerRepository, PaperRepository
-from swing_edge.domain.ai.plan import AiPlan, stop_price
+from swing_edge.domain.ai.plan import AiPlan, stop_price, target_price
 from swing_edge.domain.ai.plan_sim import hold_over
 from swing_edge.domain.live.book import LiveFill, cash, open_positions, stopped_recently
 from swing_edge.domain.live.rules import (
@@ -25,6 +25,7 @@ from swing_edge.domain.live.rules import (
     looks_closed,
     market_hours,
     stop_hit,
+    target_hit,
 )
 from swing_edge.domain.portfolio.paper_trades import Side
 from swing_edge.domain.portfolio.rebalance import RebalanceCard, buy_quantity
@@ -162,6 +163,7 @@ def _swing_entries(
             continue
         fee = side_costs(price, qty, costs, buy=True)
         stop = stop_price(price, line.stop_pct or 0.0)
+        target = target_price(price, line.stop_pct or 0.0)
         out.append(
             LiveFill(
                 at,
@@ -174,7 +176,8 @@ def _swing_entries(
                 fee,
                 "plan",
                 stop,
-                line.hold_months,
+                line.hold_weeks,
+                target,
             )
         )
         money -= price * qty + fee
@@ -193,10 +196,12 @@ def _swing_exits(
         if price is None:
             continue
         reason = "stop" if stop_hit(pos.stop_price, price) else None
+        if reason is None and target_hit(pos.target_price, price):
+            reason = "target"
         if (
             reason is None
-            and pos.hold_months
-            and hold_over(pos.entry_day, at.date(), pos.hold_months)
+            and pos.hold_weeks
+            and hold_over(pos.entry_day, at.date(), pos.hold_weeks)
         ):
             reason = "hold"
         if reason is None:

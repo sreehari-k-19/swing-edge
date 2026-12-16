@@ -11,7 +11,9 @@ from swing_edge.application.use_cases.ai_swing import ask_swing, swing_scorecard
 from swing_edge.core.clock import SystemClock, to_ist
 from swing_edge.core.config import Settings
 from swing_edge.core.errors import DataSourceError
+from swing_edge.domain.ai.illustration import EXAMPLE_CAPITAL, example_position
 from swing_edge.domain.ai.plan import AiPlan
+from swing_edge.domain.ai.plan_sim import hold_until
 from swing_edge.domain.live.rules import market_hours
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.risk.costs import CostModel
@@ -42,7 +44,7 @@ def plan_out(plan: AiPlan) -> AiPlanOut:
                 entry=x.entry.value,
                 weight=x.weight,
                 stop_pct=x.stop_pct,
-                hold_months=x.hold_months,
+                hold_weeks=x.hold_weeks,
                 why=x.why,
             )
             for x in plan.lines
@@ -61,12 +63,22 @@ def scorecard_out(card: PlanScorecard) -> PlanScorecardOut:
                 exit_day=t.exit_day,
                 reason=t.reason.value,
                 ret=t.ret,
+                entry_price=f"{t.entry_price:.2f}",
+                exit_price=f"{t.exit_price:.2f}",
+                stop_price=None if t.stop_price is None else f"{t.stop_price:.2f}",
+                hold_weeks=t.hold_weeks,
+                example_shares=example_position(t.weight, t.entry_price)[0],
+                example_amount=str(example_position(t.weight, t.entry_price)[1]),
+                hold_until=hold_until(t.entry_day, t.hold_weeks),
+                target_price=None if t.target_price is None else f"{t.target_price:.2f}",
             )
             for t in card.trades
         ],
         total=card.total,
         benchmark_total=card.benchmark_total,
         stopped=card.stopped,
+        target_hits=card.target_hits,
+        example_capital=str(EXAMPLE_CAPITAL),
     )
 
 

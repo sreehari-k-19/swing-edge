@@ -5,6 +5,7 @@ import pytest
 
 from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.ai.picks import (
+    PICK_EXIT,
     AiPick,
     AiPickList,
     PickAdvice,
@@ -151,7 +152,69 @@ def test_advice_text_and_summary() -> None:
         round_trip_cost=0.0,
     )
     assert dict(periods[0].stock_returns) == pytest.approx({"A": -0.10, "B": 0.05})
+    for symbol, buy, sell in periods[0].stock_prices:  # prices behind each return
+        assert sell / buy - 1 == pytest.approx(dict(periods[0].stock_returns)[symbol])
     by = {g.label: g for g in advice_summary(lists, periods)}
     assert by["timing: wait"].mean_return == pytest.approx(-0.10) and by["timing: wait"].count == 1
     assert by["size: normal"].count == 2  # B in both lists
     assert by["size: smaller"].worst_return == pytest.approx(-0.10)
+
+
+def _rule_frames(n: int = 60) -> tuple[list[date], pd.DataFrame]:
+    dd = days(n)
+    return dd, pd.DataFrame({"A": 100.0}, index=dd)
+
+
+def _run_rule(closes: pd.DataFrame, opens: pd.DataFrame, dd: list[date]):  # type: ignore[no-untyped-def]
+    periods, _ = scorecard(
+        [(dd[2], ("A",))], opens, closes, dd, round_trip_cost=0.0, exit_rule=PICK_EXIT
+    )
+    return periods[0].legs[0]
+
+
+def test_rule_stops_out_at_next_open_after_a_close_below_the_stop() -> None:
+    dd, opens = _rule_frames()
+    closes = opens.copy()
+    closes.loc[dd[6], "A"] = 80.0  # close 20% down: below the 15% stop
+    opens.loc[dd[7] :, "A"] = 79.0  # gaps further: sold at that open, not at 85
+    leg = _run_rule(closes, opens, dd)
+    assert (leg.reason, leg.exit_day, leg.exit_price, leg.held) == ("stop", dd[7], 79.0, False)
+
+
+def test_rule_sells_at_next_open_after_a_close_at_the_target() -> None:
+    dd, opens = _rule_frames()
+    closes = opens.copy()
+    closes.loc[dd[5], "A"] = 130.0  # +2 x 15% = +30%
+    opens.loc[dd[6] :, "A"] = 131.0
+    leg = _run_rule(closes, opens, dd)
+    assert (leg.reason, leg.exit_day, leg.exit_price) == ("target", dd[6], 131.0)
+
+
+def test_rule_target_on_the_day_itself_is_not_used_early() -> None:
+    dd, opens = _rule_frames()
+    closes = opens.copy()
+    closes.loc[dd[3], "A"] = (
+        130.0  # fill day close: sale comes the day after, never the open of the fill day
+    )
+    leg = _run_rule(closes, opens, dd)
+    assert leg.exit_day == dd[4] and leg.exit_day > dd[3]
+
+
+def test_rule_sells_when_three_weeks_are_up_and_otherwise_holds() -> None:
+    dd, opens = _rule_frames()
+    leg = _run_rule(opens.copy(), opens, dd)
+    fill = dd[3]
+    assert leg.reason == "hold" and leg.exit_day >= fill + timedelta(weeks=3)
+    assert leg.exit_day == min(d for d in dd if d >= fill + timedelta(weeks=3))
+    young = _run_rule(opens.iloc[:8].copy(), opens.iloc[:8], dd[:8])
+    assert young.held and young.reason == "held"
+
+
+def test_without_a_rule_the_list_is_held_to_the_next_one() -> None:
+    dd, opens = _rule_frames()
+    closes = opens.copy()
+    closes.loc[dd[6], "A"] = 70.0  # would stop out under the rule
+    periods, _ = scorecard(
+        [(dd[2], ("A",)), (dd[40], ("A",))], opens, closes, dd, round_trip_cost=0.0
+    )
+    assert periods[0].legs[0].reason == "next list" and periods[0].exit_day == dd[41]

@@ -63,7 +63,7 @@ def plan(*lines: PlanLine) -> AiPlan:
     return AiPlan(DAY, "bullish", lines, "m", "h")
 
 
-def buy(symbol: str, weight: float = 0.3, stop: float = 0.15, hold: int = 1) -> PlanLine:
+def buy(symbol: str, weight: float = 0.3, stop: float = 0.15, hold: int = 2) -> PlanLine:
     return PlanLine(symbol, Entry.NEXT_OPEN, weight, stop, hold, "x")
 
 
@@ -94,10 +94,11 @@ def test_v2_card_sells_a_held_stock_at_the_live_price() -> None:
 
 def test_swing_plan_fills_with_a_stop_by_formula_and_exits_on_a_stop_hit() -> None:
     ledger, swing = Ledger(), Plans()
-    swing.save(plan(buy("A", 0.3, 0.15, 1)))
+    swing.save(plan(buy("A", 0.3, 0.15, 2)))
     bought = tick(Paper(None), swing, ledger, Live({"A": "101"}))
     (f,) = bought.fills
     assert f.lane == SWING_LANE and f.stop_price == D("85.85") and 290 <= f.quantity <= 297
+    assert f.target_price == D("131.30") and f.hold_weeks == 2  # 101 + 2 x 15.15 (ADR 0016)
     out = tick(Paper(None), swing, ledger, Live({"A": "85.80"}))
     assert [(x.reason, x.price) for x in out.fills] == [("stop", D("85.80"))]
     again = tick(Paper(None), swing, ledger, Live({"A": "101"}))  # cooldown after a stop
@@ -118,11 +119,22 @@ def test_old_plan_is_ignored_and_swing_hold_ends_by_the_calendar() -> None:
     assert tick(Paper(None), swing, ledger, Live({"A": "100.5"})).note.startswith(
         "nothing to watch"
     )
-    swing.save(plan(buy("A", 0.3, 0.15, 1)))
+    swing.save(plan(buy("A", 0.3, 0.15, 2)))
     tick(Paper(None), swing, ledger, Live({"A": "100.5"}))
-    later = datetime(2027, 1, 18, 10, 0, tzinfo=IST)  # a Monday, one month on
+    early = datetime(2026, 12, 29, 10, 0, tzinfo=IST)  # 13 days on: the 2 weeks are not over
+    assert tick(Paper(None), swing, ledger, Live({"A": "103"}), early).fills == ()
+    later = datetime(2026, 12, 30, 10, 0, tzinfo=IST)  # a Wednesday, 2 weeks on
     out = tick(Paper(None), swing, ledger, Live({"A": "103"}), later)
     assert [x.reason for x in out.fills] == ["hold"]
+
+
+def test_swing_sells_at_the_profit_target_at_the_live_price() -> None:
+    ledger, swing = Ledger(), Plans()
+    swing.save(plan(buy("A", 0.3, 0.15, 3)))
+    tick(Paper(None), swing, ledger, Live({"A": "101"}))
+    assert tick(Paper(None), swing, ledger, Live({"A": "131.25"})).fills == ()  # just under 131.30
+    out = tick(Paper(None), swing, ledger, Live({"A": "131.30"}))
+    assert [(x.reason, x.price) for x in out.fills] == [("target", D("131.30"))]
 
 
 def test_closed_market_holiday_and_source_down_do_nothing() -> None:

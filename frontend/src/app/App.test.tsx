@@ -86,7 +86,7 @@ const RESPONSES: Record<string, [number, unknown]> = {
   "/api/ai/picks/scorecard": [
     200,
     {
-      periods: [{ as_of: "2026-10-30", fill_day: "2026-11-02", exit_day: "2026-12-01", symbols: ["XYZ"], ret: 0.031, is_open: false }],
+      periods: [{ as_of: "2026-10-30", fill_day: "2026-11-02", exit_day: "2026-12-01", symbols: ["XYZ"], ret: 0.031, is_open: false, stocks: [{ symbol: "XYZ", buy_price: "100.00", sell_price: "103.10", ret: 0.031, weight: 1, example_shares: 1000, example_amount: "100000.00", exit_day: "2026-11-23", exit_reason: "hold", held: false, stop_price: "85.00", target_price: "130.00", hold_until: "2026-11-23" }] }],
       ai_total: 0.031,
       benchmark_total: 0.012,
       advice: [{ label: "timing: wait", count: 3, mean_return: -0.02, worst_return: -0.09 }],
@@ -100,22 +100,23 @@ const RESPONSES: Record<string, [number, unknown]> = {
       model: "ollama:qwen3:8b",
       cash: 0.7,
       lines: [
-        { symbol: "XYZ", entry: "next_open", weight: 0.3, stop_pct: 0.15, hold_months: 2, why: "steady trend" },
-        { symbol: "PQR", entry: "skip", weight: 0, stop_pct: null, hold_months: null, why: "results in 3 days" },
+        { symbol: "XYZ", entry: "next_open", weight: 0.3, stop_pct: 0.15, hold_weeks: 2, why: "steady trend" },
+        { symbol: "PQR", entry: "skip", weight: 0, stop_pct: null, hold_weeks: null, why: "results in 3 days" },
       ],
     },
   ],
   "/api/ai/plan/scorecard": [
     200,
     {
-      trades: [{ symbol: "XYZ", weight: 0.3, entry_day: "2026-11-02", exit_day: "2026-11-20", reason: "stop", ret: -0.16 }],
+      trades: [{ symbol: "XYZ", weight: 0.3, entry_day: "2026-11-02", exit_day: "2026-11-20", reason: "stop", ret: -0.16, entry_price: "100.00", exit_price: "84.00", stop_price: "80.00", hold_weeks: 2, hold_until: "2026-11-16", target_price: "120.00" }],
       total: -0.05,
       benchmark_total: 0.01,
       stopped: 1,
+      target_hits: 0,
     },
   ],
   "/api/ai/swing": [404, { detail: "no AI swing plan yet" }],
-  "/api/ai/swing/scorecard": [200, { trades: [], total: null, benchmark_total: null, stopped: 0 }],
+  "/api/ai/swing/scorecard": [200, { trades: [], total: null, benchmark_total: null, stopped: 0, target_hits: 0 }],
   "/api/live/status": [
     200,
     { running: false, reason: "off: no Upstox token", market_open: false, last_poll: null, last_error: null, watching: 0 },
@@ -144,8 +145,9 @@ const RESPONSES: Record<string, [number, unknown]> = {
   ],
 };
 
-function renderApp() {
+function renderApp(hang: string[] = []) {
   vi.stubGlobal("fetch", async (url: string) => {
+    if (hang.includes(url.split("?")[0] ?? "")) return new Promise<Response>(() => {}); // never answers
     const [status, body] = RESPONSES[url.split("?")[0] ?? ""] ?? [500, {}];
     return new Response(JSON.stringify(body), { status });
   });
@@ -157,7 +159,25 @@ function renderApp() {
   );
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
+});
+
+test("the tab is kept in the URL and a link opens that tab", async () => {
+  renderApp();
+  fireEvent.click(screen.getByRole("button", { name: "All trades" }));
+  expect(window.location.search).toBe("?tab=all");
+  expect(await screen.findByText("How to read this page")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Today" }));
+  expect(window.location.search).toBe("");
+});
+
+test("an unknown tab in the URL falls back to Today", () => {
+  window.history.replaceState(null, "", "/?tab=nope");
+  renderApp();
+  expect(screen.getByRole("button", { name: "Today" })).toHaveAttribute("aria-current", "page");
+});
 
 test("today page shows regime and the pending card", async () => {
   renderApp();
@@ -204,7 +224,7 @@ test("AI picks page shows the untested banner, picks and scorecard", async () =>
   expect(screen.getByText("-9.0%")).toBeInTheDocument();
   expect(await screen.findByText("results in 3 days")).toBeInTheDocument();
   expect(screen.getByText("Next open")).toBeInTheDocument();
-  expect(screen.getByText("2 mo")).toBeInTheDocument();
+  expect(screen.getByText("2 wk")).toBeInTheDocument();
   expect(await screen.findByText("stop hit")).toBeInTheDocument();
   expect(screen.getByText("-16.0%")).toBeInTheDocument();
   expect(await screen.findByText("Momentum v2 (paper)")).toBeInTheDocument();
@@ -333,4 +353,12 @@ test("ask AI now button is on the AI picks page and says paper only", async () =
   fireEvent.click(screen.getByRole("button", { name: "AI picks" }));
   expect(await screen.findByRole("button", { name: "Ask AI now" })).toBeInTheDocument();
   expect(await screen.findByText(/No AI swing plan yet/)).toBeInTheDocument();
+});
+
+test("All trades shows the rows that arrived while a slow strategy is still loading", async () => {
+  renderApp(["/api/ai/swing/scorecard"]);
+  fireEvent.click(screen.getByRole("button", { name: "All trades" }));
+  expect(await screen.findByText(/Still loading 1 of 6 strategies/)).toBeInTheDocument();
+  expect((await screen.findAllByText("XYZ")).length).toBeGreaterThan(0); // the AI picks row is already there
+  expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
 });

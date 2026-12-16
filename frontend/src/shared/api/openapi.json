@@ -631,6 +631,100 @@
         }
       }
     },
+    "/ai/picks/make": {
+      "post": {
+        "summary": "Picks Make",
+        "description": "Ask the AI for the pick list now, on the latest loaded day (paper only).",
+        "operationId": "picks_make_ai_picks_make_post",
+        "parameters": [
+          {
+            "name": "x-swing-edge",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Swing-Edge"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPickListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/plan/make": {
+      "post": {
+        "summary": "Plan Make",
+        "description": "Ask the AI for a full plan now, on the latest loaded day (paper only).",
+        "operationId": "plan_make_ai_plan_make_post",
+        "parameters": [
+          {
+            "name": "x-swing-edge",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Swing-Edge"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/plan": {
       "get": {
         "summary": "Ai Plan",
@@ -1177,6 +1271,10 @@
           "pnl": {
             "type": "string",
             "title": "Pnl"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
           }
         },
         "type": "object",
@@ -1189,7 +1287,8 @@
           "target",
           "days_held",
           "last_close",
-          "pnl"
+          "pnl",
+          "cost"
         ],
         "title": "ChanceHoldingOut"
       },
@@ -1262,6 +1361,22 @@
           "r_multiple": {
             "type": "number",
             "title": "R Multiple"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "exit_price": {
+            "type": "string",
+            "title": "Exit Price"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
           }
         },
         "type": "object",
@@ -1271,7 +1386,11 @@
           "exit_date",
           "exit_kind",
           "pnl",
-          "r_multiple"
+          "r_multiple",
+          "quantity",
+          "entry_price",
+          "exit_price",
+          "cost"
         ],
         "title": "ChanceTradeOut"
       },
@@ -1322,6 +1441,10 @@
           "won": {
             "type": "boolean",
             "title": "Won"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
           }
         },
         "type": "object",
@@ -1336,7 +1459,8 @@
           "costs",
           "pnl",
           "pnl_pct",
-          "won"
+          "won",
+          "cost"
         ],
         "title": "ClosedTradeOut"
       },
@@ -1518,6 +1642,10 @@
           "days_held": {
             "type": "integer",
             "title": "Days Held"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
           }
         },
         "type": "object",
@@ -1531,7 +1659,8 @@
           "pnl",
           "pnl_pct",
           "weight",
-          "days_held"
+          "days_held",
+          "cost"
         ],
         "title": "HoldingOut"
       },
@@ -1769,6 +1898,17 @@
             ],
             "title": "Stop Price"
           },
+          "target_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Price"
+          },
           "last_price": {
             "anyOf": [
               {
@@ -1790,6 +1930,22 @@
               }
             ],
             "title": "Pnl Pct"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
+          },
+          "entry_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry At"
           }
         },
         "type": "object",
@@ -1799,8 +1955,11 @@
           "entry_price",
           "entry_day",
           "stop_price",
+          "target_price",
           "last_price",
-          "pnl_pct"
+          "pnl_pct",
+          "cost",
+          "entry_at"
         ],
         "title": "LivePositionOut"
       },
@@ -1880,6 +2039,46 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "exit_price": {
+            "type": "string",
+            "title": "Exit Price"
+          },
+          "cost": {
+            "type": "string",
+            "title": "Cost"
+          },
+          "entry_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry At"
+          },
+          "exit_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit At"
           }
         },
         "type": "object",
@@ -1888,7 +2087,13 @@
           "entry_day",
           "exit_day",
           "pnl_pct",
-          "reason"
+          "reason",
+          "quantity",
+          "entry_price",
+          "exit_price",
+          "cost",
+          "entry_at",
+          "exit_at"
         ],
         "title": "LiveTradeOut"
       },
@@ -2234,6 +2439,13 @@
           "is_open": {
             "type": "boolean",
             "title": "Is Open"
+          },
+          "stocks": {
+            "items": {
+              "$ref": "#/components/schemas/PickStockOut"
+            },
+            "type": "array",
+            "title": "Stocks"
           }
         },
         "type": "object",
@@ -2243,7 +2455,8 @@
           "exit_day",
           "symbols",
           "ret",
-          "is_open"
+          "is_open",
+          "stocks"
         ],
         "title": "PickPeriodOut"
       },
@@ -2284,6 +2497,10 @@
             },
             "type": "array",
             "title": "Advice"
+          },
+          "example_capital": {
+            "type": "string",
+            "title": "Example Capital"
           }
         },
         "type": "object",
@@ -2291,9 +2508,85 @@
           "periods",
           "ai_total",
           "benchmark_total",
-          "advice"
+          "advice",
+          "example_capital"
         ],
         "title": "PickScorecardOut"
+      },
+      "PickStockOut": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "buy_price": {
+            "type": "string",
+            "title": "Buy Price"
+          },
+          "sell_price": {
+            "type": "string",
+            "title": "Sell Price"
+          },
+          "ret": {
+            "type": "number",
+            "title": "Ret"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "example_shares": {
+            "type": "integer",
+            "title": "Example Shares"
+          },
+          "example_amount": {
+            "type": "string",
+            "title": "Example Amount"
+          },
+          "exit_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Exit Day"
+          },
+          "exit_reason": {
+            "type": "string",
+            "title": "Exit Reason"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          },
+          "stop_price": {
+            "type": "string",
+            "title": "Stop Price"
+          },
+          "target_price": {
+            "type": "string",
+            "title": "Target Price"
+          },
+          "hold_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Hold Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "symbol",
+          "buy_price",
+          "sell_price",
+          "ret",
+          "weight",
+          "example_shares",
+          "example_amount",
+          "exit_day",
+          "exit_reason",
+          "held",
+          "stop_price",
+          "target_price",
+          "hold_until"
+        ],
+        "title": "PickStockOut"
       },
       "PlanLineOut": {
         "properties": {
@@ -2320,7 +2613,7 @@
             ],
             "title": "Stop Pct"
           },
-          "hold_months": {
+          "hold_weeks": {
             "anyOf": [
               {
                 "type": "integer"
@@ -2329,7 +2622,7 @@
                 "type": "null"
               }
             ],
-            "title": "Hold Months"
+            "title": "Hold Weeks"
           },
           "why": {
             "type": "string",
@@ -2342,7 +2635,7 @@
           "entry",
           "weight",
           "stop_pct",
-          "hold_months",
+          "hold_weeks",
           "why"
         ],
         "title": "PlanLineOut"
@@ -2381,6 +2674,14 @@
           "stopped": {
             "type": "integer",
             "title": "Stopped"
+          },
+          "target_hits": {
+            "type": "integer",
+            "title": "Target Hits"
+          },
+          "example_capital": {
+            "type": "string",
+            "title": "Example Capital"
           }
         },
         "type": "object",
@@ -2388,7 +2689,9 @@
           "trades",
           "total",
           "benchmark_total",
-          "stopped"
+          "stopped",
+          "target_hits",
+          "example_capital"
         ],
         "title": "PlanScorecardOut"
       },
@@ -2419,6 +2722,53 @@
           "ret": {
             "type": "number",
             "title": "Ret"
+          },
+          "entry_price": {
+            "type": "string",
+            "title": "Entry Price"
+          },
+          "exit_price": {
+            "type": "string",
+            "title": "Exit Price"
+          },
+          "stop_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Price"
+          },
+          "target_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Price"
+          },
+          "hold_weeks": {
+            "type": "integer",
+            "title": "Hold Weeks"
+          },
+          "example_shares": {
+            "type": "integer",
+            "title": "Example Shares"
+          },
+          "example_amount": {
+            "type": "string",
+            "title": "Example Amount"
+          },
+          "hold_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Hold Until"
           }
         },
         "type": "object",
@@ -2428,7 +2778,15 @@
           "entry_day",
           "exit_day",
           "reason",
-          "ret"
+          "ret",
+          "entry_price",
+          "exit_price",
+          "stop_price",
+          "target_price",
+          "hold_weeks",
+          "example_shares",
+          "example_amount",
+          "hold_until"
         ],
         "title": "PlanTradeOut"
       },

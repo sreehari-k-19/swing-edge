@@ -50,6 +50,23 @@ def test_trailing_stop_sells_at_the_next_open_even_after_a_gap() -> None:
     assert not [e for e in plain.exits if e.exit_date == next_day]  # no stop: no sale
 
 
+def test_target_sells_at_the_next_open_after_a_close_above_the_buy_price() -> None:
+    # A rises 30% over the month: a +25% target sells it at the open after the first close above it
+    data, next_day = two_stock_market(crash_close=1.5, crash_open=1.6)  # +50% jump, +60% open
+    with_target = run_momentum(data, MomentumConfig(params=P, target_pct=0.25))
+    sold = [e for e in with_target.exits if e.symbol == "A" and e.exit_date == next_day]
+    assert len(sold) == 1
+    plain = run_momentum(data, MomentumConfig(params=P))
+    assert not [e for e in plain.exits if e.exit_date == next_day]  # no target: no sale
+
+
+def test_no_target_sale_below_the_target() -> None:
+    # A drifts up about 36% by then; with the +10% jump it is near +50%, still under an 80% target
+    data, next_day = two_stock_market(crash_close=1.1, crash_open=1.1)
+    result = run_momentum(data, MomentumConfig(params=P, target_pct=0.8))
+    assert not [e for e in result.exits if e.exit_date == next_day]
+
+
 def test_no_stop_when_the_fall_is_small() -> None:
     data, next_day = two_stock_market(crash_close=0.9, crash_open=0.9)  # -10% < 20%
     result = run_momentum(data, MomentumConfig(params=P, stop_pct=0.2))
@@ -92,3 +109,18 @@ def test_extra_weak_days_block_new_buys() -> None:
     plain = run_momentum(data, base)
     blocked = run_momentum(data, replace(base, extra_weak=frozenset(data.days)))
     assert plain.costs_paid > 0 and blocked.costs_paid == 0  # no buys ever: no costs
+
+
+def test_rebalance_days_trades_far_more_often_than_month_ends() -> None:
+    data, _ = two_stock_market(crash_close=0.5, crash_open=0.5)
+    monthly = run_momentum(data, MomentumConfig(params=P))
+    fast = run_momentum(data, MomentumConfig(params=P, rebalance_days=10))
+    assert fast.traded_value > monthly.traded_value  # more rebalances, more turnover
+    assert fast.costs_paid > monthly.costs_paid
+
+
+def test_rebalance_days_default_is_month_end() -> None:
+    data, _ = two_stock_market(crash_close=0.8, crash_open=0.8)
+    plain = run_momentum(data, MomentumConfig(params=P))
+    same = run_momentum(data, MomentumConfig(params=P, rebalance_days=None))
+    assert plain.equity.equals(same.equity)

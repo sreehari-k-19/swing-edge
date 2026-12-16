@@ -11,6 +11,7 @@ from swing_edge.application.backtest.lab_validation import (
     spec_variants,
 )
 from swing_edge.application.backtest.momentum import MomentumConfig
+from swing_edge.core.errors import InvalidModelError
 from swing_edge.domain.lab.spec import (
     Block,
     GroupBy,
@@ -88,9 +89,29 @@ def test_gate_table_from_a_fixture_run() -> None:
     assert 0.0 <= by_name["deflated_sharpe"].value <= 1.0
 
 
+def test_target_variants_are_plus_and_minus_20_percent() -> None:
+    v = spec_variants(replace(momentum_v2_spec(), target_pct=0.3))
+    assert v["target -20%"].target_pct == pytest.approx(0.24)
+    assert v["target +20%"].target_pct == pytest.approx(0.36)
+
+
 def test_stop_variants() -> None:
     v = spec_variants(replace(momentum_v2_spec(), stop_pct=0.2))
     assert v["stop -20%"].stop_pct == pytest.approx(0.16)
     assert v["stop +20%"].stop_pct == pytest.approx(0.24)
     low = spec_variants(replace(momentum_v2_spec(), stop_pct=0.1))
     assert "stop -20%" not in low  # 0.08 clamps to 0.10 = base
+
+
+def test_rebalance_days_variants_are_plus_and_minus_20_percent() -> None:
+    v = spec_variants(replace(momentum_v2_spec(), rebalance_days=15))
+    assert v["rebalance days -20%"].rebalance_days == 12
+    assert v["rebalance days +20%"].rebalance_days == 18
+    assert spec_variants(momentum_v2_spec()).keys().isdisjoint({"rebalance days -20%"})
+
+
+def test_rebalance_days_must_be_in_range() -> None:
+    with pytest.raises(InvalidModelError):
+        replace(momentum_v2_spec(), rebalance_days=2)
+    with pytest.raises(InvalidModelError):
+        replace(momentum_v2_spec(), rebalance_days=60)

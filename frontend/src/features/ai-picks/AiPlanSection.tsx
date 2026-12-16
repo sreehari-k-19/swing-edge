@@ -1,10 +1,12 @@
 import { useAiPlan, usePlanScorecard } from "../../shared/api/hooks";
 import type { AiPlan, PlanScorecard } from "../../shared/api/client";
+import { makePlan } from "../../shared/api/client";
 import { Panel, QueryState, Stat } from "../../shared/ui/Panel";
+import { MakeButton } from "./MakeButton";
 
 const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
 const share = (x: number) => `${Math.round(x * 100)}%`;
-const REASON: Record<string, string> = { hold: "hold ended", stop: "stop hit", open: "held now" };
+const REASON: Record<string, string> = { hold: "hold ended", stop: "stop hit", target: "target hit", open: "held now" };
 
 export function PlanTable({ data }: { data: AiPlan }) {
   return (
@@ -31,7 +33,7 @@ export function PlanTable({ data }: { data: AiPlan }) {
               <td className="py-1 pr-3">{l.entry === "skip" ? "Skip" : "Next open"}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{l.entry === "skip" ? "–" : share(l.weight)}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{l.stop_pct == null ? "–" : share(l.stop_pct)}</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{l.hold_months == null ? "–" : `${l.hold_months} mo`}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{l.hold_weeks == null ? "–" : `${l.hold_weeks} wk`}</td>
               <td className="py-1">{l.why}</td>
             </tr>
           ))}
@@ -51,13 +53,18 @@ export function PlanScore({ data, label = "AI full plan, total (after costs)" }:
         <Stat label={label} value={data.total == null ? "–" : pct(data.total)} />
         <Stat label="Nifty 200, same period" value={data.benchmark_total == null ? "–" : pct(data.benchmark_total)} />
         <Stat label="Stop-outs" value={String(data.stopped)} />
+        <Stat label="Targets hit" value={String(data.target_hits)} />
       </div>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-[var(--text-secondary)]">
             <th className="py-1 pr-3 font-normal">Stock</th>
             <th className="py-1 pr-3 font-normal">Bought</th>
+            <th className="py-1 pr-3 text-right font-normal">Buy price</th>
+            <th className="py-1 pr-3 text-right font-normal">Target</th>
+            <th className="py-1 pr-3 text-right font-normal">Stop</th>
             <th className="py-1 pr-3 font-normal">Ended</th>
+            <th className="py-1 pr-3 text-right font-normal">Sold at / now</th>
             <th className="py-1 text-right font-normal">Return</th>
           </tr>
         </thead>
@@ -68,9 +75,13 @@ export function PlanScore({ data, label = "AI full plan, total (after costs)" }:
                 {t.symbol} <span className="text-[var(--text-secondary)]">({share(t.weight)})</span>
               </td>
               <td className="py-1 pr-3 tabular-nums">{t.entry_day}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.entry_price}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.target_price ?? "–"}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.stop_price ?? "–"}</td>
               <td className="py-1 pr-3">
                 {REASON[t.reason] ?? t.reason} <span className="tabular-nums text-[var(--text-secondary)]">{t.exit_day}</span>
               </td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.exit_price}</td>
               <td className="py-1 text-right tabular-nums">{pct(t.ret)}</td>
             </tr>
           ))}
@@ -86,17 +97,22 @@ export function AiPlanSection() {
   return (
     <Panel title="AI full plan (untested): the AI also sets weight, stop and hold, within fixed limits">
       <div className="space-y-4">
+        <MakeButton
+          label="Make AI plan now"
+          run={makePlan}
+          note="Asks the AI on the latest loaded close. Paper only, untested. Press Run check first for fresh data."
+        />
         {plan.data ? (
           <PlanTable data={plan.data} />
         ) : (
-          <QueryState isLoading={plan.isLoading} error={plan.error} empty="No AI full plan yet. Run: swing-edge ai plan --make" />
+          <QueryState isLoading={plan.isLoading} error={plan.error} empty="No AI full plan yet. Press Make AI plan now." />
         )}
         <div>
           <h3 className="mb-1 text-sm font-semibold">Scorecard (paper)</h3>
           {card.data ? <PlanScore data={card.data} /> : <QueryState isLoading={card.isLoading} error={card.error} empty="No data." />}
         </div>
         <p className="text-xs text-[var(--text-secondary)]">
-          Limits: weight 5–30% each (total at most 100%), stop 10–25% below the buy price, hold 1–3 months, entry next
+          Limits: weight 5–30% each (total at most 100%), stop 10–25% below the buy price, hold 2–3 weeks, a profit target at 2× the stop distance above the buy (by formula, never the AI's), entry next
           open or skip. Not tested on history. Check every line yourself.
         </p>
       </div>

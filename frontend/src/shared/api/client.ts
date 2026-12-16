@@ -81,3 +81,19 @@ export async function askSwing(): Promise<AiPlan> {
   }
   return body as AiPlan;
 }
+
+async function postMake<T>(path: string): Promise<T> {
+  const response = await fetch(path, { method: "POST", headers: { "X-Swing-Edge": "ai-make" } });
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  if (!response.ok) {
+    const detail = typeof body?.detail === "string" ? body.detail : `HTTP ${response.status}`;
+    throw new ApiError(response.status, detail);
+  }
+  return body as T;
+}
+
+/** Ask the AI for the pick list now (ADR 0008), like `swing-edge ai picks --make`. */
+export const makePicks = () => postMake<AiPickList>("/api/ai/picks/make");
+
+/** Ask the AI for the full plan now (ADR 0009 C), like `swing-edge ai plan --make`. */
+export const makePlan = () => postMake<AiPlan>("/api/ai/plan/make");

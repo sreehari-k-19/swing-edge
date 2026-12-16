@@ -87,8 +87,12 @@ def rules_line(spec: StrategySpec) -> str:
     parts.append(f"top {spec.top_n}, sell below {spec.buffer_rank}")
     if spec.stop_pct is not None:
         parts.append(f"stop {spec.stop_pct:.0%}")
+    if spec.target_pct is not None:
+        parts.append(f"target {spec.target_pct:.0%}")
     if spec.hold_months != 1:
         parts.append(f"hold {spec.hold_months} months")
+    if spec.rebalance_days is not None:
+        parts.append(f"rebalance every {spec.rebalance_days} trading days")
     if spec.size_mode is not SizeMode.EQUAL:
         parts.append(f"size {spec.size_mode.value}")
     if spec.market_guard is not MarketGuard.NONE:

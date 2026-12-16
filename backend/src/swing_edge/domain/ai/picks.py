@@ -2,13 +2,13 @@
 
 The AI chooses which stocks from a fixed pool; quantity, entry (next open) and holding
 period stay fixed formulas. The scorecard counts each list as bought equal-weight at the
-next open and sold at the next list's fill, with costs.
+next open and sold by the fixed PICK_EXIT rule (stop, 2R target, 3 week hold), with costs.
 """
 
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 
 import pandas as pd
@@ -130,7 +130,7 @@ def build_picks_prompt(
     lines = [
         "You help a personal research tool for NSE stocks. A human checks every pick.",
         f"Date: {as_of.isoformat()}. Market regime: regime: {regime or 'unknown'}.",
-        f"Pick up to {count} stocks to hold for about one month.",
+        f"Pick up to {count} stocks to hold for about three weeks.",
         _RULES,
         "",
         f"Stocks ({len(pool)}, momentum rank order):",
@@ -140,14 +140,42 @@ def build_picks_prompt(
 
 
 @dataclass(frozen=True, slots=True)
+class PickExit:
+    """Fixed exit rule of the AI picks lane. The AI sets none of these numbers."""
+
+    stop_pct: float
+    target_r: float
+    hold_weeks: int
+
+
+# ADR 0016 amendment: picks get a formula stop (15%), target at fill + 2 x the stop distance,
+# and a 3 week hold. Same target formula as plan.PROFIT_TARGET_R (plan.py imports this module).
+PICK_EXIT = PickExit(stop_pct=0.15, target_r=2.0, hold_weeks=3)
+
+
+@dataclass(frozen=True, slots=True)
+class PickLeg:
+    """One simulated pick: buy at the fill open, sell on a rule (or still held)."""
+
+    symbol: str
+    entry: float
+    exit_price: float  # sell price, or the latest close while held
+    exit_day: date
+    reason: str  # stop | target | hold | next list | delisted | held
+    held: bool
+
+
+@dataclass(frozen=True, slots=True)
 class PickPeriod:
     as_of: date
     fill_day: date
-    exit_day: date
+    exit_day: date  # last sale of the list (or the latest day while any stock is held)
     symbols: tuple[str, ...]
     ret: float  # equal-weight return after round-trip costs
-    is_open: bool  # still held (no later list yet): marked at the latest close
+    is_open: bool  # a stock is still held: marked at the latest close
     stock_returns: tuple[tuple[str, float], ...] = ()  # per stock, before costs
+    stock_prices: tuple[tuple[str, float, float], ...] = ()  # symbol, buy price, sell/last price
+    legs: tuple[PickLeg, ...] = ()
 
 
 def scorecard(
@@ -157,8 +185,13 @@ def scorecard(
     days: Sequence[date],
     *,
     round_trip_cost: float,
+    exit_rule: PickExit | None = None,
 ) -> tuple[list[PickPeriod], pd.Series]:
-    """Each list: buy at the next open, sell at the next list's fill (or mark at the last close)."""
+    """Each list: buy at the next open; sell on the exit rule, else at the next list's fill.
+
+    Without a rule (v2 veto shadow) a stock is held to the next list. Sales always come at
+    an open after the trigger day, so there is no look-ahead.
+    """
     ordered = sorted(lists)
     fills = [_next_day(days, t) for t, _ in ordered]
     periods: list[PickPeriod] = []
@@ -166,16 +199,35 @@ def scorecard(
         if fill is None or not symbols:
             continue
         nxt = fills[i + 1] if i + 1 < len(fills) else None
-        exit_day = nxt if nxt is not None else days[-1]
-        rets = [
-            _stock_ret(s, fill, exit_day, opens, closes, at_open=nxt is not None) for s in symbols
-        ]
-        valid = [r for r in rets if r is not None]
-        if valid:
-            ret = sum(valid) / len(valid) - round_trip_cost
-            each = tuple((s, r) for s, r in zip(symbols, rets, strict=True) if r is not None)
+        limit = nxt if nxt is not None else days[-1]
+        found = (
+            _leg(
+                s,
+                fill,
+                limit,
+                at_open=nxt is not None,
+                opens=opens,
+                closes=closes,
+                days=days,
+                rule=exit_rule,
+            )
+            for s in symbols
+        )
+        legs = tuple(leg for leg in found if leg is not None)
+        if legs:
+            rets = [leg.exit_price / leg.entry - 1 for leg in legs]
             periods.append(
-                PickPeriod(as_of, fill, exit_day, tuple(symbols), ret, nxt is None, each)
+                PickPeriod(
+                    as_of,
+                    fill,
+                    max(leg.exit_day for leg in legs),
+                    tuple(symbols),
+                    sum(rets) / len(rets) - round_trip_cost,
+                    any(leg.held for leg in legs),
+                    tuple((leg.symbol, r) for leg, r in zip(legs, rets, strict=True)),
+                    tuple((leg.symbol, leg.entry, leg.exit_price) for leg in legs),
+                    legs,
+                )
             )
     equity = pd.Series(
         [math.prod(1 + p.ret for p in periods[: i + 1]) for i in range(len(periods))],
@@ -190,26 +242,69 @@ def _next_day(days: Sequence[date], day: date) -> date | None:
     return later[0] if later else None
 
 
-def _stock_ret(
+def _exit_reason(
+    close: float,
+    *,
+    day: date,
+    limit: date,
+    at_open: bool,
+    entry: float,
+    hold_end: date | None,
+    rule: PickExit | None,
+) -> str | None:
+    """Why the stock is sold at `day`'s open, judged on the previous close; None = keep."""
+    if rule is not None:
+        if close <= entry * (1 - rule.stop_pct):
+            return "stop"
+        if close >= entry * (1 + rule.target_r * rule.stop_pct):
+            return "target"
+        if hold_end is not None and day >= hold_end:
+            return "hold"
+    return "next list" if at_open and day == limit else None
+
+
+def _leg(
     symbol: str,
     fill: date,
-    exit_day: date,
-    opens: pd.DataFrame,
-    closes: pd.DataFrame,
+    limit: date,
     *,
     at_open: bool,
-) -> float | None:
+    opens: pd.DataFrame,
+    closes: pd.DataFrame,
+    days: Sequence[date],
+    rule: PickExit | None,
+) -> PickLeg | None:
+    """Walk one pick day by day from its fill; None when a price is missing at the fill."""
     if symbol not in opens.columns:
         return None
     entry = _num(opens.at[fill, symbol]) if fill in opens.index else math.nan
-    exit_frame = opens if at_open else closes
-    price = _num(exit_frame.at[exit_day, symbol]) if exit_day in exit_frame.index else math.nan
-    if math.isnan(price):  # stopped trading: exit at its last close
-        history = closes.loc[:exit_day, symbol].dropna()
-        price = _num(history.iloc[-1]) if not history.empty else math.nan
-    if math.isnan(entry) or math.isnan(price) or entry <= 0:
+    if math.isnan(entry) or entry <= 0:
         return None
-    return price / entry - 1
+    hold_end = fill + timedelta(weeks=rule.hold_weeks) if rule is not None else None
+    prev = fill
+    for day in (d for d in days if fill < d <= limit):
+        close = _num(closes.at[prev, symbol]) if prev in closes.index else math.nan
+        if math.isnan(close):  # stopped trading: sold at its last close
+            return _last_close_leg(symbol, entry, prev, closes, reason="delisted", held=False)
+        why = _exit_reason(
+            close, day=day, limit=limit, at_open=at_open, entry=entry, hold_end=hold_end, rule=rule
+        )
+        if why is not None:
+            price = _num(opens.at[day, symbol]) if day in opens.index else math.nan
+            if math.isnan(price):
+                return _last_close_leg(symbol, entry, day, closes, reason=why, held=False)
+            return PickLeg(symbol, entry, price, day, why, False)
+        prev = day
+    return _last_close_leg(symbol, entry, limit, closes, reason="held", held=True)
+
+
+def _last_close_leg(
+    symbol: str, entry: float, day: date, closes: pd.DataFrame, *, reason: str, held: bool
+) -> PickLeg | None:
+    history = closes.loc[:day, symbol].dropna()
+    if history.empty:
+        return None
+    return PickLeg(symbol, entry, _num(history.iloc[-1]), history.index[-1], reason, held)
 
 
 def _num(value: object) -> float:
@@ -225,7 +320,8 @@ def pick_list_text(picks: AiPickList) -> str:
     weight = 1 / len(picks.picks) if picks.picks else 0.0
     lines = [
         f"AI picks for {picks.as_of} (UNTESTED - check each one yourself; model {picks.model})",
-        f"Equal weight {weight:.0%} each, buy at the next open, hold to the next list.",
+        f"Equal weight {weight:.0%} each, buy at the next open, sell on the fixed rule "
+        "(stop 15%, target +30%, 3 weeks).",
     ]
     for p in sorted(picks.picks, key=lambda p: -p.conviction):
         lines.append(f"- {p.symbol} (conviction {p.conviction:.0%}): {p.summary}")

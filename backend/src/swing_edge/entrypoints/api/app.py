@@ -25,11 +25,14 @@ from swing_edge.application.use_cases.portfolio_risk import portfolio_risk
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.clock import IST
 from swing_edge.core.config import Settings
+from swing_edge.domain.ai.illustration import EXAMPLE_CAPITAL, example_position
+from swing_edge.domain.ai.picks import PICK_EXIT, PickLeg
 from swing_edge.domain.market.models import NIFTY_200
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
 from swing_edge.domain.portfolio.paper_trades import Side, fill_gap
 from swing_edge.domain.portfolio.rebalance import CardLine, open_may_have_passed
 from swing_edge.domain.risk.costs import CostModel
+from swing_edge.entrypoints.api.routers.ai_make import add_ai_make_routes, pick_list_out
 from swing_edge.entrypoints.api.routers.ai_swing import (
     add_ai_swing_routes,
     plan_out,
@@ -43,7 +46,6 @@ from swing_edge.entrypoints.api.schemas import (
     AdviceGroupOut,
     AiCardOut,
     AiPickListOut,
-    AiPickOut,
     AiPlanOut,
     AlertOut,
     CardLineOut,
@@ -62,9 +64,9 @@ from swing_edge.entrypoints.api.schemas import (
     PeerMetricOut,
     PeersOut,
     PeerViewOut,
-    PickAdviceOut,
     PickPeriodOut,
     PickScorecardOut,
+    PickStockOut,
     PlanScorecardOut,
     PortfolioRiskOut,
     PositionOut,
@@ -94,6 +96,28 @@ from swing_edge.infrastructure.persistence.repositories import (
 )
 
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
+
+
+def pick_stock_out(leg: PickLeg, count: int, fill_day: date) -> PickStockOut:
+    """One AI-picks stock row: simulated prices, the fixed stop and target, and how it ended."""
+    weight = 1 / count
+    shares, amount = example_position(weight, leg.entry)
+    stop_pct, reach = PICK_EXIT.stop_pct, PICK_EXIT.target_r * PICK_EXIT.stop_pct
+    return PickStockOut(
+        symbol=leg.symbol,
+        buy_price=f"{leg.entry:.2f}",
+        sell_price=f"{leg.exit_price:.2f}",
+        ret=leg.exit_price / leg.entry - 1,
+        weight=weight,
+        example_shares=shares,
+        example_amount=str(amount),
+        exit_day=leg.exit_day,
+        exit_reason=leg.reason,
+        held=leg.held,
+        stop_price=f"{leg.entry * (1 - stop_pct):.2f}",
+        target_price=f"{leg.entry * (1 + reach):.2f}",
+        hold_until=fill_day + timedelta(weeks=PICK_EXIT.hold_weeks),
+    )
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -362,41 +386,12 @@ def _pick_routes(
         lists = stores.lists.all()
         if not lists:
             raise HTTPException(status_code=404, detail="no AI pick list yet")
-        latest = lists[-1]
-        n = len(latest.picks)
-        return AiPickListOut(
-            as_of=latest.as_of,
-            regime=latest.regime,
-            model=latest.model,
-            weight=1 / n if n else 0.0,
-            picks=[
-                AiPickOut(
-                    symbol=p.symbol,
-                    conviction=p.conviction,
-                    reasons_for=list(p.reasons_for),
-                    reasons_against=list(p.reasons_against),
-                    risks=list(p.risks),
-                    summary=p.summary,
-                    advice=(
-                        PickAdviceOut(
-                            timing=p.advice.timing.value,
-                            timing_why=p.advice.timing_why,
-                            size=p.advice.size.value,
-                            size_why=p.advice.size_why,
-                            stop_idea=p.advice.stop_idea,
-                            hold_idea=p.advice.hold_idea,
-                        )
-                        if p.advice is not None
-                        else None
-                    ),
-                )
-                for p in sorted(latest.picks, key=lambda p: -p.conviction)
-            ],
-        )
+        return pick_list_out(lists[-1])
 
     plans = SqlPlanRepository(sessions)
     swing_plans = SqlSwingPlanRepository(sessions)
     add_ai_swing_routes(app, sessions, stores, swing_plans, settings)
+    add_ai_make_routes(app, stores, plans, settings)
 
     @app.get("/ai/plan", response_model=AiPlanOut)
     def ai_plan() -> AiPlanOut:
@@ -454,6 +449,7 @@ def _pick_routes(
                     symbols=list(p.symbols),
                     ret=p.ret,
                     is_open=p.is_open,
+                    stocks=[pick_stock_out(leg, len(p.legs), p.fill_day) for leg in p.legs],
                 )
                 for p in card.periods
             ],
@@ -470,4 +466,5 @@ def _pick_routes(
                 )
                 for g in card.advice
             ],
+            example_capital=str(EXAMPLE_CAPITAL),
         )

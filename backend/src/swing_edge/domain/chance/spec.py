@@ -55,7 +55,7 @@ class ChanceSpec:
     pullback_ma_days: int = PULLBACK_MA_DAYS
     stop_pct: Decimal = Decimal("0.10")
     goal_r: Decimal = Decimal(2)
-    max_days: int = 20
+    max_days: int = 15  # trading days: 3 weeks (ADR 0016)
     top_k: int = LEADER_TOP_K
 
     def __post_init__(self) -> None:

@@ -48,3 +48,7 @@ never places orders; the human places every order by hand.
   a plan simulator with stops and multi-month holds, a scorecard and a dashboard section
   (C).
 - Expected outcome: C may well do worse than v2. The scorecard will show it.
+
+## Amendment 2026-12-16
+
+The hold limit of option C is now 2 to 3 weeks and the plan carries a formula profit target: see ADR 0016.

@@ -1,6 +1,6 @@
 """AI full trade plan on Gemini / Ollama (ADR 0009 option C). Strict, never clipped.
 
-Any line outside the limits (weight 5-30%, stop 10-25%, hold 1-3 months, entry
+Any line outside the limits (weight 5-30%, stop 10-25%, hold 2-3 weeks, entry
 next_open or skip, total at most 100%), a stock outside the pool, or a stock twice
 rejects the whole answer, so the caller can try the next model.
 """
@@ -26,7 +26,7 @@ class PlanLineOut(BaseModel):
     entry: Literal["next_open", "skip"]
     weight: float = 0.0
     stop_pct: float | None = None
-    hold_months: int | None = None
+    hold_weeks: int | None = None
     why: str = ""
 
     @field_validator("symbol")
@@ -68,7 +68,7 @@ def parse_plan(raw: str, pool: Sequence[str], n: int, model: str) -> tuple[PlanL
                 Entry(line.entry),
                 line.weight if line.entry == "next_open" else 0.0,
                 line.stop_pct if line.entry == "next_open" else None,
-                line.hold_months if line.entry == "next_open" else None,
+                line.hold_weeks if line.entry == "next_open" else None,
                 line.why,
             )
             for line in out.lines

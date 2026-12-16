@@ -3,23 +3,23 @@
 Each plan fills at the next open: every "next_open" line buys its weight of the current
 portfolio value (at most the cash left), after buy costs. A stop is a fixed level below
 the actual fill; a close under it sells at the next open (a gap fills at that open).
-A position is sold at the first plan fill that is at least `hold_months` months later.
-Positions with no later plan are marked at the latest close. Values start at 1.0.
+A position is sold at the open of the first trading day on or after `hold_weeks` weeks from
+its fill (ADR 0016: the hold is 2 to 3 weeks). Positions still held are marked at the latest
+close. Values start at 1.0.
 
-Swing mode (`swing=True`, ADR 0014): plans can come on any day, so a hold ends on the day it
-is over (calendar months from the fill), at most `SWING_MAX_OPEN` positions are open, and a
-stock stopped out is not bought again for `SWING_COOLDOWN_DAYS` days.
+Swing mode (`swing=True`, ADR 0014): plans can come on any day, at most `SWING_MAX_OPEN`
+positions are open, and a stock stopped out is not bought again for `SWING_COOLDOWN_DAYS` days.
 """
 
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 
 import pandas as pd
 
-from swing_edge.domain.ai.plan import AiPlan
+from swing_edge.domain.ai.plan import MIN_HOLD_WEEKS, PROFIT_TARGET_R, AiPlan
 
 SWING_MAX_OPEN = 5  # ADR 0014
 SWING_COOLDOWN_DAYS = 30  # ADR 0014
@@ -28,6 +28,7 @@ SWING_COOLDOWN_DAYS = 30  # ADR 0014
 class ExitReason(StrEnum):
     HOLD = "hold"  # hold period over, sold at a plan fill
     STOP = "stop"  # stop hit, sold at the next open
+    TARGET = "target"  # a close at or above the profit target, sold at the next open (ADR 0016)
     OPEN = "open"  # still held, marked at the latest close
 
 
@@ -41,6 +42,9 @@ class PlanTrade:
     exit_day: date
     exit_price: float
     reason: ExitReason
+    stop_price: float | None = None  # the fixed stop level set at the fill
+    target_price: float | None = None  # the profit target by formula (ADR 0016)
+    hold_weeks: int = 2  # the AI's hold time for this stock
 
     @property
     def ret(self) -> float:
@@ -52,11 +56,12 @@ class PlanTrade:
 class _Position:
     line_weight: float
     plan_as_of: date
-    hold_months: int
+    hold_weeks: int
     entry_day: date
     entry_price: float
     units: float
     stop_level: float
+    target_level: float
 
 
 def simulate_plans(
@@ -78,8 +83,8 @@ def simulate_plans(
     start = min(fills)
     for day in (d for d in days if d >= start):
         sim.sell_stops(day)
-        if swing:
-            sim.sell_expired(day)
+        sim.sell_targets(day)
+        sim.sell_expired(day)
         if day in fills:
             sim.rebalance(day, fills[day])
         sim.mark(day)
@@ -103,6 +108,7 @@ class _Sim:
         self.held: dict[str, _Position] = {}
         self.last: dict[str, float] = {}
         self.stops: list[str] = []
+        self.targets: list[str] = []
         self.trades: list[PlanTrade] = []
         self.equity: dict[date, float] = {}
 
@@ -113,15 +119,18 @@ class _Sim:
                 self.stopped_on[symbol] = day
         self.stops = []
 
+    def sell_targets(self, day: date) -> None:
+        for symbol in self.targets:
+            if symbol in self.held:
+                self._sell(symbol, day, ExitReason.TARGET)
+        self.targets = []
+
     def sell_expired(self, day: date) -> None:
         for symbol, pos in list(self.held.items()):
-            if hold_over(pos.entry_day, day, pos.hold_months):
+            if hold_over(pos.entry_day, day, pos.hold_weeks):
                 self._sell(symbol, day, ExitReason.HOLD)
 
     def rebalance(self, day: date, plan: AiPlan) -> None:
-        for symbol, pos in list(self.held.items()):
-            if not self.swing and _months_between(pos.plan_as_of, plan.as_of) >= pos.hold_months:
-                self._sell(symbol, day, ExitReason.HOLD)
         value = self.cash + sum(
             p.units * self._price(self.opens, s, day) for s, p in self.held.items()
         )
@@ -136,10 +145,13 @@ class _Sim:
                 continue
             self.cash -= amount
             stop = 1 - (line.stop_pct or 0.0)
-            hold = line.hold_months or 1
+            up = 1 + float(PROFIT_TARGET_R) * (
+                line.stop_pct or 0.0
+            )  # fill + 2R, R = the stop distance
+            hold = line.hold_weeks or MIN_HOLD_WEEKS
             units = amount * (1 - self.buy_rate) / price
             self.held[line.symbol] = _Position(
-                line.weight, plan.as_of, hold, day, price, units, price * stop
+                line.weight, plan.as_of, hold, day, price, units, price * stop, price * up
             )
             self.last[line.symbol] = price
 
@@ -156,6 +168,8 @@ class _Sim:
                 self.last[symbol] = close
                 if close < pos.stop_level:
                     self.stops.append(symbol)
+                elif close >= pos.target_level:
+                    self.targets.append(symbol)
         self.equity[day] = self.cash + sum(p.units * self.last[s] for s, p in self.held.items())
 
     def finish(self, last_day: date) -> list[PlanTrade]:
@@ -183,6 +197,9 @@ class _Sim:
             day,
             price,
             reason,
+            pos.stop_level,
+            pos.target_level,
+            pos.hold_weeks,
         )
 
     def _price(self, frame: pd.DataFrame, symbol: str, day: date) -> float:
@@ -205,12 +222,11 @@ def _next_day(days: Sequence[date], day: date) -> date | None:
     return later[0] if later else None
 
 
-def hold_over(entry: date, day: date, months: int) -> bool:
-    """True once `months` calendar months have passed since the fill day."""
-    return (day.year - entry.year) * 12 + (day.month - entry.month) > months or (
-        _months_between(entry, day) == months and day.day >= entry.day
-    )
+def hold_over(entry: date, day: date, weeks: int) -> bool:
+    """True once `weeks` weeks have passed since the fill day."""
+    return day >= hold_until(entry, weeks)
 
 
-def _months_between(a: date, b: date) -> int:
-    return (b.year - a.year) * 12 + (b.month - a.month)
+def hold_until(entry: date, weeks: int) -> date:
+    """First day the hold is over: `weeks` weeks after the fill day."""
+    return entry + timedelta(weeks=weeks)

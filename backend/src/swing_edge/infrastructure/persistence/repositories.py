@@ -18,9 +18,10 @@ from swing_edge.application.ports.repositories import (
     PaperAccount,
     PaperPosition,
 )
+from swing_edge.core.log import get_logger
 from swing_edge.domain.ai.news_check import NewsCheck, RedFlag, Verdict
 from swing_edge.domain.ai.picks import AiPick, AiPickList, PickAdvice, SizeHint, TimingHint
-from swing_edge.domain.ai.plan import AiPlan, Entry, PlanLine
+from swing_edge.domain.ai.plan import MAX_HOLD_WEEKS, AiPlan, Entry, PlanLine
 from swing_edge.domain.ai.veto import Veto, VetoList
 from swing_edge.domain.alerts.rules import Alert, AlertKind, Urgency
 from swing_edge.domain.journal.fills import Fill
@@ -67,6 +68,8 @@ from swing_edge.infrastructure.persistence.orm import (
     SymbolRow,
     UniverseRow,
 )
+
+log = get_logger(__name__)
 
 # Keeps each statement under SQLite's bound-parameter limit.
 _BATCH_ROWS = 1000
@@ -1150,7 +1153,7 @@ class SqlPlanRepository:
                     "entry": line.entry.value,
                     "weight": line.weight,
                     "stop_pct": line.stop_pct,
-                    "hold_months": line.hold_months,
+                    "hold_weeks": line.hold_weeks,
                     "why": line.why,
                 }
                 for line in plan.lines
@@ -1190,7 +1193,7 @@ class SqlSwingPlanRepository:
                     "entry": line.entry.value,
                     "weight": line.weight,
                     "stop_pct": line.stop_pct,
-                    "hold_months": line.hold_months,
+                    "hold_weeks": line.hold_weeks,
                     "why": line.why,
                 }
                 for line in plan.lines
@@ -1266,7 +1269,8 @@ class SqlLiveLedgerRepository:
                     r.costs,
                     r.reason,
                     r.stop_price,
-                    r.hold_months,
+                    r.hold_weeks,
+                    r.target_price,
                 )
                 for r in rows
             ]
@@ -1283,7 +1287,8 @@ class SqlLiveLedgerRepository:
             "costs": fill.costs,
             "reason": fill.reason,
             "stop_price": fill.stop_price,
-            "hold_months": fill.hold_months,
+            "hold_weeks": fill.hold_weeks,
+            "target_price": fill.target_price,
         }
         with self._sessions.begin() as session:
             stmt = (
@@ -1333,6 +1338,17 @@ def _veto_list(r: AiVetoRow) -> VetoList:
     )
 
 
+def _hold_weeks(line: Mapping[str, Any]) -> int | None:
+    """Hold of a saved plan line; older plans (before ADR 0016) held months, capped here."""
+    if "hold_weeks" in line:
+        return None if line["hold_weeks"] is None else int(line["hold_weeks"])
+    months = line.get("hold_months")
+    if months is None:
+        return None
+    log.warning("legacy_hold_months_capped", months=months, weeks=MAX_HOLD_WEEKS)
+    return MAX_HOLD_WEEKS
+
+
 def _plan(r: AiPlanRow | AiSwingPlanRow) -> AiPlan:
     return AiPlan(
         as_of=r.as_of,
@@ -1343,7 +1359,7 @@ def _plan(r: AiPlanRow | AiSwingPlanRow) -> AiPlan:
                 Entry(x["entry"]),
                 float(x["weight"]),
                 x["stop_pct"],
-                x["hold_months"],
+                _hold_weeks(x),
                 x["why"],
             )
             for x in r.lines

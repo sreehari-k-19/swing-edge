@@ -74,6 +74,10 @@ class PlanScorecard:
     def stopped(self) -> int:
         return sum(t.reason is ExitReason.STOP for t in self.trades)
 
+    @property
+    def target_hits(self) -> int:
+        return sum(t.reason is ExitReason.TARGET for t in self.trades)
+
 
 def plan_scorecard(
     stores: PickStores,

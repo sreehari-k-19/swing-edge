@@ -13,11 +13,11 @@ from swing_edge.domain.market.models import Regime
 from swing_edge.domain.risk.costs import CostModel, side_costs
 
 D = Decimal
-RULE = ExitRule(stop_pct=D("0.10"), goal_r=D("2"), max_days=5)
-DAYS = [date(2025, 1, 6) + timedelta(days=i) for i in range(10)]
+RULE = ExitRule(stop_pct=D("0.10"), goal_r=D("2"), max_days=10)
+DAYS = [date(2025, 1, 6) + timedelta(days=i) for i in range(20)]
 
 
-def _flat(n: int = 10, price: float = 100.0) -> list[tuple[float, float, float, float]]:
+def _flat(n: int = 20, price: float = 100.0) -> list[tuple[float, float, float, float]]:
     return [(price, price + 1, price - 1, price)] * n
 
 
@@ -30,11 +30,12 @@ def _data(
     triggers: dict[date, list[str]],
     regime: Regime | None = Regime.BULLISH,
 ) -> ChanceData:
+    days = DAYS[: max(len(b) for b in frames.values())]  # the days the longest series covers
     return ChanceData(
-        days=DAYS,
+        days=days,
         bars={s: _frame(b) for s, b in frames.items()},
         triggers=triggers,
-        regime=dict.fromkeys(DAYS, regime),
+        regime=dict.fromkeys(days, regime),
     )
 
 
@@ -65,11 +66,11 @@ def test_gap_below_stop_fills_at_open() -> None:
 
 def test_time_stop_sells_at_open_after_max_days() -> None:
     (t,) = run_chance(_data({"A": _flat()}, {DAYS[0]: ["A"]}), CFG).trades
-    assert (t.exit_kind, t.exit_date) == (ChanceExit.TIME, DAYS[6])  # fill day 1 + 5 held
+    assert (t.exit_kind, t.exit_date) == (ChanceExit.TIME, DAYS[11])  # fill day 1 + 10 held
 
 
 def test_signal_fills_next_day_not_same_day() -> None:
-    res = run_chance(_data({"A": _flat()}, {DAYS[8]: ["A"]}), CFG)
+    res = run_chance(_data({"A": _flat()}, {DAYS[18]: ["A"]}), CFG)
     assert res.trades == ()
     assert res.open_symbols == ("A",)
 
@@ -145,8 +146,8 @@ def test_stock_with_no_more_bars_is_sold_at_last_close() -> None:
 def test_result_shows_tomorrows_orders_open_positions_and_cash() -> None:
     triggers = {DAYS[0]: ["A"], DAYS[9]: ["B"]}  # A is held at the end, B is for tomorrow
     res = run_chance(
-        _data({"A": _flat(), "B": _flat()}, triggers),
-        replace(CFG, rule=ExitRule(D("0.10"), D(2), 20)),
+        _data({"A": _flat(10), "B": _flat(10)}, triggers),
+        replace(CFG, rule=ExitRule(D("0.10"), D(2), 15)),
     )
     (held,) = res.holdings
     assert (held.symbol, held.entry_date, held.entry_price, held.quantity) == (

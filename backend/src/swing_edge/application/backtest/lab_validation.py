@@ -18,9 +18,13 @@ from swing_edge.domain.lab.gate import deflated_sharpe, lab_gate
 from swing_edge.domain.lab.score import LabInputs, composite_scores, guard_days
 from swing_edge.domain.lab.spec import (
     MAX_BUFFER_RANK,
+    MAX_REBALANCE_DAYS,
     MAX_STOP_PCT,
+    MAX_TARGET_PCT,
     MAX_TOP_N,
+    MIN_REBALANCE_DAYS,
     MIN_STOP_PCT,
+    MIN_TARGET_PCT,
     MIN_TOP_N,
     StrategySpec,
     WeightedBlock,
@@ -83,6 +87,14 @@ def _candidates(spec: StrategySpec) -> list[tuple[str, StrategySpec]]:
         if spec.stop_pct is not None:
             stop = min(MAX_STOP_PCT, max(MIN_STOP_PCT, spec.stop_pct * factor))
             found.append(_try(f"stop {label}", spec, stop_pct=round(stop, 4)))
+        if spec.target_pct is not None:
+            target = min(MAX_TARGET_PCT, max(MIN_TARGET_PCT, spec.target_pct * factor))
+            found.append(_try(f"target {label}", spec, target_pct=round(target, 4)))
+        if spec.rebalance_days is not None:
+            days = min(
+                MAX_REBALANCE_DAYS, max(MIN_REBALANCE_DAYS, round(spec.rebalance_days * factor))
+            )
+            found.append(_try(f"rebalance days {label}", spec, rebalance_days=days))
         for i, b in enumerate(spec.blocks):
             blocks = _scaled(spec.blocks, i, factor)
             found.append(_try(f"weight {b.block.value} {label}", spec, blocks=blocks))
@@ -127,7 +139,9 @@ def lab_walk_forward(
             params=spec_params(v, base.params),
             scores=composite_scores(v, inputs, spec_params(v, base.params)),
             stop_pct=v.stop_pct,
+            target_pct=v.target_pct,
             rebalance_every=v.hold_months,
+            rebalance_days=v.rebalance_days,
             size_mode=v.size_mode.value,
             extra_weak=guard_days(v.market_guard, inputs),
         )
