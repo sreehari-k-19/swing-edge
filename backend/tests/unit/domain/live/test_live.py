@@ -63,6 +63,7 @@ def test_book_cash_positions_and_closed_trade_after_costs() -> None:
     (trade,) = closed_trades(fills, "L")
     assert trade.symbol == "A" and trade.reason == "stop"
     assert round(trade.pnl_pct, 4) == round((1100 - 5) / (1000 + 5) - 1, 4)
+    assert trade.pnl == D("1100") - 5 - (D("1000") + 5)  # rupees, after both costs
     assert trade.entry_at == fills[0].at and trade.exit_at == fills[1].at  # real fill times
     assert open_positions(fills, "L")["B"].entry_at == fills[2].at
     assert cash(fills, "OTHER", D("10000")) == D("10000")  # lanes never mix

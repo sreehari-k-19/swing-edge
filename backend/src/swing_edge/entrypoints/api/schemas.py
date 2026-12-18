@@ -179,6 +179,7 @@ class PickStockOut(BaseModel):
     weight: float  # equal share of the list's money
     example_shares: int  # shares if the money were example_capital (reading aid only)
     example_amount: str  # shares x buy price
+    example_pnl: str  # rupee gain of the example shares, before costs
     exit_day: date  # day of the sale, or the latest day while held
     exit_reason: str  # stop | target | hold | next list | delisted | held
     held: bool
@@ -236,6 +237,7 @@ class PlanTradeOut(BaseModel):
     hold_weeks: int  # the AI's hold time
     example_shares: int  # shares if the money were example_capital (reading aid only)
     example_amount: str  # shares x buy price
+    example_pnl: str  # rupee gain of the example shares, before costs
     hold_until: date  # earliest planned sale by the hold rule (entry + hold months)
 
 
@@ -408,6 +410,11 @@ class LiveStatusOut(BaseModel):
     watching: int
 
 
+class LivePricesOut(BaseModel):
+    prices: dict[str, str]  # empty when the market is shut or no price source
+    at: datetime
+
+
 class LivePositionOut(BaseModel):
     symbol: str
     quantity: int
@@ -426,7 +433,8 @@ class LiveTradeOut(BaseModel):
     entry_day: date
     exit_day: date
     pnl_pct: float  # after costs
-    reason: str  # card | stop | hold
+    pnl: str  # rupees, after costs
+    reason: str  # card | stop | target | hold
     quantity: int
     entry_price: str
     exit_price: str

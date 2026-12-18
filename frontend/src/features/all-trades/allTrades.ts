@@ -21,6 +21,7 @@ export interface TradeRow {
   shares: number | null; // paper accounts only
   amount: string | null; // rupees paid for the shares, before costs (paper accounts only)
   weight: number | null; // simulated lanes: share of the money, 0 to 1
+  liveAt?: string; // set when `sell` is a live price fetched for the screen
   entryAt?: string | null; // real fill time (live lanes only), UTC
   exitAt?: string | null;
   exampleCapital?: string; // set on simulated rows: shares and amount are an example on this money
@@ -30,6 +31,8 @@ export interface TradeRow {
   target: string | null; // profit target by formula; null where a lane has none
   plan: SellPlan | null; // how and when an open trade will be sold; null once sold
   result: string; // text, ready to show
+  profit: string | null; // closed only: rupee gain from the API (example shares on simulated lanes)
+  soldWhy: string | null; // closed only: why it was sold, in plain words
   won: boolean | null; // null: not known yet
   note: string;
 }
@@ -60,6 +63,14 @@ export function friendlyDate(iso: string): string {
   const [y, m, d] = iso.split("-");
   const month = MONTHS[Number(m) - 1];
   return y && m && d && month ? `${Number(d)} ${month} ${y}` : iso;
+}
+
+/** A rupee gain as "+₹880.00" or "−₹720.00" (display only). */
+export function signedRupees(amount: string): string {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return amount;
+  const text = Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${n < 0 ? "−" : "+"}₹${text}`;
 }
 
 /** A price string as "₹2,290.00" (display only). */
@@ -105,7 +116,25 @@ export function fillTime(r: TradeRow, side: "buy" | "sell"): string | null {
 export function priceCaption(r: TradeRow, closeDate: string | undefined, livePoll: string | null | undefined): string | null {
   if (r.status === "closed") return fillTime(r, "sell") ? `sold ${fillTime(r, "sell")}` : null;
   if (r.lane === "live_v2" || r.lane === "live_swing") return livePoll ? `live, ${istTime(livePoll)}` : "last live price";
+  if (r.liveAt) return `live, ${istTime(r.liveAt)}`;
   return closeDate ? `last close, ${friendlyDate(closeDate)}` : "last close";
+}
+
+const isLiveLane = (id: LaneId) => id === "live_v2" || id === "live_swing";
+
+/** Open stocks that need a live price for the screen (live lanes already carry one). */
+export function screenSymbols(rows: TradeRow[]): string[] {
+  const open = rows.filter((r) => r.status === "open" && !isLiveLane(r.lane) && !r.symbol.includes(","));
+  return [...new Set(open.map((r) => r.symbol))].sort();
+}
+
+/** Show the live price on open rows. Result stays as of the last close: no money maths here. */
+export function withLivePrices(rows: TradeRow[], live: { prices: Record<string, string>; at: string } | undefined): TradeRow[] {
+  if (!live) return rows;
+  return rows.map((r) => {
+    const price = live.prices[r.symbol];
+    return price && r.status === "open" && !isLiveLane(r.lane) ? { ...r, sell: price, liveAt: live.at } : r;
+  });
 }
 
 export function countRows(rows: TradeRow[]): Counts {
@@ -132,6 +161,20 @@ function levelsText(stop: string | null, target: string | null): string {
   return parts.length > 0 ? parts.join(" ") : "Sold at the next open.";
 }
 
+const SOLD_WHY: Record<string, string> = {
+  stop: "Stop hit: the price fell to the stop.",
+  target: "Target reached: profit locked in.",
+  hold: "Hold time over: sold as planned.",
+  time: "Hold time over (2 to 3 weeks): sold as planned.",
+  card: "The month-end card sold it: it left the top ranks.",
+  "next list": "A new AI list replaced it.",
+  delisted: "Stopped trading: no prices any more.",
+  no_data: "Stopped trading: no prices any more.",
+};
+const V2_SOLD = "Sold by the month-end card: it left the top ranks or its size was cut.";
+/** Plain words for an exit reason code from the API. */
+export const soldWhy = (reason: string) => SOLD_WHY[reason] ?? reason;
+
 const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1)}%`;
 const rupees = (s: string) => `Rs ${s}`;
 const isLoss = (money: string) => money.trim().startsWith("-");
@@ -151,13 +194,13 @@ function v2Rows(book: TradeBook | undefined): TradeRow[] {
     lane: "v2" as const, kind: kindOf("v2"), symbol: h.symbol, entry: h.buy_date, exit: null, status: "open" as const,
     shares: h.quantity, amount: h.cost, weight: null,
     buy: h.buy_price, sell: h.last_price, stop: null, target: null, plan: V2_PLAN,
-    result: pct(h.pnl_pct), won: h.pnl_pct > 0, note: `${h.quantity} shares, held ${h.days_held} days`,
+    result: pct(h.pnl_pct), won: h.pnl_pct > 0, profit: null, soldWhy: null, note: `${h.quantity} shares, held ${h.days_held} days`,
   }));
   const closed = book.closed.map((t) => ({
     lane: "v2" as const, kind: kindOf("v2"), symbol: t.symbol, entry: t.buy_date, exit: t.sell_date, status: "closed" as const,
     shares: t.quantity, amount: t.cost, weight: null,
     buy: t.buy_price, sell: t.sell_price, stop: null, target: null, plan: null,
-    result: pct(t.pnl_pct), won: t.won, note: `${t.quantity} shares, after costs`,
+    result: pct(t.pnl_pct), won: t.won, profit: t.pnl, soldWhy: V2_SOLD, note: `${t.quantity} shares, after costs`,
   }));
   return [...open, ...closed];
 }
@@ -169,13 +212,14 @@ function v3Rows(book: ChanceBook | undefined): TradeRow[] {
     shares: h.quantity, amount: h.cost, weight: null,
     buy: h.entry_price, sell: h.last_close, stop: h.stop, target: h.target,
     plan: { when: "When the goal (2R) or the stop is hit, or after 10 to 15 trading days (2 to 3 weeks).", price: `Goal ${rupeePrice(h.target)}, stop ${rupeePrice(h.stop)}. A gap past a level fills at the open.` },
-    result: rupees(h.pnl), won: !isLoss(h.pnl), note: `${h.quantity} shares, target ${h.target}`,
+    result: rupees(h.pnl), won: !isLoss(h.pnl), profit: null, soldWhy: null, note: `${h.quantity} shares, target ${h.target}`,
   }));
   const closed = book.trades.map((t) => ({
     lane: "v3" as const, kind: kindOf("v3"), symbol: t.symbol, entry: t.entry_date, exit: t.exit_date, status: "closed" as const,
     shares: t.quantity, amount: t.cost, weight: null,
     buy: t.entry_price, sell: t.exit_price, stop: null, target: null, plan: null,
-    result: rupees(t.pnl), won: t.r_multiple > 0, note: `${t.exit_kind}, ${t.r_multiple.toFixed(2)}R after costs`,
+    result: `${t.r_multiple >= 0 ? "+" : ""}${t.r_multiple.toFixed(2)}R`, won: t.r_multiple > 0,
+    profit: t.pnl, soldWhy: soldWhy(t.exit_kind), note: `${t.exit_kind}, ${t.r_multiple.toFixed(2)}R after costs`,
   }));
   return [...open, ...closed];
 }
@@ -190,13 +234,14 @@ function liveRows(book: LiveBook | undefined): TradeRow[] {
       buy: p.entry_price, sell: p.last_price, stop: p.stop_price, target: p.target_price,
       plan: id === "live_v2" ? V2_PLAN : { when: "When the live price reaches the target or the stop, or the AI hold time ends.", price: levelsText(p.stop_price, p.target_price) },
       result: p.pnl_pct == null ? "–" : pct(p.pnl_pct), won: p.pnl_pct == null ? null : p.pnl_pct > 0,
+      profit: null, soldWhy: null,
       note: `${p.quantity} shares at ${p.entry_price}`,
     }));
     const closed = lane.trades.map((t) => ({
       lane: id, kind: kindOf(id), symbol: t.symbol, entry: t.entry_day, exit: t.exit_day, status: "closed" as const,
       shares: t.quantity, amount: t.cost, weight: null, entryAt: t.entry_at, exitAt: t.exit_at,
       buy: t.entry_price, sell: t.exit_price, stop: null, target: null, plan: null,
-      result: pct(t.pnl_pct), won: t.pnl_pct > 0, note: `${t.reason}, after costs`,
+      result: pct(t.pnl_pct), won: t.pnl_pct > 0, profit: t.pnl, soldWhy: soldWhy(t.reason), note: `${t.quantity} shares, after costs`,
     }));
     return [...open, ...closed];
   });
@@ -214,14 +259,11 @@ function planRows(card: PlanScorecard | undefined, lane: "ai_plan" | "ai_swing")
     shares: t.example_shares, amount: t.example_amount, weight: t.weight, exampleCapital: card.example_capital,
     buy: t.entry_price, sell: t.exit_price, stop: t.stop_price, target: t.target_price,
     plan: t.reason === "open" ? { when: planWhen(t), price: levelsText(t.stop_price, t.target_price) } : null,
-    result: pct(t.ret), won: t.ret > 0, note: `weight ${Math.round(t.weight * 100)}%, ${t.reason}`,
+    result: pct(t.ret), won: t.ret > 0,
+    profit: t.reason === "open" ? null : t.example_pnl, soldWhy: t.reason === "open" ? null : soldWhy(t.reason),
+    note: `weight ${Math.round(t.weight * 100)}%${t.reason === "open" ? "" : ", before costs"}`,
   }));
 }
-
-const PICK_REASON: Record<string, string> = {
-  stop: "stop hit", target: "target reached", hold: "3 weeks up", "next list": "next list",
-  delisted: "stopped trading", held: "held",
-};
 
 function pickRows(card: PickScorecard | undefined): TradeRow[] {
   if (!card) return [];
@@ -231,7 +273,8 @@ function pickRows(card: PickScorecard | undefined): TradeRow[] {
         lane: "ai_picks", kind: kindOf("ai_picks"), entry: p.fill_day, exit: p.is_open ? null : p.exit_day,
         status: p.is_open ? "open" : "closed", symbol: p.symbols.join(", "), shares: null, amount: null,
         weight: 1 / p.symbols.length, buy: null, sell: null, stop: null, target: null, plan: null,
-        result: pct(p.ret), won: p.ret > 0, note: `list of ${p.as_of}, equal weight`,
+        result: pct(p.ret), won: p.ret > 0, profit: null, soldWhy: p.is_open ? null : soldWhy("next list"),
+        note: `list of ${p.as_of}, equal weight`,
       }];
     }
     return p.stocks.map((x): TradeRow => ({
@@ -247,7 +290,8 @@ function pickRows(card: PickScorecard | undefined): TradeRow[] {
           }
         : null,
       result: pct(x.ret), won: x.ret > 0,
-      note: `list of ${p.as_of}, ${PICK_REASON[x.exit_reason] ?? x.exit_reason}, before costs`,
+      profit: x.held ? null : x.example_pnl, soldWhy: x.held ? null : soldWhy(x.exit_reason),
+      note: `list of ${p.as_of}, before costs`,
     }));
   });
 }

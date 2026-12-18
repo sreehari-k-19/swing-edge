@@ -18,6 +18,7 @@ export type PlanScorecard = components["schemas"]["PlanScorecardOut"];
 export type ChanceBook = components["schemas"]["ChanceBookOut"];
 export type LiveStatus = components["schemas"]["LiveStatusOut"];
 export type LiveBook = components["schemas"]["LiveBookOut"];
+export type LivePrices = components["schemas"]["LivePricesOut"];
 export type Peers = components["schemas"]["PeersOut"];
 export type PortfolioRisk = components["schemas"]["PortfolioRiskOut"];
 export type LaneCompare = components["schemas"]["LaneCompareOut"];

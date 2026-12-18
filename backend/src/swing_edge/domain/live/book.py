@@ -52,6 +52,7 @@ class LiveTrade:
     exit_price: Decimal = Decimal(0)
     entry_at: datetime | None = None  # UTC times of the two fills
     exit_at: datetime | None = None
+    pnl: Decimal = Decimal(0)  # rupees, after buy and sell costs
 
 
 def cash(fills: Sequence[LiveFill], lane: str, capital: Decimal) -> Decimal:
@@ -109,6 +110,7 @@ def closed_trades(fills: Sequence[LiveFill], lane: str) -> list[LiveTrade]:
                 f.price,
                 buy.at,
                 f.at,
+                proceeds - cost,
             )
         )
     return trades

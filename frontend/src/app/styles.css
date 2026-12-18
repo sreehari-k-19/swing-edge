@@ -35,3 +35,17 @@ body {
   color: var(--text-primary);
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
+
+/* Long tables scroll inside their own box so the header row stays in view. A sticky
+   header cannot follow the page scroll here: the sideways scroll box traps it. */
+.table-scroll {
+  overflow: auto;
+  max-height: 75vh;
+}
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-1);
+  box-shadow: inset 0 -1px 0 var(--grid); /* a row border does not move with a sticky cell */
+}

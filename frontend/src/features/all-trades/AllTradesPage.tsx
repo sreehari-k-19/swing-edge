@@ -5,6 +5,7 @@ import {
   useBook,
   useChanceBook,
   useLiveBook,
+  useLivePrices,
   useLiveStatus,
   usePickScorecard,
   usePlanScorecard,
@@ -21,10 +22,13 @@ import {
   fillTime,
   friendlyDate,
   priceCaption,
+  screenSymbols,
+  withLivePrices,
   LANES,
   laneInfo,
   NO_FILTER,
   rupeePrice,
+  signedRupees,
   type Filters,
   type LaneId,
   type TradeRow,
@@ -163,7 +167,7 @@ function sizeCell(r: TradeRow): ReactNode {
 
 function TradeTable({ rows, closeDate, livePoll }: { rows: TradeRow[]; closeDate: string | undefined; livePoll: string | null | undefined }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="table-scroll">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-[var(--grid)]">
@@ -180,9 +184,16 @@ function TradeTable({ rows, closeDate, livePoll }: { rows: TradeRow[]; closeDate
             <Head label="Sold at / now" right tip="Sold trades: the price it was sold at. Held trades: only the latest market price, so it changes. The grey line says if it is the last close or a live price. It is not a planned sell price." />
             <Head label="Target" right tip="A profit target: if the price closes at or above it, the plan sells to lock in the gain. For the AI lanes it is set by formula at 2× the stop distance above the buy, never by the AI. 'No target' means this strategy has none." />
             <Head label="Stop" right tip="A stop is a safety price. If the stock falls to it, the plan sells to limit the loss. 'No stop' means this strategy does not use one." />
-            <Head label="Result" right tip="Gain or loss since the buy price, in percent. Green is a gain, red is a loss. The AI lanes show it before costs." />
+            <Head
+              label="Result"
+              right
+              tip="Gain or loss since the buy price, in percent (v3 shows R: the gain in units of the risk taken). Green is a gain, red is a loss. Sold trades also show the profit in rupees: after costs for paper accounts, before costs on the example shares for the simulated AI lanes."
+            />
             <Head label="Status" tip="Open: still held. Closed: sold." />
-            <Head label="Sell plan" tip="For stocks still held: when the rules will sell it, and at what price. A sale happens at the market price when a rule fires: the target, the stop, the end of the hold time or the next rebalance." />
+            <Head
+              label="Sell plan / why sold"
+              tip="For stocks still held: when the rules will sell it, and at what price. For sold stocks: which rule sold it (the stop, the target, the end of the hold time or the month-end card)."
+            />
           </tr>
         </thead>
         <tbody>
@@ -218,7 +229,7 @@ function TradeTable({ rows, closeDate, livePoll }: { rows: TradeRow[]; closeDate
                   )}
                 </td>
                 <td className="whitespace-nowrap py-2.5 pr-4 text-right tabular-nums">
-                  {r.status === "open" && LIVE_LANES.includes(r.lane) ? (
+                  {r.status === "open" && (LIVE_LANES.includes(r.lane) || r.liveAt) ? (
                     <span className="mr-1.5 inline-block rounded bg-[var(--series-1)] px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase text-white">Live</span>
                   ) : null}
                   <div>{rupeePrice(r.sell) ?? "–"}</div>
@@ -230,6 +241,13 @@ function TradeTable({ rows, closeDate, livePoll }: { rows: TradeRow[]; closeDate
                 <td className="whitespace-nowrap py-2.5 pr-4 text-right tabular-nums">{stopCell(r)}</td>
                 <td className="py-2.5 pr-4 text-right">
                   <Chip tone={r.won === null ? "plain" : r.won ? "good" : "bad"}>{r.result}</Chip>
+                  {r.liveAt ? <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">at last close</div> : null}
+                  {r.profit !== null ? (
+                    <div className="mt-1 whitespace-nowrap tabular-nums">
+                      <span className={`text-sm font-semibold ${r.won ? "text-[var(--good)]" : "text-[var(--critical)]"}`}>{signedRupees(r.profit)}</span>
+                      <div className="text-[10px] text-[var(--text-secondary)]">{r.kind === "simulated" ? "example, before costs" : "after costs"}</div>
+                    </div>
+                  ) : null}
                 </td>
                 <td className="py-2.5 pr-4">
                   <Chip tone="plain">{r.status === "open" ? "Open" : "Closed"}</Chip>
@@ -245,7 +263,9 @@ function TradeTable({ rows, closeDate, livePoll }: { rows: TradeRow[]; closeDate
                       </div>
                     </>
                   ) : (
-                    <span className="text-[var(--text-secondary)]">Sold</span>
+                    <div>
+                      <span className="font-semibold">Why sold:</span> {r.soldWhy ?? "Not stored."}
+                    </div>
                   )}
                 </td>
               </tr>
@@ -267,7 +287,7 @@ function Freshness({ asOf }: { asOf: string | undefined }) {
     <div className="rounded-lg bg-[var(--surface-2)] p-3 text-xs leading-relaxed text-[var(--text-secondary)]" role="status">
       <div>
         <strong className="text-[var(--text-primary)]">Prices in this table</strong> are the last daily close{lastClose}.
-        They change once a day, after the evening check or <em>Run check now</em>. Reload the page to see new data.
+        In market hours, open rows marked Live show the live price instead. Result, Winning and Losing on those rows stay as of the last close (the two live paper lanes use the live price).
       </div>
       <div>
         <span className="mr-1 inline-block rounded bg-[var(--series-1)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">Live</span>
@@ -310,7 +330,9 @@ export function AllTradesPage() {
   const picks = usePickScorecard();
   const plan = usePlanScorecard();
   const swing = useSwingScorecard();
-  const all = buildRows({ v2: v2.data, v3: v3.data, live: live.data, picks: picks.data, plan: plan.data, swing: swing.data });
+  const base = buildRows({ v2: v2.data, v3: v3.data, live: live.data, picks: picks.data, plan: plan.data, swing: swing.data });
+  const screen = useLivePrices(screenSymbols(base));
+  const all = withLivePrices(base, screen.data);
   const rows = applyFilters(all, filters);
   const counts = countRows(rows);
   const queries = [v2, v3, live, picks, plan, swing];

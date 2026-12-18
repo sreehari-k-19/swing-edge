@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 /** A plain data table: scrolls sideways on small screens, numbers right-aligned. */
 export function Table({ head, children }: { head: { label: string; right?: boolean }[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="table-scroll">
       <table className="w-full text-sm tabular-nums">
         <thead className="text-left text-[var(--text-secondary)]">
           <tr>

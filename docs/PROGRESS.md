@@ -66,6 +66,15 @@ Other agreed points:
 
 ## Log
 
+### 2026-12-18 — Profit in rupees and "why sold" on closed trades (All trades)
+
+Closed rows now show the rupee profit under the Result chip and the sale reason in the last column ("Sell plan / why sold"). API adds `pnl` to `LiveTradeOut` (after costs, new `LiveTrade.pnl` in domain) and `example_pnl` to `PickStockOut` / `PlanTradeOut` (example shares on Rs 1 lakh, before costs, `domain/ai/illustration.example_pnl`). v2 and v3 already sent `pnl`. No money maths in the browser; no total-profit tile (that would need an API sum). v3 closed Result now shows R. 905 backend, 40 web tests green. Not committed.
+
+### 2026-12-17 — Sticky table headers; live price on all open rows (All trades)
+- Long tables (All trades and the shared table) scroll in their own box with a sticky header.
+- New read-only `GET /live/prices?symbols=` (`entrypoints/screen_prices.py`), market hours only; All trades shows it on open rows outside the live lanes. **Display only:** no fills, no rule change; Result / Winning / Losing on those rows stay at the last close.
+- Tests: 904 backend (`make check` green), 39 web. One real Upstox price fetched; not looked at in a browser. Uncommitted. Restart `make dev`.
+
 ### 2026-12-16 — All lanes: 2R target and 2-3 week hold (v3, AI picks); v2 lab results
 - **User decision:** every lane gets a 2-3 week hold and a 2R profit target. Applied: AI full plan, AI swing, live AI swing (earlier today, ADR 0016); **v3 chance** now has goal fixed at 2R and a time stop of 10-15 trading days (`domain/chance/exits.py`, `MIN_GOAL_R = MAX_GOAL_R = 2`, `MIN_HOLD_DAYS, MAX_HOLD_DAYS = 10, 15`); the three v3 idea files were clamped to goal 2 / 15 days. v3 had already failed its gate, so this stays research.
 - **AI picks:** new fixed exit rule `PICK_EXIT` in `domain/ai/picks.py`: stop 15% below the buy, target = buy + 2 x the stop distance (+30%), sell after 3 weeks. The AI sets none of it. Per-stock legs (`PickLeg`) with exit day and reason; sales at the next open after the trigger close. The v2 veto shadow still calls `scorecard()` without a rule (held to the next list), so it is unchanged. API `PickStockOut` has exit_day, exit_reason, held, stop_price, target_price, hold_until. Prompt now says "about three weeks".

@@ -360,3 +360,8 @@ def test_ai_make_routes_guard_and_never_crash(client: TestClient) -> None:
         assert client.post(path).status_code == 403  # header missing
         asked = client.post(path, headers={"X-Swing-Edge": "ai-make"})
         assert asked.status_code in {409, 503}  # no price data, or no model
+
+
+def test_live_prices_empty_without_token(client: TestClient) -> None:
+    body = client.get("/live/prices", params={"symbols": "INFY,TCS"}).json()
+    assert body["prices"] == {}

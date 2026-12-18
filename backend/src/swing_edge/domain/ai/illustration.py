@@ -19,3 +19,12 @@ def example_position(
         return 0, Decimal(0)
     shares = int((capital * Decimal(str(weight)) / cost).to_integral_value(rounding=ROUND_DOWN))
     return shares, (cost * shares).quantize(Decimal("0.01"))
+
+
+def example_pnl(
+    weight: float, buy: float, sell: float, capital: Decimal = EXAMPLE_CAPITAL
+) -> Decimal:
+    """Rupee gain or loss of the example shares from `buy` to `sell`, before costs."""
+    shares, _ = example_position(weight, buy, capital)
+    move = Decimal(str(sell)) - Decimal(str(buy))
+    return (move * shares).quantize(Decimal("0.01"))

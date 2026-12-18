@@ -6,22 +6,33 @@ from fastapi import FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 
 from swing_edge.core.clock import SystemClock, to_ist
+from swing_edge.core.config import Settings
 from swing_edge.domain.live.book import cash, closed_trades, open_positions
 from swing_edge.domain.live.rules import LIVE_CAPITAL, SWING_LANE, V2_LANE, market_hours
 from swing_edge.entrypoints.api.schemas import (
     LiveBookOut,
     LiveLaneOut,
     LivePositionOut,
+    LivePricesOut,
     LiveStatusOut,
     LiveTradeOut,
 )
 from swing_edge.entrypoints.live_watcher import LiveWatcher
+from swing_edge.entrypoints.screen_prices import screen_prices
 from swing_edge.infrastructure.persistence.repositories import SqlLiveLedgerRepository
 
 LANE_NAMES = {V2_LANE: "Live v2 card (paper)", SWING_LANE: "Live AI swing (paper)"}
 
 
-def add_live_routes(app: FastAPI, sessions: sessionmaker[Session], watcher: LiveWatcher) -> None:
+def add_live_routes(
+    app: FastAPI, sessions: sessionmaker[Session], watcher: LiveWatcher, settings: Settings
+) -> None:
+    @app.get("/live/prices", response_model=LivePricesOut)
+    def live_prices(symbols: str = "") -> LivePricesOut:
+        """Live prices for a comma-separated symbol list. Display only."""
+        prices, at = screen_prices(settings, sessions, symbols.split(","))
+        return LivePricesOut(prices={s: str(p) for s, p in prices.items()}, at=at)
+
     @app.get("/live/status", response_model=LiveStatusOut)
     def live_status() -> LiveStatusOut:
         """Is the live watch running, and what did its last poll do?"""
@@ -74,6 +85,7 @@ def add_live_routes(app: FastAPI, sessions: sessionmaker[Session], watcher: Live
                             entry_day=t.entry_day,
                             exit_day=t.exit_day,
                             pnl_pct=t.pnl_pct,
+                            pnl=f"{t.pnl:.2f}",
                             reason=t.reason,
                             quantity=t.quantity,
                             entry_price=str(t.entry_price),

@@ -319,6 +319,47 @@
         }
       }
     },
+    "/live/prices": {
+      "get": {
+        "summary": "Live Prices",
+        "description": "Live prices for a comma-separated symbol list. Display only.",
+        "operationId": "live_prices_live_prices_get",
+        "parameters": [
+          {
+            "name": "symbols",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Symbols"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivePricesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/live/status": {
       "get": {
         "summary": "Live Status",
@@ -1963,6 +2004,28 @@
         ],
         "title": "LivePositionOut"
       },
+      "LivePricesOut": {
+        "properties": {
+          "prices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Prices"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prices",
+          "at"
+        ],
+        "title": "LivePricesOut"
+      },
       "LiveStatusOut": {
         "properties": {
           "running": {
@@ -2036,6 +2099,10 @@
             "type": "number",
             "title": "Pnl Pct"
           },
+          "pnl": {
+            "type": "string",
+            "title": "Pnl"
+          },
           "reason": {
             "type": "string",
             "title": "Reason"
@@ -2087,6 +2154,7 @@
           "entry_day",
           "exit_day",
           "pnl_pct",
+          "pnl",
           "reason",
           "quantity",
           "entry_price",
@@ -2543,6 +2611,10 @@
             "type": "string",
             "title": "Example Amount"
           },
+          "example_pnl": {
+            "type": "string",
+            "title": "Example Pnl"
+          },
           "exit_day": {
             "type": "string",
             "format": "date",
@@ -2579,6 +2651,7 @@
           "weight",
           "example_shares",
           "example_amount",
+          "example_pnl",
           "exit_day",
           "exit_reason",
           "held",
@@ -2765,6 +2838,10 @@
             "type": "string",
             "title": "Example Amount"
           },
+          "example_pnl": {
+            "type": "string",
+            "title": "Example Pnl"
+          },
           "hold_until": {
             "type": "string",
             "format": "date",
@@ -2786,6 +2863,7 @@
           "hold_weeks",
           "example_shares",
           "example_amount",
+          "example_pnl",
           "hold_until"
         ],
         "title": "PlanTradeOut"

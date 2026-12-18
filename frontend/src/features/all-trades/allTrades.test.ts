@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
 import type { PickScorecard, PlanScorecard, TradeBook } from "../../shared/api/client";
-import { fillTime, istTime, priceCaption, filtersFromSearch, filtersToParams, applyFilters, buildRows, countRows, friendlyDate, NO_FILTER, rupeePrice } from "./allTrades";
+import { fillTime, istTime, priceCaption, filtersFromSearch, filtersToParams, applyFilters, buildRows, countRows, friendlyDate, NO_FILTER, rupeePrice, screenSymbols, signedRupees, withLivePrices } from "./allTrades";
 
 const plan: PlanScorecard = {
   trades: [
-    { symbol: "INFY", weight: 0.2, entry_day: "2026-12-10", exit_day: "2026-12-16", reason: "open", ret: 0.03, entry_price: "100.00", exit_price: "103.00", stop_price: "80.00", hold_weeks: 2, hold_until: "2026-12-24", target_price: "120.00", example_shares: 8, example_amount: "800.00" },
-    { symbol: "TCS", weight: 0.1, entry_day: "2026-11-02", exit_day: "2026-11-20", reason: "stop", ret: -0.12, entry_price: "50.00", exit_price: "44.00", stop_price: "40.00", hold_weeks: 2, hold_until: "2026-11-16", target_price: "60.00", example_shares: 2, example_amount: "100.00" },
+    { symbol: "INFY", weight: 0.2, entry_day: "2026-12-10", exit_day: "2026-12-16", reason: "open", ret: 0.03, entry_price: "100.00", exit_price: "103.00", stop_price: "80.00", hold_weeks: 2, hold_until: "2026-12-24", target_price: "120.00", example_shares: 8, example_amount: "800.00", example_pnl: "24.00" },
+    { symbol: "TCS", weight: 0.1, entry_day: "2026-11-02", exit_day: "2026-11-20", reason: "stop", ret: -0.12, entry_price: "50.00", exit_price: "44.00", stop_price: "40.00", hold_weeks: 2, hold_until: "2026-11-16", target_price: "60.00", example_shares: 2, example_amount: "100.00", example_pnl: "-12.00" },
   ],
   total: 0, benchmark_total: 0, stopped: 1, target_hits: 0, example_capital: "100000",
 };
 const picks: PickScorecard = {
-  periods: [{ as_of: "2026-11-30", fill_day: "2026-12-01", exit_day: "2026-12-31", symbols: ["A", "B"], ret: 0.05, is_open: true, stocks: [{ symbol: "A", buy_price: "10.00", sell_price: "11.00", ret: 0.1, weight: 0.5, example_shares: 5, example_amount: "50.00", exit_day: "2026-12-31", exit_reason: "held", held: true, stop_price: "8.50", target_price: "13.00", hold_until: "2026-12-22" }, { symbol: "B", buy_price: "20.00", sell_price: "19.00", ret: -0.05, weight: 0.5, example_shares: 2, example_amount: "40.00", exit_day: "2026-12-31", exit_reason: "held", held: true, stop_price: "17.00", target_price: "26.00", hold_until: "2026-12-22" }] }],
+  periods: [{ as_of: "2026-11-30", fill_day: "2026-12-01", exit_day: "2026-12-31", symbols: ["A", "B"], ret: 0.05, is_open: true, stocks: [{ symbol: "A", buy_price: "10.00", sell_price: "11.00", ret: 0.1, weight: 0.5, example_shares: 5, example_amount: "50.00", example_pnl: "5.00", exit_day: "2026-12-31", exit_reason: "held", held: true, stop_price: "8.50", target_price: "13.00", hold_until: "2026-12-22" }, { symbol: "B", buy_price: "20.00", sell_price: "19.00", ret: -0.05, weight: 0.5, example_shares: 2, example_amount: "40.00", example_pnl: "-2.00", exit_day: "2026-12-31", exit_reason: "held", held: true, stop_price: "17.00", target_price: "26.00", hold_until: "2026-12-22" }] }],
   ai_total: 0, benchmark_total: 0, advice: [], example_capital: "100000",
 };
 const closed = {
@@ -51,6 +51,17 @@ test("open trades say when and at what price they will be sold, with the target 
   expect(rows.filter((r) => r.status === "closed").every((r) => r.plan === null)).toBe(true);
 });
 
+test("closed trades show the rupee profit and why they were sold", () => {
+  const rows = buildRows({ v2, plan, picks });
+  const tcs = rows.find((r) => r.symbol === "TCS");
+  expect(tcs).toMatchObject({ profit: "-12.00", soldWhy: "Stop hit: the price fell to the stop." });
+  expect(rows.find((r) => r.symbol === "SBIN")).toMatchObject({ profit: "5" });
+  expect(rows.find((r) => r.symbol === "SBIN")?.soldWhy).toContain("month-end card");
+  expect(rows.filter((r) => r.status === "open").every((r) => r.profit === null && r.soldWhy === null)).toBe(true);
+  expect(signedRupees("-720.5")).toBe("−₹720.50");
+  expect(signedRupees("880")).toBe("+₹880.00");
+});
+
 test("missing lanes give no rows", () => {
   expect(buildRows({})).toEqual([]);
 });
@@ -83,4 +94,18 @@ test("times: real for live fills, the open for the rest, and a caption on the pr
   expect(priceCaption(live, "2026-12-15", "2026-12-15T06:30:05Z")).toBe("live, 12:00 IST");
   const stopped = buildRows({ plan }).find((r) => r.status === "closed");
   expect(stopped && fillTime(stopped, "sell")).toBe("at the open (9:15)");
+});
+
+describe("live prices on screen", () => {
+  const row = (lane: string, symbol: string, status: string) => ({ lane, symbol, status, sell: "100" }) as unknown as Parameters<typeof screenSymbols>[0][number];
+  const rows = [row("v2", "INFY", "open"), row("v3", "TCS", "closed"), row("live_v2", "SBIN", "open")];
+
+  it("asks only for open stocks outside the live lanes", () => {
+    expect(screenSymbols(rows)).toEqual(["INFY"]);
+  });
+
+  it("replaces the price on those rows only", () => {
+    const out = withLivePrices(rows, { prices: { INFY: "101", TCS: "5", SBIN: "7" }, at: "2026-12-17T05:00:00Z" });
+    expect(out.map((r) => r.sell)).toEqual(["101", "100", "100"]);
+  });
 });

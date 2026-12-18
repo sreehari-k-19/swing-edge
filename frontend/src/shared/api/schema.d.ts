@@ -187,6 +187,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Prices
+         * @description Live prices for a comma-separated symbol list. Display only.
+         */
+        get: operations["live_prices_live_prices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/live/status": {
         parameters: {
             query?: never;
@@ -1000,6 +1020,18 @@ export interface components {
             /** Entry At */
             entry_at: string | null;
         };
+        /** LivePricesOut */
+        LivePricesOut: {
+            /** Prices */
+            prices: {
+                [key: string]: string;
+            };
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** LiveStatusOut */
         LiveStatusOut: {
             /** Running */
@@ -1031,6 +1063,8 @@ export interface components {
             exit_day: string;
             /** Pnl Pct */
             pnl_pct: number;
+            /** Pnl */
+            pnl: string;
             /** Reason */
             reason: string;
             /** Quantity */
@@ -1221,6 +1255,8 @@ export interface components {
             example_shares: number;
             /** Example Amount */
             example_amount: string;
+            /** Example Pnl */
+            example_pnl: string;
             /**
              * Exit Day
              * Format: date
@@ -1304,6 +1340,8 @@ export interface components {
             example_shares: number;
             /** Example Amount */
             example_amount: string;
+            /** Example Pnl */
+            example_pnl: string;
             /**
              * Hold Until
              * Format: date
@@ -1679,6 +1717,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    live_prices_live_prices_get: {
+        parameters: {
+            query?: {
+                symbols?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivePricesOut"];
                 };
             };
             /** @description Validation Error */

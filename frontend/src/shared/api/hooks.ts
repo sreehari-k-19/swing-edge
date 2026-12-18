@@ -16,6 +16,7 @@ import {
   type LaneCompare,
   type ChanceBook,
   type LiveBook,
+  type LivePrices,
   type LiveStatus,
   type Peers,
   type PortfolioRisk,
@@ -59,6 +60,13 @@ export const useLiveBook = () =>
     queryKey: ["live", "book"],
     queryFn: () => getJson<LiveBook>("/live/book"),
     refetchInterval: LIVE_REFRESH_MS,
+  });
+export const useLivePrices = (symbols: string[]) =>
+  useQuery({
+    queryKey: ["live", "prices", symbols],
+    queryFn: () => getJson<LivePrices>(`/live/prices?symbols=${encodeURIComponent(symbols.join(","))}`),
+    refetchInterval: LIVE_REFRESH_MS,
+    enabled: symbols.length > 0,
   });
 export const useChanceBook = () =>
   useQuery({ queryKey: ["v3", "book"], queryFn: () => getJson<ChanceBook>("/v3/book") });

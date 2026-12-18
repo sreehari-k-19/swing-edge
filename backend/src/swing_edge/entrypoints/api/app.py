@@ -25,7 +25,7 @@ from swing_edge.application.use_cases.portfolio_risk import portfolio_risk
 from swing_edge.application.use_cases.regime_history import regime_history
 from swing_edge.core.clock import IST
 from swing_edge.core.config import Settings
-from swing_edge.domain.ai.illustration import EXAMPLE_CAPITAL, example_position
+from swing_edge.domain.ai.illustration import EXAMPLE_CAPITAL, example_pnl, example_position
 from swing_edge.domain.ai.picks import PICK_EXIT, PickLeg
 from swing_edge.domain.market.models import NIFTY_200
 from swing_edge.domain.portfolio.momentum import DEFAULT_MOMENTUM
@@ -111,6 +111,7 @@ def pick_stock_out(leg: PickLeg, count: int, fill_day: date) -> PickStockOut:
         weight=weight,
         example_shares=shares,
         example_amount=str(amount),
+        example_pnl=str(example_pnl(weight, leg.entry, leg.exit_price)),
         exit_day=leg.exit_day,
         exit_reason=leg.reason,
         held=leg.held,
@@ -135,7 +136,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     _routes(app, sessions)
     add_run_check_routes(app, DailyRunner(settings.data_dir))
-    add_live_routes(app, sessions, watcher)
+    add_live_routes(app, sessions, watcher, settings)
     book_cache = ChanceBookCache(sessions)
     add_chance_paper_routes(app, sessions, book_cache)
     add_trade_book_routes(
